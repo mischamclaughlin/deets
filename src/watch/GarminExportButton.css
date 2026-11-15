@@ -7,8 +7,8 @@
     align-items: center;
     justify-content: center;
     gap: 7px;
-    min-height: 36px;
-    padding: 9px 12px;
+    min-height: var(--ui-control-height);
+    padding: var(--ui-field-padding) 12px;
     border: 1px solid var(--workspace-border);
     border-radius: 7px;
     background: var(--workspace-surface);

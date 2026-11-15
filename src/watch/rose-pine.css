@@ -43,7 +43,12 @@
     --accent: var(--rp-pine);
     --accent-soft: var(--rp-overlay);
 }
-.watch-editor { color: var(--rp-text); color-scheme: light; background: var(--rp-base); }
+.watch-editor {
+    --ui-shadow-small: 0 1px 3px color-mix(in srgb, var(--rp-text) 7%, transparent);
+    --ui-shadow: 0 12px 32px color-mix(in srgb, var(--rp-base) 60%, transparent);
+    --ui-selection: color-mix(in srgb, var(--rp-iris) 12%, var(--rp-surface));
+    color: var(--rp-text); color-scheme: light; background: var(--rp-base);
+}
 .watch-sidebar, .element-picker { color: var(--rp-text); color-scheme: inherit; }
 .watch-background-panel { margin-bottom: 18px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
 .watch-editor[data-theme="dark"] .compact-library-image { filter: brightness(0) invert(1); opacity: .65; }
@@ -151,9 +156,9 @@
 .workspace-segment { border-color: var(--workspace-border); background: var(--rp-base); }
 .workspace-segment button { color: var(--workspace-subtle); }
 .workspace-segment button[aria-pressed="true"] {
-    color: var(--workspace-base);
-    background: var(--workspace-text);
-    box-shadow: 0 1px 4px #23213633;
+    color: var(--workspace-text);
+    background: var(--workspace-surface);
+    box-shadow: var(--ui-shadow-small);
 }
 .watch-stage::before {
     border-color: color-mix(in srgb, var(--rp-iris) 20%, transparent);
@@ -163,8 +168,8 @@
 .watch-device-message, .canvas-selection { color: var(--workspace-text); }
 .canvas-context { border-color: var(--rp-border); }
 .workspace-snap { border-color: var(--workspace-border); background: var(--workspace-surface); color: var(--workspace-text); }
-.workspace-snap[aria-pressed="true"] { border-color: var(--workspace-iris); background: var(--workspace-iris); color: var(--workspace-base); }
-.workspace-snap[aria-pressed="true"] span { color: var(--workspace-base); }
+.workspace-snap[aria-pressed="true"] { border-color: color-mix(in srgb, var(--rp-iris) 45%, var(--rp-border)); background: var(--ui-selection); color: var(--rp-text); }
+.workspace-snap[aria-pressed="true"] span { color: var(--rp-iris); }
 .canvas-shortcuts > span { color: var(--workspace-subtle); }
 .canvas-shortcuts kbd { border-color: var(--workspace-border); color: var(--workspace-text); }
 .watch-workspace button:focus-visible { outline-color: var(--workspace-iris); }
@@ -190,14 +195,16 @@
 }
 
 /* Animate application surfaces only; watch pixels and guide overlays stay exact. */
-.watch-editor, .watch-sidebar, .watch-workspace,
+.watch-editor, .watch-sidebar, .watch-workspace, .studio-header,
+.studio-header :is(button, span, h1, p),
 .watch-sidebar :is(header, footer, section, div, button, input, select, summary, output, label, span, p, h1, h2, h3),
 .watch-workspace :is(header, footer, button, span, h2, p),
 .element-picker, .element-picker :is(div, button, input, p, span, h2, h3, label) {
     transition: background-color 280ms ease, color 280ms ease, border-color 280ms ease, box-shadow 280ms ease;
 }
 @media (prefers-reduced-motion: reduce) {
-    .watch-editor, .watch-sidebar, .watch-workspace,
+    .watch-editor, .watch-sidebar, .watch-workspace, .studio-header,
+    .studio-header *,
     .watch-sidebar *, .watch-workspace :is(header, footer, button, span, h2, p),
     .element-picker, .element-picker * { transition: none; }
 }

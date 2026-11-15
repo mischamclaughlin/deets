@@ -1,13 +1,13 @@
-.inspector-group + .inspector-group { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--rp-border); }
-.inspector-group > summary { display: flex; align-items: center; gap: 10px; min-height: 36px; list-style: none; color: var(--rp-text); font-size: 13px; font-weight: 600; cursor: pointer; border-radius: 6px; }
+.inspector-group + .inspector-group { margin-top: var(--ui-section-gap); padding-top: var(--ui-space); border-top: 1px solid var(--rp-border); }
+.inspector-group > summary { display: flex; align-items: center; gap: 10px; min-height: var(--ui-control-height); list-style: none; color: var(--rp-text); font-size: 13px; font-weight: 600; cursor: pointer; border-radius: 6px; }
 .inspector-group > summary::-webkit-details-marker { display: none; }
 .inspector-group > summary::after { content: ""; width: 7px; height: 7px; margin: 0 4px 0 auto; border-right: 1.5px solid var(--rp-subtle); border-bottom: 1.5px solid var(--rp-subtle); transform: rotate(-45deg); }
 .inspector-group[open] > summary::after { transform: rotate(45deg); }
-.inspector-group-content { padding-top: 14px; }
+.inspector-group-content { padding-top: 12px; }
 .layers-caption { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 12px; color: var(--rp-subtle); font-size: 10px; }
-.layer-list .layer-row { position: relative; display: flex; align-items: stretch; gap: 2px; border: 1px solid var(--rp-border); border-radius: 8px; background: var(--rp-surface); touch-action: pan-x; user-select: none; cursor: grab; transition: border-color 120ms ease, background-color 120ms ease, box-shadow 180ms ease; }
-.layer-list .layer-row + .layer-row { margin-top: 6px; }
-.layer-row[data-selected="true"] { border-color: var(--rp-pine); background: var(--rp-low); }
+.layer-list .layer-row { position: relative; display: flex; align-items: stretch; gap: 2px; border: 1px solid transparent; border-radius: 8px; background: var(--rp-base); touch-action: pan-x; user-select: none; cursor: grab; transition: border-color 120ms ease, background-color 120ms ease, box-shadow 180ms ease; }
+.layer-list .layer-row + .layer-row { margin-top: 4px; }
+.layer-list .layer-row[data-selected="true"] { border-color: color-mix(in srgb, var(--rp-iris) 45%, var(--rp-border)); background: var(--ui-selection); box-shadow: inset 2px 0 var(--rp-iris); }
 /* Temporary offsets animate only during a gesture. Once DOM order is committed,
    clearing those offsets must be immediate to avoid a second movement. */
 .layer-list { overflow-anchor: none; }
@@ -18,7 +18,7 @@
 .layer-list .layer-row[data-dragging="true"][data-settling="false"] { transition: border-color 120ms ease, background-color 120ms ease, box-shadow 180ms ease; }
 .layer-list .layer-row[aria-disabled="true"] { cursor: default; }
 .layer-list .layer-row .element-choice { cursor: inherit; }
-.layer-list .element-choice { flex: 1; min-width: 0; width: auto; padding: 8px 8px 8px 2px; gap: 6px; }
+.layer-list .element-choice { flex: 1; min-width: 0; width: auto; padding: var(--ui-field-padding) 8px var(--ui-field-padding) 2px; gap: 6px; }
 .layer-list .element-choice > span:not([class]) { flex: 1; min-width: 0; }
 .layer-list .element-choice[aria-pressed="true"] { border-color: transparent; box-shadow: none; background: transparent; }
 .layer-handle { flex: 0 0 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px 0 0 7px; background: transparent; color: var(--rp-subtle); cursor: grab; }

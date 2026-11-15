@@ -1,0 +1,72 @@
+/* Density is a workspace preference. It never scales the native canvas or text. */
+.watch-editor {
+    --ui-control-height: 36px;
+    --ui-space: 20px;
+    --ui-section-gap: 24px;
+    --ui-row-height: 40px;
+    --ui-radius: 8px;
+    --ui-field-padding: 8px;
+    --ui-left-width: 280px;
+    --ui-right-width: 304px;
+    --ui-header-height: 68px;
+    --ui-workspace-space: 24px;
+}
+.watch-editor[data-density="compact"] {
+    --ui-control-height: 28px;
+    --ui-space: 14px;
+    --ui-section-gap: 16px;
+    --ui-row-height: 30px;
+    --ui-field-padding: 5px;
+    --ui-left-width: 248px;
+    --ui-right-width: 272px;
+    --ui-header-height: 56px;
+    --ui-workspace-space: 16px;
+}
+.studio-header {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: center;
+    min-width: 0;
+    min-height: var(--ui-header-height);
+    border-bottom: 1px solid var(--rp-border);
+    background: var(--rp-surface);
+    z-index: 3;
+}
+.studio-header .brand { margin: 0; padding: 10px var(--ui-space); }
+.studio-header h1 { margin: 0; font-size: 23px; font-weight: 750; letter-spacing: -1px; line-height: 1; }
+.studio-header .brand p { font-size: 10px; letter-spacing: .15px; }
+.studio-header .brand-mark { width: 32px; height: 32px; border-radius: 10px; font-size: 25px; }
+.studio-header .design-files { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; margin: 0; padding: 10px var(--ui-workspace-space); min-width: 0; }
+.studio-header .design-file-hint { margin: 0; font-size: 10px; }
+.studio-header .design-files > .typography-status { position: absolute; top: 100%; left: var(--ui-space); right: var(--ui-space); margin: 4px 0 0; border: 1px solid var(--rp-border); box-shadow: var(--ui-shadow); }
+.studio-density { display: flex; gap: 3px; justify-self: end; margin: 10px var(--ui-space); padding: 3px; border: 1px solid var(--rp-border); border-radius: 9px; background: var(--rp-base); }
+.studio-density button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: var(--ui-control-height); border: 1px solid transparent; border-radius: 6px; padding: 4px 9px; font-size: 11px; background: transparent; color: var(--rp-subtle); }
+.studio-density button[aria-pressed="true"] { color: var(--rp-text); border-color: var(--rp-border); background: var(--rp-surface); box-shadow: var(--ui-shadow-small); }
+.studio-header :is(button, input):focus-visible { outline: 2px solid var(--rp-pine); outline-offset: 3px; }
+.studio-status-dot { flex: 0 0 5px; height: 5px; border-radius: 50%; background: var(--rp-pine); }
+@media (hover: hover) {
+    .studio-density button:not([aria-pressed="true"]):hover { background: var(--rp-overlay); color: var(--rp-text); }
+}
+@media (min-width: 901px) and (max-width: 1180px) {
+    .watch-editor { --ui-left-width: 248px; --ui-right-width: 272px; --ui-workspace-space: 16px; }
+    .studio-header .design-file-hint { display: none; }
+}
+@media (max-width: 900px) {
+    .studio-header { grid-template-columns: auto 1fr; }
+    .studio-header .design-files { grid-column: 1; grid-row: 2; padding: 0 var(--ui-space) 12px; }
+    .studio-header .design-file-hint { display: none; }
+    .studio-density { grid-column: 2; grid-row: 1 / 3; }
+    .studio-header .brand { gap: 8px; }
+    .studio-header .theme-toggle { margin-left: 8px; }
+}
+@media (max-width: 520px) {
+    .studio-header { order: -2; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0; padding-bottom: 10px; }
+    .studio-header .brand { flex: 1; }
+    .studio-header .design-files { order: 2; padding: 0 var(--ui-space); }
+    .studio-density { margin: 0 var(--ui-space) 10px; }
+    .studio-density button { min-height: 32px; }
+}
+@media (pointer: coarse) {
+    .studio-density button, .design-file-actions button { min-height: 40px; }
+}
