@@ -46,6 +46,12 @@ def convert_device(payload, device):
             element.update(width=width, height=width,
                 x=math.floor((original["x"] + original["width"] / 2) * scale - width / 2 + 0.5),
                 y=math.floor((original["y"] + original["height"] / 2) * scale - width / 2 + 0.5))
+        elif element["source"] == "areaFill":
+            for axis, dimension in (("x", "width"), ("y", "height")):
+                start = math.floor(original[axis] * size / old_size + 0.5)
+                end = math.floor((original[axis] + original[dimension]) * size / old_size + 0.5)
+                element[axis] = min(start, size - 1)
+                element[dimension] = max(1, end - start)
         else:
             for axis, dimension in (("x", "width"), ("y", "height")):
                 centre = original[axis] + original[dimension] / 2

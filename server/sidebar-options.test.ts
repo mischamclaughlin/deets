@@ -8,11 +8,11 @@ import { devices, type Scene, type WatchMapping } from "../shared/scene.ts";
 import { scene } from "../src/watch/scene.ts";
 import { callBridge } from "./bridge.ts";
 
-test("sidebar exposes every native catalogue entry exactly once, including independent icons and graphs", async () => {
+test("sidebar exposes every Library source exactly once, including independent icons and graphs", async () => {
     const { stdout } = await promisify(execFile)(process.env.DEETS_PYTHON ?? "python3", ["-c",
-        "import sys,json;sys.path.insert(0,sys.argv[1]);from designer_model import CATALOG;print(json.dumps([entry['id'] for entry in CATALOG if entry['id'] != 'customIcon']))",
+        "import sys,json;sys.path.insert(0,sys.argv[1]);from designer_model import CATALOG;print(json.dumps([entry['id'] for entry in CATALOG if entry['id'] not in {'customIcon', 'areaFill'}]))",
         fileURLToPath(new URL("../garmin/tools", import.meta.url))]);
-    // Imported artwork uses the file chooser; every other native source has a sidebar row.
+    // Imported icons and grid-area fills have their own creation controls.
     const nativeSources = JSON.parse(stdout) as string[];
     assert.equal(new Set(sidebarEntries.map((entry) => entry.source)).size, sidebarEntries.length);
     assert.deepEqual(sidebarEntries.map((entry) => entry.source).sort(), nativeSources.sort());

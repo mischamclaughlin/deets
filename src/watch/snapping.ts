@@ -40,7 +40,7 @@ export function moveElement(scene: Scene, element: SceneElement, desired: Point,
     const valid = (point: Point) => members.every((member) => {
         const x = point.x + member.x - element.x, y = point.y + member.y - element.y;
         if (x < 0 || y < 0 || x + member.width > size || y + member.height > size) return false;
-        return scene.edgeInset === undefined || [x, x + member.width].every((cx) =>
+        return member.source === "areaFill" || scene.edgeInset === undefined || [x, x + member.width].every((cx) =>
             [y, y + member.height].every((cy) => (cx - centre) ** 2 + (cy - centre) ** 2 <= radius ** 2));
     });
     const left = Math.min(...members.map((member) => member.x));

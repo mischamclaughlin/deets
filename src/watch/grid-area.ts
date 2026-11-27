@@ -5,6 +5,8 @@ export interface GridArea {
     anchor: { x: number; y: number };
     /** Browser-only coverage of the connected native-pixel region. */
     path: string;
+    /** Native pixel coverage for artwork created from this selection. */
+    coverage?: readonly GridAreaBox[];
     bounds: GridAreaBox;
     /** Whole-pixel placement rectangle contained by every continuous boundary. */
     box: GridAreaBox;
@@ -142,8 +144,12 @@ export function selectGridArea(size: number, inset: number, grid: GridSettings,
     let box: GridAreaBox | undefined;
     let bestArea = 0, bestDistance = Infinity;
     const paths: string[] = [];
+    const coverage: GridAreaBox[] = [];
     let openRuns = new Map<string, { x: number; y: number; width: number; height: number }>();
-    const flush = (run: GridAreaBox) => paths.push(`M${run.x} ${run.y}h${run.width}v${run.height}h${-run.width}Z`);
+    const flush = (run: GridAreaBox) => {
+        coverage.push(run);
+        paths.push(`M${run.x} ${run.y}h${run.width}v${run.height}h${-run.width}Z`);
+    };
     for (let y = top; y < bottom; y++) {
         const runs = new Map<string, GridAreaBox>();
         for (let x = left; x < right;) {
@@ -182,7 +188,7 @@ export function selectGridArea(size: number, inset: number, grid: GridSettings,
     const straightBounds = boundaries.every((boundary) => boundary.axis !== 'rings'
         && (!boundary.curved || Math.abs(boundary.offset) <= epsilon)) ? candidateRectangle : undefined;
     const path = paths.join(' ');
-    return { anchor: { ...point }, path, bounds: { x: left, y: top, width: right - left, height: bottom - top }, box, pixels: tail,
+    return { anchor: { ...point }, path, coverage, bounds: { x: left, y: top, width: right - left, height: bottom - top }, box, pixels: tail,
         ...(rectangle ? { rectangle } : {}), ...(straightBounds ? { straightBounds } : {}), geometry: { size, inset, signature },
         key: `${signature}:${boundaries.map((boundary) => Number(boundary.positive)).join('')}:${path}` };
 

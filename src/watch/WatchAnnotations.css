@@ -1,4 +1,6 @@
 .content-label { overflow: visible; }
+.fill-hit-area { fill: transparent; cursor: grab; }
+.area:active > .fill-hit-area { cursor: grabbing; }
 .area-label-content {
     box-sizing: border-box;
     width: max-content;

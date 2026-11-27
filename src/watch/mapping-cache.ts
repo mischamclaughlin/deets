@@ -44,7 +44,7 @@ export function preparedMapping(scene: Scene, night = false): WatchMapping | und
         const offset = { x: element.x - original.x, y: element.y - original.y };
         if (offset.x || offset.y) {
             if (element.source === "secondsRing") return;
-            if (scene.edgeInset !== undefined) {
+            if (scene.edgeInset !== undefined && element.source !== "areaFill") {
                 const radius = source.size / 2 - scene.edgeInset;
                 if ([element.x, element.x + element.width].some((x) =>
                     [element.y, element.y + element.height].some((y) =>

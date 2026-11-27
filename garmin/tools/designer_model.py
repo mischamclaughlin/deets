@@ -84,6 +84,7 @@ CATALOG = [
     _source("alarms", "Alarms", "Device", "2 ALARMS"),
     _source("label", "Text label", "Design", "EPIX CANVAS"),
     _source("customIcon", "Imported icon", "Design", 0, "icon"),
+    _source("areaFill", "Area fill", "Design", 0, "fill"),
     _source("stepsWeek", "Weekly steps", "Charts", [4200, 8642, 6300, 9500, 7100, 11100, 5200], "bars", 2),
     _source("walkWeek", "Weekly walking", "Charts", [2, 4, 3, 0, 5, 1, 3.6], "bars"),
     _source("floorsIcon", "Stairs icon", "Activity icons", 0, "icon"),
@@ -267,7 +268,7 @@ def validate_scene(payload):
     elements, identifiers = [], set()
     required = {"id", "source", "font", "x", "y", "width", "align", "colour", "nightColour", "visible"}
     for original in payload["elements"]:
-        if not isinstance(original, dict) or not required <= set(original) or set(original) - required - {"height", "boxSizing", "text", "verticalAlign", "backgroundColour", "nightBackgroundColour", "colourPresetId", "nightColourPresetId", "zoneColours", "nightZoneColours", "zoneColourPresetIds", "nightZoneColourPresetIds", "textPresetId", "typography", "inheritFont", "dividerPosition", "dividerSymbol", "secondsSize", "ringTicksToCircumference", "ringTicksStretchToCircumference", "activityId", "moveTogether", "icon"}:
+        if not isinstance(original, dict) or not required <= set(original) or set(original) - required - {"height", "boxSizing", "text", "verticalAlign", "backgroundColour", "nightBackgroundColour", "colourPresetId", "nightColourPresetId", "zoneColours", "nightZoneColours", "zoneColourPresetIds", "nightZoneColourPresetIds", "textPresetId", "typography", "inheritFont", "dividerPosition", "dividerSymbol", "secondsSize", "ringTicksToCircumference", "ringTicksStretchToCircumference", "activityId", "moveTogether", "icon", "areaFill"}:
             raise ValueError("An element has unsupported or missing fields.")
         identity = original["id"]
         if not isinstance(identity, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", identity) or identity in identifiers:
@@ -282,6 +283,11 @@ def validate_scene(payload):
             icon = validate_custom_icon(original.get("icon"))
         elif "icon" in original:
             raise ValueError("Only imported icons can contain custom coverage.")
+        if "areaFill" in original:
+            if source != "areaFill":
+                raise ValueError("Only area fills can contain grid area coverage.")
+            from designer_fill import validate_area_fill
+            area_fill = validate_area_fill(original["areaFill"])
         if "verticalAlign" in original and (info["kind"] != "text"
                 or not isinstance(original["verticalAlign"], str)
                 or original["verticalAlign"] not in {"top", "middle", "bottom"}):
@@ -363,7 +369,7 @@ def validate_scene(payload):
             # The outer seconds decoration follows the physical screen, not the content inset.
             if (2*x + width - size)**2 + (2*y + height - size)**2 > (size - width)**2:
                 raise ValueError("A seconds ring must fit inside the physical watch circumference.")
-        elif edge_inset is not None:
+        elif edge_inset is not None and source != "areaFill":
             # Check the complete clipping box, including its outer pixel edges.
             # A rectangle lies within a circle exactly when all four corners do.
             radius_twice = size - 2 * edge_inset
@@ -394,6 +400,8 @@ def validate_scene(payload):
                   "nightColour": night_colour, "visible": original["visible"]}
         if source == "customIcon":
             result["icon"] = icon
+        if "areaFill" in original:
+            result["areaFill"] = area_fill
         for background_key in ("backgroundColour", "nightBackgroundColour"):
             if background_key in original:
                 result[background_key] = original[background_key]

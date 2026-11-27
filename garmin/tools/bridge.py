@@ -30,7 +30,7 @@ def mapping(scene):
         "designer_charts.py", "designer_typography.py", "designer_seconds.py",
         "designer_actions.py", "designer_colours.py", "designer_fonts.py",
         "designer_activity.py", "designer_weather.py", "designer_health_weather.py",
-        "designer_metrics.py",
+        "designer_metrics.py", "designer_fill.py",
     ):
         digest.update((ROOT / "tools" / filename).read_bytes())
     digest.update(designer_metrics.METRICS_PATH.read_bytes())

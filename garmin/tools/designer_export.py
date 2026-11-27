@@ -15,6 +15,7 @@ from designer_model import CATALOG, scene_font_pack, validate_scene
 from designer_charts import chart_ops, ring_font, ring_signature, device_colour
 from designer_fonts import write_fonts, graphics_cost, FONT_GRAPHICS_BUDGET
 from designer_export_icons import icon_font, icon_signature
+from designer_fill import area_fill_rectangles
 from designer_colours import zone_colours
 import designer_metrics
 from designer_metrics import (
@@ -46,7 +47,7 @@ def _renderer_fingerprint(scene):
         "designer_charts.py", "designer_typography.py", "designer_seconds.py",
         "designer_actions.py", "designer_colours.py", "designer_fonts.py",
         "designer_activity.py", "designer_weather.py", "designer_health_weather.py",
-        "designer_metrics.py",
+        "designer_metrics.py", "designer_fill.py",
     ):
         digest.update((Path(__file__).parent / filename).read_bytes())
     digest.update(designer_metrics.METRICS_PATH.read_bytes())
@@ -171,7 +172,10 @@ def _resource_cost(scene, pack, catalogue, needed_codes, pair_codes, proof):
             cache_cost += 512  # Dynamic bounds and the resolved clipping-box row.
     rectangles = 0
     for element in scene["elements"]:
-        if proof and catalogue[element["source"]]["kind"] not in {"text", "ring", "icon"}:
+        kind = catalogue[element["source"]]["kind"]
+        if kind == "fill":
+            rectangles += 16 * len(area_fill_rectangles(element))
+        elif proof and kind not in {"text", "ring", "icon"}:
             rectangles += 40 * (len(chart_ops(element)) + len(chart_ops(element, night=True)))
     # Native tick coverage lives in the graphics pool, with only compact draw
     # positions in VM memory. Identical geometry shares one resource and table.
@@ -304,7 +308,11 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
         kind = catalogue[source]["kind"]
         day_rectangles = []
         night_rectangles = []
-        if proof and kind not in {"text", "ring", "icon"}:
+        if kind == "fill":
+            # Two packed numbers per rectangle, shared by day and night.
+            day_rectangles = [number for x, y, width, height in area_fill_rectangles(element)
+                              for number in ((x << 9) | y, (width << 9) | height)]
+        elif proof and kind not in {"text", "ring", "icon"}:
             for night, destination in ((False, day_rectangles), (True, night_rectangles)):
                 destination.extend([[operation[key] for key in ("x", "y", "width", "height", "colour")]
                                     for operation in chart_ops(element, night=night)])
@@ -313,8 +321,8 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
                      else icon_fonts[icon_signature(element)] if kind == "icon"
                      else font_indices.get(element["font"], 0)), element["x"], element["y"],
             element["width"], {"left": 0, "centre": 1, "right": 2}[element["align"]],
-            device_colour(element["colour"]) if kind == "text" else element["colour"],
-            device_colour(element["nightColour"]) if kind == "text" else element["nightColour"],
+            device_colour(element["colour"]) if kind in {"text", "fill"} else element["colour"],
+            device_colour(element["nightColour"]) if kind in {"text", "fill"} else element["nightColour"],
             {"both": 0, "day": 1, "night": 2}[element["visible"]],
             (element.get("dividerSymbol", ":") if source == "divider" else element.get("text", "")), kind, element["height"], day_rectangles, night_rectangles,
             -1, -1,  # Reserved legacy colour-resource slots; fonts now use runtime colour.
@@ -705,6 +713,18 @@ class DesignerView extends WatchUi.WatchFace {
     }
 
     private function drawChart(dc as Graphics.Dc, element as Array, colour as Number, night as Boolean) {
+        if (element[10].equals("fill")) {
+            var spans = element[12] as Array<Number>;
+            var x = element[2] as Number;
+            var y = element[3] as Number;
+            dc.setColor(colour, Graphics.COLOR_TRANSPARENT);
+            for (var i = 0; i < spans.size(); i += 2) {
+                var origin = spans[i];
+                var dimensions = spans[i + 1];
+                dc.fillRectangle(x + (origin >> 9), y + (origin & 511), dimensions >> 9, dimensions & 511);
+            }
+            return;
+        }
         if (element[10].equals("icon")) {
             var index = 0;
             if (!_proof) {

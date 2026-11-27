@@ -273,7 +273,11 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, sho
                         const tickHitInset = ring?.ringTicksStretchToCircumference ? (4 + clearance) / 2
                             : (ring?.ringTicksToCircumference ? clearance : 4) + 7.5;
                         const tickHitWidth = ring?.ringTicksStretchToCircumference ? Math.max(24, clearance) : 24;
-                        const label = `${ring?.source === "customIcon" ? elementName(scene, area.id) : area.label} · ${position.x},${position.y} · ${area.width}×${area.height} px`;
+                        const label = `${area.source === "customIcon" || area.source === "areaFill" ? elementName(scene, area.id) : area.label} · ${position.x},${position.y} · ${area.width}×${area.height} px`;
+                        const fillPath = area.source === "areaFill" ? mapping.ops.flatMap((operation) =>
+                            operation.kind === "rect" && operation.elementId === area.id
+                                ? `M${operation.x + position.x - area.x} ${operation.y + position.y - area.y}h${operation.width}v${operation.height}h${-operation.width}Z`
+                                : []).join(" ") : undefined;
                         return (
                             <g
                                 key={area.id}
@@ -325,11 +329,13 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, sho
                                     <circle className="area-outline ring-outline" cx={position.x + area.width / 2}
                                         cy={position.y + area.height / 2} r={Math.max(0, area.width / 2 - tickHitInset)} /></> : <rect
                                     className="area-outline"
+                                    pointerEvents={fillPath === undefined ? undefined : "none"}
                                     x={position.x}
                                     y={position.y}
                                     width={area.width}
                                     height={area.height}
                                 />}
+                                {fillPath && <path className="fill-hit-area" d={fillPath} />}
                                 {selected && !groupedSelection.has(area.id) && (
                                     <foreignObject className="area-label content-label" aria-hidden="true"
                                         x={position.x} y={Math.max(0, position.y - 19)} width={mapping.size} height={16}>

@@ -13,6 +13,7 @@ export function elementName(scene: Scene, id: string): string {
     }
     const group = (source: string) => isClockSource(source) ? "Time"
         : isDateSource(source) ? "Date"
+            : source === "areaFill" ? "Area fill"
             : libraryEntries.find((entry) => entry.source === source)?.label;
     const label = group(element.source);
     if (!label) return element.id;

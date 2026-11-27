@@ -153,7 +153,7 @@ function fitSpacingToWatch(scene: Scene, ids: string[], axis: 'x' | 'y'): Scene 
         upper = Math.min(upper, size - element[axis] - element[extent]);
         for (const cross of [element[across], element[across] + element[crossExtent]]) {
             if (cross < 0 || cross > size) throw cannotFit();
-            if (scene.edgeInset === undefined) continue;
+            if (scene.edgeInset === undefined || element.source === "areaFill") continue;
             const square = radius ** 2 - (cross - centre) ** 2;
             if (square < 0) throw cannotFit();
             const span = Math.sqrt(square);

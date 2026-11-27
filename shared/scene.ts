@@ -52,8 +52,15 @@ export interface ColourPreset {
 }
 /** Portable, row-major, MSB-first monochrome coverage; at most 64 × 64 pixels. */
 export interface CustomIcon { name: string; width: number; height: number; bits: string; }
+/** Native coverage relative to the original fill box. Omitted coverage fills the entire box. */
+export interface AreaFillMask {
+    width: number;
+    height: number;
+    rectangles: [x: number, y: number, width: number, height: number][];
+}
 export interface SceneElement {
     icon?: CustomIcon;
+    areaFill?: AreaFillMask;
     id: string;
     source: string;
     /** The activity value this icon or graph accompanies. */

@@ -209,6 +209,11 @@ def ring_font(width, outer_radius=None, inner_radius=-1):
 def chart_ops(element, value=None, night=False, *, ring_radius=None, ring_inner_radius=-1):
     source = element['source']
     from designer_activity import ICON_MASKS, icon_ops
+    if source == "areaFill":
+        from designer_fill import area_fill_rectangles
+        return [dict(kind="rect", x=element["x"] + x, y=element["y"] + y, width=width, height=height,
+                     colour=element["nightColour" if night else "colour"])
+                for x, y, width, height in area_fill_rectangles(element)]
     if source in ICON_MASKS or source == "customIcon":
         return [{**op, 'colour': element['nightColour' if night else 'colour']} for op in icon_ops(element)]
     value = SAMPLES[source] if value is None else value

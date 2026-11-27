@@ -163,7 +163,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         setGridSelectionEnabled(true);
         setSelectedGridLineId(id, additive && grid.visible && gridSelectionEnabled);
     }
-    const selectedGridAreas = grid.visible && gridAreaSelection?.grid === grid && gridAreaSelection.device === scene.device
+    const selectedGridAreas = gridSelectionEnabled && grid.visible && gridAreaSelection?.grid === grid && gridAreaSelection.device === scene.device
         && gridAreaSelection.inset === inset ? gridAreaSelection.areas : undefined;
     const areaCollection = useMemo(() => mergeGridAreas(size, inset, selectedGridAreas ?? []), [size, inset, selectedGridAreas]);
     function selectGridArea(area: GridArea, additive = false) {
@@ -330,6 +330,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 onToggleGridSelection={() => {
                     setGridSelectionEnabled((enabled) => !enabled);
                     setSelectedGridLines([]);
+                    setGridAreaSelection(undefined);
                 }}
                 showCircumference={showCircumference}
                 showGuideLines={showGuideLines}
@@ -387,7 +388,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             {selectedIds.length > 0 && <LayoutPanel key={`layout:${selectedIds.join("|")}`} scene={scene} layout={layout} ids={selectedIds} onDocumentChange={setDocument} />}
                             {selectedIds.length > 1 && <BatchPresetsPanel key={selectedIds.join("|")} scene={scene} ids={selectedIds} onSceneChange={setScene} />}
                             {selectedIds.length > 1 && <BatchBoxPanel layout={layout} key={`box-${selectedIds.join("|")}`} scene={scene} ids={selectedIds} onSceneChange={setScene} />}
-                            {!!selectedGridAreas?.length && <GridAreaPanel layout={layout} scene={scene} area={areaCollection.area} areaCount={selectedGridAreas.length}
+                            {!!selectedGridAreas?.length && <GridAreaPanel layout={layout} scene={scene} area={areaCollection.area} areas={selectedGridAreas}
                                 selectionError={areaCollection.error} onSceneChange={setScene} onSelect={setSelectedId} />}
                             {selectedGridLines.length > 0 && <GridLinePanel key={selectedGridLines.join("|")} size={size} inset={inset} grid={grid}
                                 selectedIds={selectedGridLines} onChange={setGrid} onSelect={setSelectedGridLines} onDelete={() => setSelectedGridLineId(undefined)} />}
