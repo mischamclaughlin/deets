@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import type { Scene } from "../../shared/scene.ts";
 import type { EditorLayout } from "./editor-layout.ts";
 import type { GridSettings } from "./grid.ts";
+import { downloadFile } from "./download-file.ts";
 import { exportGarmin } from "./api.ts";
 import "./GarminExportButton.css";
 
@@ -19,18 +20,7 @@ export function GarminExportButton({ scene, grid, layout, disabled = false }: { 
         try {
             const program = await exportGarmin(snapshot.scene, undefined, snapshot.grid, snapshot.layout);
             const filename = `Deets-${snapshot.scene.device}.prg`;
-            const url = URL.createObjectURL(program);
-            const link = document.createElement("a");
-            link.href = url;
-            link.download = filename;
-            document.body.append(link);
-            try {
-                link.click();
-            } finally {
-                link.remove();
-                // Allow the browser to start saving before releasing the file.
-                window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-            }
+            downloadFile(program, filename);
             setResult({ scene, filename });
         } catch (failure) {
             setResult({ scene, error: failure instanceof Error ? failure.message : "The Garmin export could not complete. Try again." });

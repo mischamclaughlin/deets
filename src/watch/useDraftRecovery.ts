@@ -1,23 +1,24 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { prepareDesign, serialiseDesign, type DesignDocument } from './design-file.ts';
-import { draftPrefix, readDrafts, removeDraft, writeDraft, type DraftRecord } from './draft-recovery.ts';
+import { draftPrefix, prepareDraftSwitch, readDrafts, removeDraft, writeDraft, type DraftRecord } from './draft-recovery.ts';
 
-export function useDraftRecovery({ document, savedDesignId, dirty, ready, revision, open, onRestore }: {
+export function useDraftRecovery({ document, savedDesignId, savedRevision, dirty, ready, revision, open, onRestore }: {
     document: DesignDocument;
     savedDesignId?: string;
+    savedRevision?: string;
     dirty: boolean;
     ready: boolean;
     revision: number;
     open: boolean;
-    onRestore: (document: DesignDocument & { savedDesignId?: string }) => void;
+    onRestore: (document: DesignDocument & { savedDesignId?: string; savedRevision?: string }) => void;
 }) {
-    const [sessionId, setSessionId] = useState(() => crypto.randomUUID());
+    const [sessionId, setSessionId] = useState<string>(() => crypto.randomUUID());
     const [recovery, setRecovery] = useState({ drafts: [] as DraftRecord[], damaged: [] as string[], error: '' });
     const [storageError, setStorageError] = useState('');
     const [message, setMessage] = useState('');
     const [busy, setBusy] = useState(false);
-    const latest = useRef({ document, savedDesignId, dirty, ready, revision });
-    useLayoutEffect(() => { latest.current = { document, savedDesignId, dirty, ready, revision }; }, [document, savedDesignId, dirty, ready, revision]);
+    const latest = useRef({ sessionId, document, savedDesignId, savedRevision, dirty, ready, revision });
+    useLayoutEffect(() => { latest.current = { sessionId, document, savedDesignId, savedRevision, dirty, ready, revision }; }, [sessionId, document, savedDesignId, savedRevision, dirty, ready, revision]);
     const request = useRef<AbortController | undefined>(undefined);
 
     useEffect(() => {
@@ -25,11 +26,11 @@ export function useDraftRecovery({ document, savedDesignId, dirty, ready, revisi
             const current = latest.current;
             if (!current.ready) return;
             try {
-                if (current.dirty) writeDraft({ id: sessionId, updatedAt: new Date().toISOString(),
-                    document: current.document, savedDesignId: current.savedDesignId });
-                else removeDraft(sessionId);
+                if (current.dirty) writeDraft({ id: current.sessionId, updatedAt: new Date().toISOString(),
+                    document: current.document, savedDesignId: current.savedDesignId, savedRevision: current.savedRevision });
+                else removeDraft(current.sessionId);
                 setStorageError('');
-            } catch { setStorageError('Your draft could not be backed up. Save or download a copy before leaving.'); }
+            } catch { setStorageError('Your draft could not be backed up. Choose Download editable design in Save design before leaving.'); }
         }
         persist();
         window.addEventListener('pagehide', persist);
@@ -41,7 +42,7 @@ export function useDraftRecovery({ document, savedDesignId, dirty, ready, revisi
         }
         window.addEventListener('beforeunload', warn);
         return () => { window.removeEventListener('pagehide', persist); window.removeEventListener('beforeunload', warn); };
-    }, [document, dirty, ready, savedDesignId, sessionId]);
+    }, [document, dirty, ready, savedDesignId, savedRevision, sessionId]);
 
     useEffect(() => {
         if (!open) return;
@@ -64,6 +65,14 @@ export function useDraftRecovery({ document, savedDesignId, dirty, ready, revisi
         };
     }, [open, sessionId]);
 
+    function switchDocument(incoming?: Omit<DraftRecord, 'id' | 'updatedAt'>) {
+        const current = latest.current;
+        const nextId = prepareDraftSwitch(sessionId, current.dirty ? {
+            document: current.document, savedDesignId: current.savedDesignId, savedRevision: current.savedRevision,
+        } : undefined, incoming);
+        setSessionId(nextId);
+    }
+
     async function restore(draft: DraftRecord) {
         if (request.current) return;
         const controller = new AbortController();
@@ -76,13 +85,8 @@ export function useDraftRecovery({ document, savedDesignId, dirty, ready, revisi
             if (controller.signal.aborted) return;
             if (latest.current.document !== snapshot.document || latest.current.revision !== snapshot.revision)
                 throw new Error('Your design changed during recovery. Restore the draft again.');
-            const updatedAt = new Date().toISOString();
-            const restoredSessionId = snapshot.dirty ? crypto.randomUUID() : sessionId;
-            // Keep the current design recoverable before switching to another draft.
-            if (snapshot.dirty) writeDraft({ id: sessionId, updatedAt, document: snapshot.document, savedDesignId: snapshot.savedDesignId });
-            writeDraft({ ...draft, id: restoredSessionId, document: prepared, updatedAt });
-            setSessionId(restoredSessionId);
-            onRestore({ ...prepared, savedDesignId: draft.savedDesignId });
+            switchDocument({ document: prepared, savedDesignId: draft.savedDesignId, savedRevision: draft.savedRevision });
+            onRestore({ ...prepared, savedDesignId: draft.savedDesignId, savedRevision: draft.savedRevision });
             try { removeDraft(draft.id); } catch { /* Keep the original backup if storage becomes unavailable. */ }
             setRecovery((current) => ({ ...current, drafts: current.drafts.filter((item) => item.id !== draft.id) }));
         } catch (failure) {
@@ -107,5 +111,5 @@ export function useDraftRecovery({ document, savedDesignId, dirty, ready, revisi
         setMessage('');
     }
 
-    return { recovery, storageError, message, busy, restore, discard, cancel };
+    return { recovery, storageError, message, busy, restore, discard, cancel, switchDocument };
 }

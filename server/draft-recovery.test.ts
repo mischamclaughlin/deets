@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readDrafts, removeDraft, writeDraft, draftPrefix } from '../src/watch/draft-recovery.ts';
+import { prepareDraftSwitch, readDrafts, removeDraft, writeDraft, draftPrefix } from '../src/watch/draft-recovery.ts';
 import { createEditorState, editorHasChanges, reduceEditor } from '../src/watch/editor-document.ts';
 import { scene } from '../src/watch/scene.ts';
 import { defaultGrid } from '../src/watch/grid.ts';
@@ -57,4 +57,32 @@ test('recovering a saved draft stays dirty, rejects old edits and can be undone'
     assert.equal(reduceEditor(recovered, { type: 'edit', change: () => saved.history.present }, saved.generation), recovered);
     assert.equal(reduceEditor(recovered, { type: 'undo' }).history.present, saved.history.present);
     assert.equal(editorHasChanges(reduceEditor(recovered, { type: 'save', id: 'saved-one', name: scene.name })), false);
+});
+
+test('switching to a clean save or importing a file keeps dirty work in a separate recovery session', () => {
+    const storage = memoryStorage();
+    const outgoing = { document: draft.document, savedDesignId: draft.savedDesignId, savedRevision: 'opened-revision' };
+    const imported = { document: { ...draft.document, scene: { ...scene, name: 'Imported' } } };
+    const next = prepareDraftSwitch('tab-one', outgoing, undefined, storage);
+    assert.notEqual(next, 'tab-one');
+    removeDraft(next, storage); // Clean destination has nothing to auto-back up.
+    assert.deepEqual(readDrafts(storage).drafts.map(({ document, savedRevision }) => [document, savedRevision]),
+        [[outgoing.document, outgoing.savedRevision]]);
+    const importedId = prepareDraftSwitch(next, { document: draft.document }, imported, storage);
+    assert.deepEqual(readDrafts(storage).drafts.find(({ id }) => id === importedId)?.document, imported.document);
+    assert.deepEqual(readDrafts(storage).drafts.find(({ id }) => id === next)?.document, outgoing.document);
+});
+
+test('failed switch retains the active session and original recovery source', () => {
+    const storage = memoryStorage();
+    writeDraft(draft, storage);
+    const current = { document: { ...draft.document, scene: { ...scene, name: 'Current edits' } } };
+    const originalSet = storage.setItem;
+    storage.setItem = (key, value) => {
+        if (key !== draftPrefix + 'active') throw new Error('Full');
+        originalSet(key, value);
+    };
+    assert.throws(() => prepareDraftSwitch('active', current, draft, storage), /Download editable design/);
+    assert.deepEqual(readDrafts(storage).drafts.find(({ id }) => id === 'active')?.document, current.document);
+    assert.deepEqual(readDrafts(storage).drafts.find(({ id }) => id === draft.id)?.document, draft.document);
 });

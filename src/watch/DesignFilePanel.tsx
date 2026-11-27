@@ -1,15 +1,15 @@
 import { useLayoutEffect, useRef, useState } from 'react';
-import type { DesignDocument } from './design-file.ts';
-import { saveDesign } from './saved-designs.ts';
+import { designFilename, serialiseDesign, type DesignDocument } from './design-file.ts';
+import { downloadFile } from "./download-file.ts";
+import { saveDesign, type SavedIdentity } from './saved-designs.ts';
 import './DesignFilePanel.css';
 
-export function DesignFilePanel({ scene, grid, layout, disabled, savedDesignId, hasUnsavedChanges, page, onNew, onSaved, onBrowse, onBrowseDrafts }: DesignDocument & {
+export function DesignFilePanel({ scene, grid, layout, disabled, savedDesignId, savedRevision, hasUnsavedChanges, page, onNew, onSaved, onBrowse, onBrowseDrafts }: DesignDocument & SavedIdentity & {
     disabled: boolean;
-    savedDesignId?: string;
     hasUnsavedChanges: boolean;
     page: "editor" | "designs" | "drafts";
     onNew: () => void;
-    onSaved: (id: string, name: string) => void;
+    onSaved: (id: string, name: string, revision: string) => void;
     onBrowse: () => void;
     onBrowseDrafts: () => void;
 }) {
@@ -29,9 +29,9 @@ export function DesignFilePanel({ scene, grid, layout, disabled, savedDesignId, 
             setConfirmingNew(false);
             onNew();
         }} />}
-        {naming && <SaveDesignDialog document={{ scene, grid, ...(layout === undefined ? {} : { layout }) }} savedDesignId={savedDesignId} onDismiss={() => setNaming(false)}
-            onSaved={(id, name) => {
-                onSaved(id, name);
+        {naming && <SaveDesignDialog document={{ scene, grid, ...(layout === undefined ? {} : { layout }) }} savedDesignId={savedDesignId} savedRevision={savedRevision} onDismiss={() => setNaming(false)}
+            onSaved={(id, name, revision) => {
+                onSaved(id, name, revision);
                 setNaming(false);
             }} />}
     </section>;
@@ -47,10 +47,9 @@ function DesignActionIcon({ kind }: { kind: 'new' | 'save' | 'browse' | 'drafts'
     </svg>;
 }
 
-function SaveDesignDialog({ document, savedDesignId, onSaved, onDismiss }: {
+function SaveDesignDialog({ document, savedDesignId, savedRevision, onSaved, onDismiss }: SavedIdentity & {
     document: DesignDocument;
-    savedDesignId?: string;
-    onSaved: (id: string, name: string) => void;
+    onSaved: (id: string, name: string, revision: string) => void;
     onDismiss: () => void;
 }) {
     const dialog = useRef<HTMLDialogElement>(null);
@@ -64,12 +63,23 @@ function SaveDesignDialog({ document, savedDesignId, onSaved, onDismiss }: {
         input.current?.select();
         return () => target.close();
     }, []);
-    function save(copy = false) {
+    const request = useRef<AbortController | undefined>(undefined);
+    const [saving, setSaving] = useState(false);
+    useLayoutEffect(() => () => request.current?.abort(), [document.scene, document.grid, document.layout, savedDesignId, savedRevision]);
+    async function save(copy = false) {
+        if (request.current) return;
+        const controller = new AbortController();
+        request.current = controller;
+        setSaving(true);
         try {
-            const saved = saveDesign({ ...document, scene: { ...document.scene, name } }, copy ? undefined : savedDesignId);
-            onSaved(saved.id, saved.name);
+            const saved = await saveDesign({ ...document, scene: { ...document.scene, name } },
+                copy ? {} : { savedDesignId, savedRevision }, undefined, controller.signal);
+            if (!controller.signal.aborted) onSaved(saved.id, saved.name, saved.revision);
         } catch (failure) {
-            setError(failure instanceof Error ? failure.message : 'The design could not be saved.');
+            if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'The design could not be saved.');
+        } finally {
+            request.current = undefined;
+            setSaving(false);
         }
     }
     return <dialog className="design-name-dialog" ref={dialog} aria-labelledby="save-design-heading" aria-describedby="save-design-description"
@@ -85,9 +95,12 @@ function SaveDesignDialog({ document, savedDesignId, onSaved, onDismiss }: {
             <p className="design-file-hint">Saved on this browser and device. Custom fonts need their original local files.</p>
             {error && <p id="save-design-error" className="typography-status" role="alert">{error}</p>}
             <div className="design-name-actions">
+                <button type="button" onClick={() => downloadFile(
+                    new Blob([serialiseDesign(document)], { type: 'application/json' }), designFilename(document.scene.name),
+                )}>Download editable design</button>
                 <button type="button" onClick={onDismiss}>Cancel</button>
-                {savedDesignId && <button type="button" disabled={!name.trim()} onClick={() => save(true)}>Save a copy</button>}
-                <button className="design-primary" type="submit" disabled={!name.trim()}>{savedDesignId ? 'Save changes' : 'Save design'}</button>
+                {savedDesignId && <button type="button" disabled={saving || !name.trim()} onClick={() => save(true)}>Save a copy</button>}
+                <button className="design-primary" type="submit" disabled={saving || !name.trim()}>{savedDesignId ? 'Save changes' : 'Save design'}</button>
             </div>
         </form>
     </dialog>;

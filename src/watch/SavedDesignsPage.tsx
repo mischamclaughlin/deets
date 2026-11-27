@@ -6,13 +6,16 @@ import { gridLines } from './grid.ts';
 import { DesignCollectionPage } from './DesignCollectionPage.tsx';
 
 function readLibrary(): { designs: SavedDesign[]; error?: string } {
-    try { return { designs: listSavedDesigns() }; }
+    try {
+        const { designs, damaged } = listSavedDesigns();
+        return { designs, error: damaged.length ? `Unreadable saved entries: ${damaged.join(', ')}. Their stored data has been kept.` : undefined };
+    }
     catch (failure) { return { designs: [], error: failure instanceof Error ? failure.message : 'Saved designs could not be read.' }; }
 }
 
 export function SavedDesignsPage({ onBack, onOpen }: {
     onBack: () => void;
-    onOpen: (document: DesignDocument, id: string) => void;
+    onOpen: (document: DesignDocument, id: string, revision: string) => void;
 }) {
     const [library, setLibrary] = useState(readLibrary);
     const [query, setQuery] = useState('');
@@ -36,7 +39,7 @@ export function SavedDesignsPage({ onBack, onOpen }: {
         setMessage('');
         try {
             const document = await prepareDesign(serialiseDesign(design.document), controller.signal);
-            if (!controller.signal.aborted) onOpen(document, design.id);
+            if (!controller.signal.aborted) onOpen(document, design.id, design.revision);
         } catch (failure) {
             if (!controller.signal.aborted) setLibrary((current) => ({ ...current,
                 error: failure instanceof Error ? failure.message : 'The design could not be opened.' }));

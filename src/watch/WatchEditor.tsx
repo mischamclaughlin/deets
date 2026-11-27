@@ -2,8 +2,10 @@ import { EditorTooltips } from "./EditorTooltips.tsx";
 import { SliderValue } from "./SliderValue.tsx";
 import { DesignFileActions } from "./DesignFileActions.tsx";
 import { DesignFilePanel } from "./DesignFilePanel.tsx";
+import { activeSavedDesign, rememberActiveDesign } from "./saved-designs.ts";
+import { prepareDesign, serialiseDesign } from "./design-file.ts";
 import { SavedDesignsPage } from "./SavedDesignsPage.tsx";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { devices, inheritsFont, isClockSource, isDateSource, isEditableTextSource, type Scene } from "../../shared/scene.ts";
 import { refreshFonts } from "./api.ts";
 import { addGridLine, gridLines, type LinearGridAxis } from "./grid.ts";
@@ -53,25 +55,44 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const [theme, setTheme] = useState<"light" | "dark">("light");
     const [page, setPage] = useState<"editor" | "designs" | "drafts">("editor");
     const editor = useRef<HTMLDivElement>(null);
-    const { scene, setScene, grid, setGrid, layout, setLayout, setDocument, recoverDocument, savedDesignId, markSaved, replaceInitialScene, importDocument, revision, canUndo, canRedo, navigate, newDocument, hasUnsavedChanges } = useEditorHistory(initialScene);
+    const { scene, setScene, grid, setGrid, layout, setLayout, setDocument, recoverDocument, savedDesignId, savedRevision, markSaved, replaceInitialScene, importDocument, revision, canUndo, canRedo, navigate, newDocument, hasUnsavedChanges } = useEditorHistory(initialScene);
     const document = useMemo(() => ({ scene, grid, layout }), [scene, grid, layout]);
     const [fontsReady, setFontsReady] = useState(false);
     const [fontError, setFontError] = useState<string>();
-    const [saveMessage, setSaveMessage] = useState("");
+    const [saveFeedback, setSaveFeedback] = useState<{ revision: number; savedRevision: string; name: string }>();
+    const [resume] = useState(activeSavedDesign);
+    const [resumeError, setResumeError] = useState("");
     useEffect(() => {
         if (fontsReady) return;
         const controller = new AbortController();
-        void refreshFonts(scene, controller.signal).then((mapped) => {
+        async function start() {
+            if (resume) {
+                try {
+                    const prepared = await prepareDesign(serialiseDesign(resume.document), controller.signal);
+                    if (controller.signal.aborted) return;
+                    importDocument({ ...prepared, savedDesignId: resume.id, savedRevision: resume.revision }, true);
+                    setFontsReady(true);
+                    return;
+                } catch (failure) {
+                    if (controller.signal.aborted) return;
+                    setResumeError(failure instanceof Error ? failure.message : "The last saved design could not be opened.");
+                }
+            }
+            const mapped = await refreshFonts(scene, controller.signal);
             if (controller.signal.aborted) return;
             replaceInitialScene(mapped.scene);
             setFontsReady(true);
-        }).catch((failure) => {
+        }
+        void start().catch((failure) => {
             if (controller.signal.aborted) return;
             setFontError(failure instanceof Error ? failure.message : "The fonts could not be prepared.");
             setFontsReady(true);
         });
         return () => controller.abort();
-    }, [scene, fontsReady, replaceInitialScene]);
+    }, [scene, fontsReady, replaceInitialScene, resume, importDocument]);
+    useLayoutEffect(() => {
+        if (fontsReady) rememberActiveDesign(savedDesignId);
+    }, [fontsReady, savedDesignId]);
     const [sidebarView, setSidebarView] = useState<"elements" | "styles" | "canvas">("elements");
     const [layersOpen, setLayersOpen] = useState(true);
     const [guidesOpen, setGuidesOpen] = useState(true);
@@ -152,7 +173,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     }
     const selectedGridLines = gridSelectionEnabled && grid.visible ? selectedGridLineIds.filter((id) => guideIds.has(id)) : [];
     const draftRecovery = useDraftRecovery({
-        document, savedDesignId, dirty: hasUnsavedChanges, ready: fontsReady && !fontError, revision, open: page === "drafts",
+        document, savedDesignId, savedRevision, dirty: hasUnsavedChanges, ready: fontsReady && !fontError, revision, open: page === "drafts",
         onRestore: (recovered) => {
             recoverDocument(recovered);
             clearSelection();
@@ -196,14 +217,16 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
             <aside className={page === "editor" ? "watch-sidebar" : "watch-sidebar design-navigation"} aria-label={page === "editor" ? "Watch face settings" : "Design navigation"}>
                 <header className="editor-toolbar sidebar-header">
                     <DesignFilePanel scene={scene} grid={grid} layout={layout} disabled={!fontsReady || !!fontError}
-                        savedDesignId={savedDesignId} hasUnsavedChanges={hasUnsavedChanges} page={page}
-                        onNew={() => { setSaveMessage(""); newDocument(); clearSelection(); showPage("editor"); }}
-                        onSaved={(id, name) => { markSaved(id, name); setSaveMessage(`Saved ${name} to your designs.`); showPage("editor"); }}
+                        savedDesignId={savedDesignId} savedRevision={savedRevision} hasUnsavedChanges={hasUnsavedChanges} page={page}
+                        onNew={() => { newDocument(); clearSelection(); showPage("editor"); }}
+                        onSaved={(id, name, token) => { markSaved(id, name, token); setSaveFeedback({ revision, savedRevision: token, name }); showPage("editor"); }}
                         onBrowse={() => showPage("designs")} onBrowseDrafts={() => showPage("drafts")} />
                     {themeControl}
                 </header>
                 {page === "editor" ? <div className="sidebar-controls">
-                    {saveMessage && <p className="typography-status" role="status">{saveMessage}</p>}
+                    {saveFeedback && saveFeedback.revision === revision && saveFeedback.savedRevision === savedRevision && !hasUnsavedChanges &&
+                        <p className="typography-status" role="status">Saved {saveFeedback.name} to your designs.</p>}
+                    {resumeError && revision === 0 && <p className="typography-status" role="alert">{resumeError}</p>}
                     {draftRecovery.storageError && <p className="typography-status" role="alert">{draftRecovery.storageError}</p>}
                     <div className="sidebar-switcher" role="group" aria-label="Sidebar view">
                         {(["elements", "styles", "canvas"] as const).map((view) => (
@@ -288,7 +311,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 editRevision={revision}
                 fileActions={<>
                     <DesignFileActions {...document} revision={revision} disabled={!fontsReady || !!fontError}
-                        onImport={(document) => { importDocument(document); clearSelection(); }} />
+                        onImport={(document) => { draftRecovery.switchDocument(hasUnsavedChanges ? { document } : undefined); importDocument(document); clearSelection(); }} />
                     <GarminExportButton {...document} disabled={!fontsReady || !!fontError} />
                 </>}
                 onToggleSnapping={() => setSnapEnabled((enabled) => !enabled)}
@@ -333,8 +356,9 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 onMoveElement={fontsReady ? (id, desired) => setScene((current) => moveSceneElement(current, id, desired, { enabled: false, showGuideLines, grid, layout: selectedMovementLayout })) : undefined}
             />
             {page === "designs" && <SavedDesignsPage onBack={() => returnToEditor("designs")}
-                onOpen={(document, id) => {
-                    importDocument({ ...document, savedDesignId: id }); clearSelection(); setPage("editor");
+                onOpen={(document, id, token) => {
+                    draftRecovery.switchDocument();
+                    importDocument({ ...document, savedDesignId: id, savedRevision: token }); clearSelection(); setPage("editor");
                     requestAnimationFrame(() => editor.current?.focus({ preventScroll: true }));
                 }} />}
             {page === "drafts" && <DraftsPage drafts={draftRecovery} ready={fontsReady && !fontError} />}

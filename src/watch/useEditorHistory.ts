@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState, type SetStateAction } from "react";
+import type { SavedIdentity } from "./saved-designs.ts";
 import type { Scene } from "../../shared/scene.ts";
 import type { EditorLayout } from "./editor-layout.ts";
 import type { GridSettings } from "./grid.ts";
@@ -25,10 +26,11 @@ export function useEditorHistory(initialScene: Scene) {
         change: (document) => ({ ...document, layout: resolveUpdate(document.layout, value) }) }, revision), [apply, revision]);
     const setDocument = useCallback((value: SetStateAction<DesignDocument>) => apply({ type: "edit",
         change: (document) => ({ ...document, ...resolveUpdate(document, value) }) }, revision), [apply, revision]);
-    const recoverDocument = useCallback((document: DesignDocument & { savedDesignId?: string }) => apply({ type: "recover", document }), [apply]);
-    const markSaved = useCallback((id: string, name: string) => apply({ type: "save", id, name }, revision), [apply, revision]);
+    const recoverDocument = useCallback((document: DesignDocument & SavedIdentity) => apply({ type: "recover", document }), [apply]);
+    const markSaved = useCallback((id: string, name: string, savedRevision: string) => apply({ type: "save", id, name, revision: savedRevision }, revision), [apply, revision]);
     const replaceInitialScene = useCallback((scene: Scene) => apply({ type: "prepare", scene }), [apply]);
-    const importDocument = useCallback((document: DesignDocument & { savedDesignId?: string }) => apply({ type: "import", document }), [apply]);
+    const importDocument = useCallback((document: DesignDocument & SavedIdentity, resume = false) =>
+        apply({ type: resume ? "resume" : "import", document }), [apply]);
     const newDocument = useCallback(() => apply({ type: "new" }), [apply]);
     const navigate = useCallback((direction: "undo" | "redo") => apply({ type: direction }), [apply]);
     return { ...state.history.present, setScene, setGrid, setLayout, setDocument, recoverDocument, markSaved, replaceInitialScene, importDocument, revision, newDocument,

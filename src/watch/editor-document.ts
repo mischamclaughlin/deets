@@ -1,10 +1,11 @@
+import type { SavedIdentity } from './saved-designs.ts';
 import type { Scene } from '../../shared/scene.ts';
 import type { DesignDocument } from './design-file.ts';
 import { createHistory, recordHistory, redoHistory, undoHistory, type History } from './history.ts';
 import { defaultGrid } from './grid.ts';
 import { tidyLayout } from './editor-layout.ts';
 
-export interface EditorDocument extends DesignDocument { savedDesignId?: string; recovered?: boolean; documentId: number }
+export interface EditorDocument extends DesignDocument, SavedIdentity { recovered?: boolean; documentId: number }
 
 /** All history sessions for the same saved record share its latest savepoint. */
 export function documentCheckpointKey(document: EditorDocument): string {
@@ -35,10 +36,10 @@ export interface EditorState {
 
 type EditorAction =
     | { type: 'edit'; change: (document: EditorDocument) => EditorDocument }
-    | { type: 'save'; id: string; name: string }
+    | { type: 'save'; id: string; name: string; revision?: string }
     | { type: 'prepare'; scene: Scene }
-    | { type: 'import'; document: DesignDocument & { savedDesignId?: string } }
-    | { type: 'recover'; document: DesignDocument & { savedDesignId?: string } }
+    | { type: 'import' | 'resume'; document: DesignDocument & SavedIdentity }
+    | { type: 'recover'; document: DesignDocument & SavedIdentity }
     | { type: 'new' }
     | { type: 'undo' | 'redo' };
 
@@ -63,7 +64,12 @@ export function reduceEditor(state: EditorState, action: EditorAction, expectedG
             break;
         }
         case 'save': {
-            const document = { ...history.present, recovered: false, savedDesignId: action.id, scene: { ...history.present.scene, name: action.name } };
+            // Undo and redo within this tab retain the baseline of its own successful write.
+            const updateRevision = (entry: EditorDocument) => entry.savedDesignId === action.id &&
+                entry.savedRevision === history.present.savedRevision ? { ...entry, savedRevision: action.revision } : entry;
+            if (action.revision) history = { past: history.past.map(updateRevision), present: updateRevision(history.present),
+                future: history.future.map(updateRevision) };
+            const document = { ...history.present, recovered: false, savedRevision: action.revision, savedDesignId: action.id, scene: { ...history.present.scene, name: action.name } };
             history = recordHistory(history, document);
             remember(document);
             const sessions = new Set([document.documentId, ...[...history.past, ...history.future]
@@ -89,10 +95,11 @@ export function reduceEditor(state: EditorState, action: EditorAction, expectedG
             generation++;
             break;
         }
+        case 'resume':
         case 'import': {
             const document = { ...action.document, documentId: ++sequence };
             if (document.savedDesignId) remember(document);
-            history = recordHistory(history, document);
+            history = action.type === 'resume' ? createHistory(document) : recordHistory(history, document);
             generation++;
             break;
         }
