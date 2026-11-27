@@ -62,14 +62,14 @@
 }
 [data-real-size="true"] .watch-device-message { position: static; display: block; margin-top: calc(var(--real-screen-width) + 8px); }
 .workspace-footer { min-width: 0; }
-.canvas-context { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding-bottom: 12px; }
+.canvas-context { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding-bottom: 12px; }
 .canvas-selection { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; color: #d2e2d8; font-size: 11px; overflow-wrap: anywhere; }
-.canvas-edit-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.canvas-edit-controls { display: flex; flex: none; align-items: center; gap: 6px; }
 .context-dot { flex-shrink: 0; width: 5px; height: 5px; border-radius: 2px; background: #9ac8af; }
 .selection-position { color: #a3bcaf; font-size: 10px; font-variant-numeric: tabular-nums; }
 .workspace-snap { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 5px 8px; border: 1px solid #52675f; border-radius: 6px; background: #213831; color: #bdd3c6; font-size: 10px; }
 .canvas-guide-actions { display: inline-flex; gap: 6px; }
-.canvas-guide-button { justify-content: center; width: 30px; padding-inline: 0; }
+.canvas-icon-button { justify-content: center; width: 30px; padding-inline: 0; }
 .workspace-snap span { color: #a3bcae; }
 .workspace-snap[aria-pressed="true"] { border-color: #98c5aa; background: #c8e5d4; color: #194c31; }
 .workspace-snap[aria-pressed="true"] span { color: #28633f; }
@@ -86,6 +86,7 @@
 }
 @media (min-width: 901px) and (max-width: 1180px) {
     .watch-workspace { gap: 18px; }
+    .canvas-context { gap: 6px; }
     .workspace-segment button { padding-inline: 7px; }
     .appearance-switch button { gap: 4px; }
     .canvas-shortcuts { gap: 3px; }
@@ -108,8 +109,16 @@
     .selection-position { display: none; }
     .watch-stage::before { border-radius: 12px; }
 }
+@media (max-width: 420px) {
+    .canvas-context, .canvas-edit-controls, .canvas-guide-actions { gap: 4px; }
+    .canvas-icon-button { width: 26px; }
+    .edit-zoom-control { gap: 4px; }
+    .edit-zoom-control input[type="range"] { min-width: 24px; }
+    .edit-zoom-control > .workspace-snap { padding-inline: 5px; }
+}
 @media (max-width: 340px) {
     .watch-workspace { --workspace-inset: 12px; }
+    .canvas-context { flex-wrap: wrap; }
     .workspace-segment button { padding-inline: 6px; gap: 4px; }
     .workspace-segment svg { width: 13px; height: 13px; }
 }

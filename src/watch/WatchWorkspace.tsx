@@ -127,21 +127,21 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
                     setZoom(value);
                 }} />}
                 <div className="canvas-edit-controls" role="group" aria-label="Canvas editing">
-                    <button type="button" className="workspace-snap" aria-pressed={canvasProps.snapEnabled ?? false}
+                    <button type="button" className="workspace-snap canvas-icon-button" aria-label="Snapping" aria-pressed={canvasProps.snapEnabled ?? false}
                         disabled={preview} onClick={onToggleSnapping} data-tooltip="Toggle snapping while editing">
-                        <WorkspaceIcon kind="snap" />Snap <span>{canvasProps.snapEnabled ? "on" : "off"}</span>
+                        <WorkspaceIcon kind="snap" />
                     </button>
-                    <button type="button" className="workspace-snap" aria-label="Select grid lines" aria-pressed={gridSelectionEnabled}
+                    <button type="button" className="workspace-snap canvas-icon-button" aria-label="Select grid lines" aria-pressed={gridSelectionEnabled}
                         disabled={preview} onClick={onToggleGridSelection}
                         data-tooltip="Select grid lines. Turn off to select elements through them; guides remain visible and available for snapping.">
-                        <WorkspaceIcon kind="grid-select" />Grid selection <span>{gridSelectionEnabled ? "on" : "off"}</span>
+                        <WorkspaceIcon kind="grid-select" />
                     </button>
                     <div className="canvas-guide-actions" role="group" aria-label="Add grid lines">
-                        <button type="button" className="workspace-snap canvas-guide-button" disabled={preview || !canAddLine}
+                        <button type="button" className="workspace-snap canvas-icon-button canvas-guide-button" disabled={preview || !canAddLine}
                             aria-label="Add horizontal line" data-tooltip="Add horizontal line" onClick={() => onAddLine("rows")}>
                             <WorkspaceIcon kind="add-horizontal" />
                         </button>
-                        <button type="button" className="workspace-snap canvas-guide-button" disabled={preview || !canAddLine}
+                        <button type="button" className="workspace-snap canvas-icon-button canvas-guide-button" disabled={preview || !canAddLine}
                             aria-label="Add vertical line" data-tooltip="Add vertical line" onClick={() => onAddLine("columns")}>
                             <WorkspaceIcon kind="add-vertical" />
                         </button>
