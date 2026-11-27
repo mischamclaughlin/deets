@@ -1,3 +1,4 @@
+import type { WirelessStatus } from "../../shared/wireless-sync.ts";
 import type { PreviewScenario } from "./preview-scenario.ts";
 import type { ActivityAddOptions, ActivitySource, ClockSource, DateSource, ColourChannel, ColourPreset, DividerSymbol, Device, Scene, TextDefaults, TextPreset, Typography, WatchMapping } from "../../shared/scene.ts";
 import type { EditorLayout } from "./editor-layout.ts";
@@ -63,6 +64,31 @@ export async function exportGarmin(
     return response.blob();
 }
 
+
+export const getWirelessStatus = (signal?: AbortSignal) =>
+    post<WirelessStatus>("wireless/status", {}, signal);
+
+export async function installWirelessFace(device: Device): Promise<Blob> {
+    const response = await fetch("/api/garmin/wireless/install", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ device }),
+    });
+    if (!response.ok) {
+        const error = (await response.json()) as { error?: string };
+        throw new Error(error.error ?? "The wireless installer could not be compiled.");
+    }
+    return response.blob();
+}
+
+/** Send the native scene and proof derived from the design clicked in the toolbar. */
+export async function sendWirelessDesign(scene: Scene, pairingId: string): Promise<WirelessStatus> {
+    const mapped = await mapWatch(structuredClone(scene));
+    return post<WirelessStatus>("wireless/send", { scene: mapped.scene, mapping: mapped.mapping, pairingId });
+}
+
+export const unpairWirelessFace = (pairingId: string) =>
+    post<WirelessStatus>("wireless/unpair", { pairingId });
 
 export const setTypography = (scene: Scene, elementId: string, typography: Typography, signal?: AbortSignal) =>
     post<WatchMapping>("typography", { scene, elementId, typography }, signal);

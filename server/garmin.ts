@@ -10,6 +10,7 @@ import { parseDesign } from "../src/watch/design-file.ts";
 import type { WatchMapping } from "../shared/scene.ts";
 import { callBridge, GarminError } from "./bridge.ts";
 import { devicePreview } from "./device-preview.ts";
+import { wirelessActions, wirelessOperation } from "./garmin-wireless.ts";
 
 const MAX_BODY = 65_536;
 const MAX_FONT = 5 * 1024 * 1024;
@@ -80,17 +81,30 @@ const sendError = (
     response.end(JSON.stringify({ error: message }));
 };
 
+function sendApplication(response: ServerResponse, encoded: string, filename: string) {
+    const application = Buffer.from(encoded, "base64");
+    response.writeHead(200, {
+        "Content-Type": "application/octet-stream",
+        "Content-Length": application.length,
+        "Content-Disposition": `attachment; filename="${filename}"`,
+        "Cache-Control": "no-store",
+    });
+    response.end(application);
+}
+
 async function body(
     request: IncomingMessage,
 ): Promise<Record<string, unknown>> {
-    let text = "";
+    const chunks: Buffer[] = [];
+    let bytes = 0;
     for await (const chunk of request) {
-        text += String(chunk);
-        if (Buffer.byteLength(text) > MAX_BODY)
-            throw new GarminError("The scene exceeds the request limit.");
+        const part = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        bytes += part.length;
+        if (bytes > MAX_BODY) throw new GarminError("The scene exceeds the request limit.");
+        chunks.push(part);
     }
     try {
-        const value: unknown = JSON.parse(text);
+        const value: unknown = JSON.parse(Buffer.concat(chunks, bytes).toString("utf8"));
         if (!value || typeof value !== "object" || Array.isArray(value))
             throw new Error();
         return value as Record<string, unknown>;
@@ -102,6 +116,12 @@ async function body(
 /** Same-origin local API with temporary local font assets, shared by Vite dev and preview. */
 export function garmin(): Plugin {
     let compiling = false;
+    async function compile<T>(operation: () => Promise<T>): Promise<T> {
+        if (compiling) throw new RequestError(409, "A Garmin export is already running.");
+        compiling = true;
+        try { return await operation(); }
+        finally { compiling = false; }
+    }
     const install = (
         server: Pick<ViteDevServer, "middlewares" | "httpServer" | "config">,
     ) => {
@@ -152,8 +172,9 @@ export function garmin(): Plugin {
                     response.end(JSON.stringify(health));
                     return;
                 }
+                const wireless = wirelessActions.find((action) => request.url === `/api/garmin/wireless/${action}`);
                 if (
-                    !["/api/garmin/device", "/api/garmin/activity-graph", "/api/garmin/layout", "/api/garmin/export", "/api/garmin/typography", "/api/garmin/refresh-fonts", "/api/garmin/font", "/api/garmin/clock", "/api/garmin/date", "/api/garmin/add", "/api/garmin/watch-font", "/api/garmin/inherit-font", "/api/garmin/divider", "/api/garmin/label-text", "/api/garmin/seconds-size", "/api/garmin/text-defaults", "/api/garmin/apply-text-defaults", "/api/garmin/fit-box", "/api/garmin/copy-element", "/api/garmin/delete-element", "/api/garmin/text-presets", "/api/garmin/apply-text-preset", "/api/garmin/colour-presets", "/api/garmin/element-colour", "/api/garmin/element-colour-preset"].includes(
+                    !wireless && !["/api/garmin/device", "/api/garmin/activity-graph", "/api/garmin/layout", "/api/garmin/export", "/api/garmin/typography", "/api/garmin/refresh-fonts", "/api/garmin/font", "/api/garmin/clock", "/api/garmin/date", "/api/garmin/add", "/api/garmin/watch-font", "/api/garmin/inherit-font", "/api/garmin/divider", "/api/garmin/label-text", "/api/garmin/seconds-size", "/api/garmin/text-defaults", "/api/garmin/apply-text-defaults", "/api/garmin/fit-box", "/api/garmin/copy-element", "/api/garmin/delete-element", "/api/garmin/text-presets", "/api/garmin/apply-text-preset", "/api/garmin/colour-presets", "/api/garmin/element-colour", "/api/garmin/element-colour-preset"].includes(
                         request.url ?? "",
                     )
                 )
@@ -188,6 +209,16 @@ export function garmin(): Plugin {
                         "A JSON scene is required.",
                     );
                 const payload = await body(request);
+                if (wireless) {
+                    const result = await wirelessOperation(wireless, payload, compile);
+                    if ("application" in result) {
+                        sendApplication(response, result.application, `DeetsWireless-${result.device}.prg`);
+                    } else {
+                        response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+                        response.end(JSON.stringify(result));
+                    }
+                    return;
+                }
                 const colourPresets = request.url === "/api/garmin/colour-presets";
                 const elementColour = request.url === "/api/garmin/element-colour";
                 const elementColourPreset = request.url === "/api/garmin/element-colour-preset";
@@ -282,32 +313,11 @@ export function garmin(): Plugin {
                     response.end(JSON.stringify(result));
                     return;
                 }
-                if (compiling)
-                    return sendError(
-                        response,
-                        409,
-                        "A Garmin export is already running.",
-                    );
-                compiling = true;
-                try {
-                    const result = await callBridge<{
-                        application: string;
-                        device: string;
-                    }>("export", payload);
-                    const application = Buffer.from(
-                        result.application,
-                        "base64",
-                    );
-                    response.writeHead(200, {
-                        "Content-Type": "application/octet-stream",
-                        "Content-Length": application.length,
-                        "Content-Disposition": `attachment; filename="Deets-${result.device}.prg"`,
-                        "Cache-Control": "no-store",
-                    });
-                    response.end(application);
-                } finally {
-                    compiling = false;
-                }
+                const result = await compile(() => callBridge<{
+                    application: string;
+                    device: string;
+                }>("export", payload));
+                sendApplication(response, result.application, `Deets-${result.device}.prg`);
             };
             void handle().catch((error) => {
                 if (!response.headersSent)
