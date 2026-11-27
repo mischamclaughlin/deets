@@ -52,3 +52,15 @@ test("the 42 mm strap finishes keep the metal adapters intact", () => {
         assert.deepEqual([...pixels.slice(offset, offset + 4)], [110, 110, 110, 110]);
     }
 });
+
+test("leather stitches sit inside both strap edges with gaps between them", () => {
+    const [device, width, height] = models[1];
+    const pixels = new Uint8ClampedArray(width * height * 4).fill(110);
+    applyPreviewStrap(pixels, width, height, device, "brown");
+    const red = (x: number, y: number) => pixels[(y * width + x) * 4];
+
+    for (const x of [205, 452]) {
+        assert.ok(red(x, 45) > red(x, 54) + 25, "thread contrasts with its gap");
+        assert.ok(red(x, 45) > red(323, 45) + 25, "thread stays near the edge");
+    }
+});
