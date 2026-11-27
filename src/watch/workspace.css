@@ -15,6 +15,18 @@
 .workspace-controls { display: grid; gap: 10px; min-width: 0; }
 .preview-controls { display: flex; flex-wrap: wrap; gap: 6px; }
 .preview-controls > button { font-size: 12px; }
+.preview-strap { display: inline-flex; align-items: center; gap: 6px; padding-inline-start: 4px; color: var(--muted); font-size: 12px; }
+.preview-strap select {
+    min-height: 30px;
+    padding: 4px 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+}
+.preview-strap select:hover { border-color: var(--accent-text); }
+.preview-strap select:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .workspace-toolbar { flex-wrap: wrap; gap: 8px; }
 .canvas-context { border-bottom: 1px solid var(--border); }
 .workspace-segment { display: inline-flex; padding: 3px; gap: 3px; border: 1px solid #4c6159; border-radius: 9px; background: #15242280; }

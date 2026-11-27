@@ -3,9 +3,10 @@ import type { Device } from "../../shared/scene.ts";
 import type { DevicePreview } from "../../shared/device-preview.ts";
 import { DeviceArtwork } from "./DeviceArtwork.tsx";
 import { realDisplayDiameter } from "./preview-size.ts";
+import type { PreviewStrap } from "./preview-strap.ts";
 
-export function WatchDeviceFrame({ device, active, realSize, measuredWidth, children }: {
-    device: Device; active: boolean; realSize: boolean; measuredWidth?: number; children: ReactNode;
+export function WatchDeviceFrame({ device, active, strap, realSize, measuredWidth, children }: {
+    device: Device; active: boolean; strap: PreviewStrap; realSize: boolean; measuredWidth?: number; children: ReactNode;
 }) {
     const [result, setResult] = useState<{ device: Device; preview?: DevicePreview; error?: string }>();
     const [readyImage, setReadyImage] = useState<string>();
@@ -39,7 +40,7 @@ export function WatchDeviceFrame({ device, active, realSize, measuredWidth, chil
     } as CSSProperties;
 
     return <div className="watch-device-frame" data-active={active && ready} style={style}>
-        {frame && <DeviceArtwork key={frame.image} device={device} image={frame.image} onReady={onReady} />}
+        {frame && <DeviceArtwork key={frame.image} device={device} image={frame.image} strap={strap} onReady={onReady} />}
         {children}
         {active && !ready && <span className="watch-device-message" role="status">
             {current?.error ?? "Loading watch casing…"}

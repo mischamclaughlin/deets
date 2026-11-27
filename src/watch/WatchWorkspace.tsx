@@ -10,6 +10,7 @@ import { WorkspaceIcon } from "./WorkspaceIcon.tsx";
 import { WatchDeviceFrame } from "./WatchDeviceFrame.tsx";
 import { GarminExportButton } from "./GarminExportButton.tsx";
 import { CanvasSettingsMenu } from "./CanvasSettingsMenu.tsx";
+import { isPreviewStrap, strapFinishes, type PreviewStrap } from "./preview-strap.ts";
 import "./workspace.css";
 
 type Props = ComponentProps<typeof WatchCanvas> & {
@@ -34,6 +35,7 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
     const [preview, setPreview] = useState(false);
     const [night, setNight] = useState(false);
     const [scenario, setScenario] = useState<PreviewScenario>();
+    const [strap, setStrap] = useState<PreviewStrap>("original");
     const [realSize, setRealSize] = useState(false);
     const [measuredWidth, setMeasuredWidth] = useState<number>();
     const [previewPanel, setPreviewPanel] = useState<"values" | "calibration">();
@@ -89,6 +91,15 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
                         aria-controls={calibrationPanelId} onClick={() => setPreviewPanel(previewPanel === "calibration" ? undefined : "calibration")}>
                         {measuredWidth === undefined ? "Calibrate display" : "Display calibrated"}
                     </button>}
+                    <label className="preview-strap">Strap
+                        <select value={strap} onChange={(event) => {
+                            const value = event.currentTarget.value;
+                            if (isPreviewStrap(value)) setStrap(value);
+                        }}>
+                            <option value="original">Original</option>
+                            {Object.entries(strapFinishes).map(([id, finish]) => <option key={id} value={id}>{finish.label}</option>)}
+                        </select>
+                    </label>
                 </div>
                 <PreviewScenarioPanel id={valuesPanelId} hidden={previewPanel !== "values"} value={scenario} onChange={setScenario} />
                 {realSize && <PreviewSizeCalibration id={calibrationPanelId} hidden={previewPanel !== "calibration"}
@@ -96,7 +107,7 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
             </>}
         </div>
         <div className="watch-stage">
-            <WatchDeviceFrame device={scene.device} active={preview} realSize={showRealSize} measuredWidth={measuredWidth}>
+            <WatchDeviceFrame device={scene.device} active={preview} strap={strap} realSize={showRealSize} measuredWidth={measuredWidth}>
             <WatchCanvas key={editRevision} {...canvasProps} scene={scene} night={night} previewScenario={preview ? scenario : undefined}
                 showAreas={!preview}
                 showCircumference={!preview && canvasProps.showCircumference}
