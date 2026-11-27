@@ -10,6 +10,7 @@ import { WorkspaceIcon } from "./WorkspaceIcon.tsx";
 import { WatchDeviceFrame } from "./WatchDeviceFrame.tsx";
 import { CanvasSettingsMenu } from "./CanvasSettingsMenu.tsx";
 import { isPreviewStrap, strapFinishes, type PreviewStrap } from "./preview-strap.ts";
+import { EditZoomControl, EditZoomStage } from "./EditZoom.tsx";
 import "./workspace.css";
 
 type Props = ComponentProps<typeof WatchCanvas> & {
@@ -31,6 +32,8 @@ type Props = ComponentProps<typeof WatchCanvas> & {
 /** Viewing options stay outside the typed scene and Garmin export protocol. */
 export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, onAddLine, gridSelectionEnabled, onToggleGridSelection, canvasSettings, fileActions, editRevision, canUndo, canRedo, onUndo, onRedo, ...canvasProps }: Props) {
     const [preview, setPreview] = useState(false);
+    const [zoom, setZoom] = useState(100);
+    const [pan, setPan] = useState(false);
     const [night, setNight] = useState(false);
     const [scenario, setScenario] = useState<PreviewScenario>();
     const [strap, setStrap] = useState<PreviewStrap>("original");
@@ -41,7 +44,6 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
     const calibrationPanelId = useId();
     const showRealSize = preview && realSize;
     const size = devices[scene.device];
-    const selected = scene.elements.find((element) => element.id === canvasProps.selectedElementId);
     const usable = size - (scene.edgeInset ?? 0) * 2;
 
     return <main className="watch-workspace" hidden={hidden} aria-label="Watch face canvas" data-preview={preview} data-real-size={showRealSize}>
@@ -104,6 +106,8 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
             </>}
         </div>
         <div className="watch-stage">
+            <EditZoomStage value={zoom} preview={preview} pan={pan}
+                selectedLabel={canvasProps.selectedElementId ? elementLabel(scene, canvasProps.selectedElementId) : undefined}>
             <WatchDeviceFrame device={scene.device} active={preview} strap={strap} realSize={showRealSize} measuredWidth={measuredWidth}>
             <WatchCanvas key={editRevision} {...canvasProps} scene={scene} night={night} previewScenario={preview ? scenario : undefined}
                 showAreas={!preview}
@@ -111,14 +115,17 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
                 showGuideLines={!preview && canvasProps.showGuideLines}
                 grid={preview && canvasProps.grid ? { ...canvasProps.grid, visible: false } : canvasProps.grid} />
             </WatchDeviceFrame>
+            </EditZoomStage>
         </div>
         <footer className="workspace-footer">
             <div className="canvas-context">
-                <div className="canvas-selection">
+                {preview ? <div className="canvas-selection">
                     <span className="context-dot" aria-hidden="true" />
-                    {preview ? `${night ? "Night" : "Day"} preview` : (canvasProps.selectedElementIds?.length ?? 0) > 1 ? `${canvasProps.selectedElementIds!.length} elements selected` : selected ? elementLabel(scene, selected.id) : "Select an element"}
-                    {!preview && selected && <span className="selection-position">X {selected.x} · Y {selected.y}</span>}
-                </div>
+                    {night ? "Night" : "Day"} preview
+                </div> : <EditZoomControl value={zoom} pan={pan} onPan={setPan} onChange={(value) => {
+                    if (value === 100) setPan(false);
+                    setZoom(value);
+                }} />}
                 <div className="canvas-edit-controls" role="group" aria-label="Canvas editing">
                     <button type="button" className="workspace-snap" aria-pressed={canvasProps.snapEnabled ?? false}
                         disabled={preview} onClick={onToggleSnapping} data-tooltip="Toggle snapping while editing">

@@ -1,0 +1,30 @@
+.edit-zoom-control { display: flex; align-items: center; gap: 6px; }
+.edit-zoom-control input[type="range"] { width: clamp(48px, 9vw, 110px); accent-color: var(--accent-text); }
+.edit-zoom-viewport, .edit-zoom-content, .edit-zoom-artwork { display: contents; }
+.edit-zoom-viewport[data-zoomed="true"] {
+    position: absolute;
+    inset: 0;
+    display: block;
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-anchor: none;
+}
+.edit-zoom-viewport:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.edit-zoom-viewport[data-zoomed="true"] .edit-zoom-content {
+    display: block;
+    position: relative;
+    --zoomed-watch-width: calc(max(0px, min(100cqw - 48px, 100cqh - 48px, 640px)) * var(--edit-zoom));
+    width: max(100%, var(--zoomed-watch-width) + 48px);
+    height: max(100%, var(--zoomed-watch-width) + 48px);
+}
+.watch-stage .edit-zoom-viewport[data-zoomed="true"] .watch-device-frame .watch {
+    width: var(--zoomed-watch-width);
+    transition-property: box-shadow;
+}
+.edit-zoom-pan { position: absolute; inset: 0; z-index: 2; cursor: grab; touch-action: none; }
+.edit-zoom-pan:active { cursor: grabbing; }
+@media (max-width: 900px) {
+    .edit-zoom-viewport[data-zoomed="true"] .edit-zoom-content {
+        --zoomed-watch-width: calc(max(0px, min(100cqw - 32px, 100cqh - 32px, 640px)) * var(--edit-zoom));
+    }
+}
