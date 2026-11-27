@@ -94,9 +94,10 @@ def project_for(scene, path):
 
 
 def compile_project(project, device):
-    compiler, key, java, available = bridge.compiler_config()
-    if not available:
+    config = bridge.compiler_config()
+    if config.missing():
         raise RuntimeError("Compiler unavailable")
+    compiler, key, java = config
     started = time.monotonic()
     result = subprocess.run(
         [

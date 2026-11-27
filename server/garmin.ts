@@ -144,13 +144,12 @@ export function garmin(): Plugin {
                     request.method === "GET" &&
                     request.url === "/api/garmin/health"
                 ) {
+                    const health = await callBridge("health", {});
                     response.writeHead(200, {
                         "Content-Type": "application/json",
                         "Cache-Control": "no-store",
                     });
-                    response.end(
-                        JSON.stringify(await callBridge("health", {})),
-                    );
+                    response.end(JSON.stringify(health));
                     return;
                 }
                 if (

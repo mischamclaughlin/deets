@@ -21,9 +21,10 @@ def main():
     parser.add_argument('--device', choices=('epix2pro42mm', 'epix2pro47mm', 'epix2pro51mm'), default='epix2pro47mm')
     parser.add_argument('--run', action='store_true', help='Run the compiled tests; the Garmin simulator must already be open.')
     args = parser.parse_args()
-    compiler, key, java, available = compiler_config()
-    if not available:
+    config = compiler_config()
+    if config.missing():
         raise SystemExit('Garmin SDK, Java 17 or signing-key path is unavailable.')
+    compiler, key, java = config
     with tempfile.TemporaryDirectory(prefix='deets-metric-unit-') as directory:
         project = Path(directory)
         for name in ('manifest.xml', 'monkey.jungle'):

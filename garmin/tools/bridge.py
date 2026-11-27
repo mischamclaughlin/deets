@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from typing import NamedTuple
 import xml.etree.ElementTree as ET
 
 import designer_model as model
@@ -91,6 +92,27 @@ def layout(payload):
             "assets": {font: "data:image/png;base64," + base64.b64encode(images[font]).decode() for font in sorted(fonts)}}
 
 
+class CompilerConfig(NamedTuple):
+    compiler: Path | None
+    key: Path
+    java: Path
+
+    def missing(self):
+        issues = {}
+        if not self.compiler or not self.compiler.is_file() or not os.access(self.compiler, os.X_OK):
+            issues["compiler"] = "Install the Garmin Connect IQ SDK or set SDK_ROOT to an SDK with an executable bin/monkeyc."
+        java_executable = self.java / "bin/java"
+        if not java_executable.is_file() or not os.access(java_executable, os.X_OK):
+            issues["java"] = "Install Java 17 or set JAVA_HOME to a Java installation with an executable bin/java."
+        if not self.key.is_file():
+            issues["signingKey"] = "Generate a Garmin developer signing key or set DEVELOPER_KEY to the existing key file."
+        return issues
+
+
+class CompilerError(RuntimeError):
+    """An export diagnostic written for the API, without subprocess details."""
+
+
 def compiler_config():
     sdk_parent = Path.home() / "Library/Application Support/Garmin/ConnectIQ/Sdks"
     def version(directory):
@@ -99,10 +121,9 @@ def compiler_config():
     candidates = sorted(sdk_parent.glob("connectiq-sdk-mac-*"), key=version, reverse=True)
     sdk = Path(os.environ["SDK_ROOT"]).expanduser() if os.environ.get("SDK_ROOT") else (candidates[0] if candidates else None)
     key = Path(os.environ.get("DEVELOPER_KEY", str(Path.home() / "Library/Application Support/Garmin/ConnectIQ/developer_key.der"))).expanduser()
-    java = Path(os.environ.get("JAVA_HOME", "/opt/homebrew/opt/openjdk@17"))
+    java = Path(os.environ.get("JAVA_HOME", "/opt/homebrew/opt/openjdk@17")).expanduser()
     compiler = sdk / "bin/monkeyc" if sdk else None
-    available = bool(compiler and compiler.is_file() and key.is_file() and (java / "bin/java").is_file())
-    return compiler, key, java, available
+    return CompilerConfig(compiler, key, java)
 
 
 def compile_scene(payload):
@@ -113,9 +134,12 @@ def compile_scene(payload):
     night = payload.get("night", False)
     if type(proof) is not bool or type(night) is not bool:
         raise ValueError("Proof and night mode must be booleans.")
-    compiler, key, java, available = compiler_config()
-    if not available:
-        raise RuntimeError("Garmin SDK, Java 17 or signing key is unavailable.")
+    config = compiler_config()
+    missing = config.missing()
+    if missing:
+        raise CompilerError(f"Garmin export needs local setup. {' '.join(missing.values())} "
+                            "If you change environment variables, restart Deets, then try Export Garmin again.")
+    compiler, key, java = config
     with tempfile.TemporaryDirectory(prefix="deets-garmin-") as temporary:
         project = Path(temporary)
         for name in ("manifest.xml", "monkey.jungle"):
@@ -126,11 +150,20 @@ def compile_scene(payload):
         write_editable_document(project, scene, payload.get("grid"),
                                 **({"layout": payload["layout"]} if "layout" in payload else {}))
         output = project / "Deets.prg"
-        result = subprocess.run([str(compiler), "-f", "monkey.jungle", "-d", scene["device"],
-                                 "-o", str(output), "-y", str(key), "-w"], cwd=project,
-                                env=dict(os.environ, JAVA_HOME=str(java)), capture_output=True, text=True, timeout=120)
-        if result.returncode or "WARNING:" in (result.stdout + result.stderr).upper() or not output.is_file():
-            raise RuntimeError("Garmin compilation failed or reported warnings.")
+        try:
+            result = subprocess.run([str(compiler), "-f", "monkey.jungle", "-d", scene["device"],
+                                     "-o", str(output), "-y", str(key), "-w"], cwd=project,
+                                    env=dict(os.environ, JAVA_HOME=str(java)), capture_output=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            raise CompilerError("The Garmin compiler timed out. Close any other Garmin builds and retry Export Garmin.") from None
+        except OSError:
+            raise CompilerError("The Garmin compiler could not start. Check that the Connect IQ SDK can run on this Mac, then retry Export Garmin.") from None
+        if result.returncode:
+            raise CompilerError("The Garmin compiler exited with an error. Check that the selected watch is installed in the Connect IQ SDK, Java 17 runs, and the signing key is valid. Then retry Export Garmin.")
+        if b"WARNING:" in result.stdout.upper() or b"WARNING:" in result.stderr.upper():
+            raise CompilerError("The Garmin compiler reported warnings and the export was stopped. Check for updates to the Connect IQ SDK and the selected watch package, then retry Export Garmin.")
+        if not output.is_file() or output.stat().st_size == 0:
+            raise CompilerError("The Garmin compiler produced no programme. Check the Connect IQ SDK installation and retry Export Garmin.")
         return {"application": base64.b64encode(output.read_bytes()).decode(), "device": scene["device"], "mapping": payload["mapping"]}
 
 
@@ -266,7 +299,8 @@ def dispatch(request):
     if operation == "export":
         return compile_scene(payload)
     if operation == "health":
-        return {"compilerAvailable": compiler_config()[3]}
+        missing = compiler_config().missing()
+        return {"compilerAvailable": not missing, "missingPrerequisites": list(missing)}
     raise ValueError("Unknown Garmin bridge operation.")
 
 
@@ -276,7 +310,7 @@ if __name__ == "__main__":
         if len(data) > 65536:
             raise ValueError("The scene exceeds the request limit.")
         print(json.dumps({"ok": True, "result": dispatch(json.loads(data))}))
-    except ValueError as error:
+    except (ValueError, CompilerError) as error:
         print(json.dumps({"ok": False, "error": str(error)}))
     except (OSError, RuntimeError, subprocess.SubprocessError):
         print(json.dumps({"ok": False, "error": "The local Garmin toolchain could not complete the request."}))

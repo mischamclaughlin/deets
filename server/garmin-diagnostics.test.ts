@@ -1,0 +1,75 @@
+import assert from "node:assert/strict";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import test from "node:test";
+import { scene } from "../src/watch/scene.ts";
+import type { WatchMapping } from "../shared/scene.ts";
+import { callBridge } from "./bridge.ts";
+
+test("Garmin export reports missing prerequisites and compiler failures, then accepts a retry", async (context) => {
+    const fixture = await mkdtemp(join(tmpdir(), "deets-export-diagnostics-"));
+    context.after(() => rm(fixture, { force: true, recursive: true }));
+    const sdk = join(fixture, "sdk");
+    const java = join(fixture, "java");
+    const key = join(fixture, "fixture-key.der");
+    const compiler = join(sdk, "bin", "monkeyc");
+    const javaExecutable = join(java, "bin", "java");
+    const overrides = { SDK_ROOT: sdk, JAVA_HOME: java, DEVELOPER_KEY: key };
+    const original = Object.fromEntries(Object.keys(overrides).map(name => [name, process.env[name]]));
+    Object.assign(process.env, overrides);
+    context.after(() => {
+        for (const [name, value] of Object.entries(original)) {
+            if (value === undefined) delete process.env[name];
+            else process.env[name] = value;
+        }
+    });
+
+    const health = () => callBridge("health", {});
+    const mapped = await callBridge<WatchMapping>("layout", { scene });
+    const snapshot = { scene: mapped.scene, mapping: mapped.mapping };
+    async function expectError(payload: unknown, message: RegExp) {
+        await assert.rejects(callBridge("export", payload), (error: Error) => {
+            assert.doesNotMatch(error.message, /private fixture diagnostic|fixture-key\.der/);
+            assert(!error.message.includes(fixture));
+            assert.match(error.message, message);
+            return true;
+        });
+    }
+
+    assert.deepEqual(await health(), {
+        compilerAvailable: false, missingPrerequisites: ["compiler", "java", "signingKey"],
+    });
+    await expectError({ ...snapshot, mapping: "stale" }, /render the canvas again/);
+    await expectError(snapshot, /SDK_ROOT.*JAVA_HOME.*DEVELOPER_KEY.*try Export Garmin again/);
+
+    await mkdir(join(sdk, "bin"), { recursive: true });
+    await mkdir(join(java, "bin"), { recursive: true });
+    await writeFile(compiler, "#!/bin/sh\necho \"private fixture diagnostic: $JAVA_HOME $*\" >&2\nexit 1\n", { mode: 0o700 });
+    await writeFile(javaExecutable, "", { mode: 0o600 });
+    assert.deepEqual(await health(), {
+        compilerAvailable: false, missingPrerequisites: ["java", "signingKey"],
+    });
+    await expectError(snapshot, /executable bin\/java.*DEVELOPER_KEY/);
+
+    await chmod(javaExecutable, 0o700);
+    await expectError(snapshot, /Generate a Garmin developer signing key/);
+    await writeFile(key, "");
+    await chmod(compiler, 0o600);
+    assert.deepEqual(await health(), { compilerAvailable: false, missingPrerequisites: ["compiler"] });
+    await expectError(snapshot, /executable bin\/monkeyc/);
+    await chmod(compiler, 0o700);
+    assert.deepEqual(await health(), { compilerAvailable: true, missingPrerequisites: [] });
+    await expectError(snapshot, /compiler exited with an error.*selected watch.*Java 17.*signing key/);
+
+    await writeFile(compiler, "#!/bin/sh\necho 'WARNING: private fixture diagnostic' >&2\nexit 0\n");
+    await expectError(snapshot, /compiler reported warnings/);
+    await writeFile(compiler, "#!/bin/sh\nexit 0\n");
+    await expectError(snapshot, /compiler produced no programme/);
+
+    // The export arguments put the output after -o. Return a recognisable fixture programme.
+    await writeFile(compiler, "#!/bin/sh\nwhile [ \"$1\" != -o ]; do shift; done\nprintf 'fixture programme' > \"$2\"\n");
+    const retry = await callBridge<{ application: string; mapping: string }>("export", snapshot);
+    assert.equal(retry.mapping, snapshot.mapping);
+    assert.equal(Buffer.from(retry.application, "base64").toString(), "fixture programme");
+});

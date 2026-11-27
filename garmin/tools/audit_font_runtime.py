@@ -94,9 +94,10 @@ def instrument(project, device):
 
 
 def run_project(project, device):
-    compiler, key, java, available = bridge.compiler_config()
-    if not available:
+    config = bridge.compiler_config()
+    if config.missing():
         raise RuntimeError("The local Garmin compiler is unavailable.")
+    compiler, key, java = config
     environment = dict(os.environ, JAVA_HOME=str(java), PATH=str(java / "bin") + os.pathsep + os.environ.get("PATH", ""))
     compiled = subprocess.run([str(compiler), "-f", "monkey.jungle", "-d", device,
                                "-o", "Runtime.prg", "-y", str(key), "-w", "-t"],
