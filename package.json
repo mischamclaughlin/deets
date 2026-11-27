@@ -11,7 +11,8 @@
     "export:garmin": "node scripts/export.ts",
     "test:export": "node scripts/test-export.ts",
     "test:preview": "node --test server/mapping-cache.test.ts server/preview-client.test.ts server/preview-background.test.ts",
-    "test": "node --test server/*.test.ts && python3 -m unittest discover -s garmin/tools -p \"test_designer*.py\""
+    "test": "node --test server/*.test.ts && python3 -m unittest discover -s garmin/tools -p \"test_designer*.py\"",
+    "test:workflow": "node scripts/test-editor-workflow.ts"
   },
   "dependencies": {
     "react": "^19.3.1",
