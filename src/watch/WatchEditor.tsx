@@ -42,13 +42,10 @@ import { TargetWatchPanel } from "./TargetWatchPanel.tsx";
 import { TextLabelPanel } from "./TextLabelPanel.tsx";
 import { BatchPresetsPanel } from "./BatchPresetsPanel.tsx";
 import { BatchBoxPanel } from "./BatchBoxPanel.tsx";
-import { DensityControl } from "./DensityControl.tsx";
-import { useStudioDensity } from "./useStudioDensity.ts";
 
 /** Keep scene constraints separate from browser-only guide visibility. */
 export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const [theme, setTheme] = useState<"light" | "dark">("light");
-    const [density, setDensity] = useStudioDensity();
     const [page, setPage] = useState<"editor" | "designs">("editor");
     const editor = useRef<HTMLDivElement>(null);
     const { scene, setScene, grid, setGrid, layout, setLayout, setDocument, recoverDocument, savedDesignId, markSaved, replaceInitialScene, importDocument, revision, canUndo, canRedo, navigate, newDocument, hasUnsavedChanges } = useEditorHistory(initialScene);
@@ -132,7 +129,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const selectedGridLines = gridSelectionEnabled ? selectedGridLineIds.filter((id) => gridIds.has(id)) : [];
 
     return (
-        <div ref={editor} className="watch-editor" data-theme={theme} data-density={density} data-page={page} tabIndex={-1}
+        <div ref={editor} className="watch-editor" data-theme={theme} data-page={page} tabIndex={-1}
             onKeyDown={(event) => {
                 const editing = event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]");
                 if (!editing && (event.metaKey || event.ctrlKey) && !event.altKey &&
@@ -153,20 +150,17 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 clearSelection();
                 event.currentTarget.focus({ preventScroll: true });
             }}>
-            <header className="studio-header">
-                <div className="brand">
-                    <span className="brand-mark" aria-hidden="true">d.</span>
-                    <div><h1>deets</h1><p>Watch face studio</p></div>
-                    <ThemeToggle theme={theme} onToggle={() => setTheme((current) => current === "light" ? "dark" : "light")} />
-                </div>
-                <DesignFilePanel scene={scene} grid={grid} layout={layout} disabled={!fontsReady || !!fontError}
-                    savedDesignId={savedDesignId} hasUnsavedChanges={hasUnsavedChanges}
-                    onNew={() => { newDocument(); clearSelection(); }} onBrowse={() => setPage("designs")}
-                    onSaved={markSaved} />
-                <DensityControl value={density} onChange={setDensity} />
-            </header>
             <aside className="watch-sidebar" aria-label="Watch face settings">
                 <header className="sidebar-header">
+                    <div className="brand">
+                        <span className="brand-mark" aria-hidden="true">d.</span>
+                        <div><h1>deets</h1><p>Watch face studio</p></div>
+                        <ThemeToggle theme={theme} onToggle={() => setTheme((current) => current === "light" ? "dark" : "light")} />
+                    </div>
+                    <DesignFilePanel scene={scene} grid={grid} layout={layout} disabled={!fontsReady || !!fontError}
+                        savedDesignId={savedDesignId} hasUnsavedChanges={hasUnsavedChanges}
+                        onNew={() => { newDocument(); clearSelection(); }} onBrowse={() => setPage("designs")}
+                        onSaved={markSaved} />
                     <DraftRecovery document={document} savedDesignId={savedDesignId} dirty={hasUnsavedChanges}
                         ready={fontsReady && !fontError} revision={revision}
                         onRestore={(recovered) => { recoverDocument(recovered); clearSelection(); }} />
@@ -245,7 +239,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                         </div>
                     </div>
                 </div>
-                <footer className="sidebar-footer"><span className="studio-status-dot" aria-hidden="true" />{size} × {size} px <span>Native canvas</span></footer>
+                <footer className="sidebar-footer">{size} × {size} px <span>Native canvas</span></footer>
             </aside>
             <WatchWorkspace
                 scene={scene}
@@ -295,7 +289,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 onMoveElement={fontsReady ? (id, desired) => setScene((current) => moveSceneElement(current, id, desired, { enabled: false, showGuideLines, grid, layout: selectedMovementLayout })) : undefined}
             />
             <aside className="watch-sidebar element-sidebar" aria-label="Element settings">
-                <header className="inspector-header"><span className="inspector-dot" aria-hidden="true" />Inspector<span className="inspector-tag">{selectedIds.length > 1 ? `${selectedIds.length} selected` : selected ? 'Element' : selectedGridLines.length || selectedGridAreas?.length ? 'Grid' : 'No selection'}</span></header>
+                <header className="inspector-header"><span className="inspector-dot" aria-hidden="true" />Inspector<span className="inspector-tag">Element</span></header>
                 <div className="sidebar-scroll" key={revision} inert={!fontsReady}>
                     <details className="inspector-group" open={layersOpen} onToggle={(event) => setLayersOpen(event.currentTarget.open)}>
                         <summary>Layers<span className="element-count">{scene.elements.length}</span></summary>

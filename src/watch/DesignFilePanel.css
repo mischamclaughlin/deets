@@ -1,6 +1,6 @@
 .design-files { margin-top: 14px; }
-.design-file-actions { display: flex; flex-wrap: wrap; gap: 5px; }
-.design-file-actions button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: var(--ui-control-height); border: 1px solid var(--border); border-radius: 8px; padding: 5px 9px; background: transparent; color: var(--rp-text); font: inherit; font-size: 11px; cursor: pointer; }
+.design-file-actions { display: flex; gap: 8px; }
+.design-file-actions button { display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 8px; padding: 0; background: var(--rp-surface); color: var(--rp-text); font: inherit; font-size: 11px; cursor: pointer; }
 .design-file-actions button:hover:not(:disabled) { background: var(--rp-overlay); border-color: var(--rp-high); }
 .design-file-actions button:focus-visible { outline: 2px solid var(--rp-pine); outline-offset: 2px; }
 .design-file-actions button:disabled { opacity: .5; cursor: default; }

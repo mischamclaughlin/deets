@@ -19,11 +19,11 @@ export function DesignFilePanel({ scene, grid, layout, disabled, savedDesignId, 
             <button type="button" aria-label="New design" title="New design" disabled={disabled} onClick={() => {
                 if (hasUnsavedChanges) setConfirmingNew(true);
                 else { setMessage(''); onNew(); }
-            }}><DesignActionIcon kind="new" /><span>New</span></button>
-            <button type="button" aria-label="Save design" title="Save design" disabled={disabled} onClick={() => setNaming(true)}><DesignActionIcon kind="save" /><span>Save</span></button>
-            <button data-browse-designs type="button" aria-label="Saved designs" title="Saved designs" disabled={disabled} onClick={onBrowse}><DesignActionIcon kind="browse" /><span>Saved designs</span></button>
+            }}><DesignActionIcon kind="new" /></button>
+            <button type="button" aria-label="Save design" title="Save design" disabled={disabled} onClick={() => setNaming(true)}><DesignActionIcon kind="save" /></button>
+            <button data-browse-designs type="button" aria-label="Saved designs" title="Saved designs" disabled={disabled} onClick={onBrowse}><DesignActionIcon kind="browse" /></button>
         </div>
-        <p className="design-file-hint" role="status">{hasUnsavedChanges ? 'Unsaved changes' : savedDesignId ? 'Saved in this browser' : 'Stored in this browser when saved'}</p>
+        <p className="design-file-hint">Saved in this browser.</p>
         {message && <p className="typography-status" role="status">{message}</p>}
         {confirmingNew && <NewDesignDialog onDismiss={() => setConfirmingNew(false)} onConfirm={() => {
             setConfirmingNew(false);

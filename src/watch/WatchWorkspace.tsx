@@ -37,8 +37,8 @@ export function WatchWorkspace({ scene, onToggleSnapping, gridSelectionEnabled, 
     return <main className="watch-workspace" aria-label="Watch face canvas" data-preview={preview}>
         <header className="workspace-header">
             <div className="workspace-title">
-                <span className="workspace-eyebrow">{preview ? 'WATCH PREVIEW' : 'DESIGN CANVAS'}</span>
-                <h2>{scene.name || 'Untitled watch face'}</h2>
+                <span className="workspace-eyebrow">DESIGN STUDIO</span>
+                <h2>Watch face <span className="workspace-title-dot" aria-hidden="true" /></h2>
             </div>
             <div className="workspace-header-actions">
                 <div className="workspace-file-actions" role="group" aria-label="Import and export">
