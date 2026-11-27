@@ -205,18 +205,31 @@ def _ring_resource_cost(signature):
 
 
 
-def _provider_patch(project, types, widget_types):
+def _provider_patch(project, types, widget_types, *, dynamic=False):
     path = project / "source/EpixCanvasComplications.mc"
     code = path.read_text()
     marker = "    private function loadSelections() {"
     if marker not in code:
         raise ValueError("The complication provider's designer hook needs updating.")
-    extension = f"""    // Generated designer bindings retain the original firmware fallbacks.
-    function designerConfigure() {{
-        _slotTypes = {_mc(types)};
+    arguments = ""
+    initialise = f"""        _slotTypes = {_mc(types)};
         _slotValues = {_mc(['--'] * len(types))};
         _widgetTypes = {_mc(widget_types)};
-        _widgetValues = {_mc(['--'] * len(widget_types))};
+        _widgetValues = {_mc(['--'] * len(widget_types))};"""
+    if dynamic:
+        # The reusable installer has no legacy complication settings resource.
+        code = code.replace("        loadHeartRateZones();\n        loadSelections();\n        refreshValues();",
+                            "        loadHeartRateZones();", 1)
+        arguments = "types as Array<Number>, widgetTypes as Array<Number>"
+        initialise = """        _slotTypes = types;
+        _slotValues = [];
+        for (var i = 0; i < types.size(); i += 1) { _slotValues.add("--"); }
+        _widgetTypes = widgetTypes;
+        _widgetValues = [];
+        for (var i = 0; i < widgetTypes.size(); i += 1) { _widgetValues.add("--"); }"""
+    extension = f"""    // Generated designer bindings retain the original firmware fallbacks.
+    function designerConfigure({arguments}) {{
+{initialise}
         _nightWidgetTypes = [];
         refreshValues();
     }}
@@ -245,14 +258,8 @@ def _provider_patch(project, types, widget_types):
     path.write_text(code.replace(marker, extension + PROVIDER_EXTENSION + marker, 1))
 
 
-def prepare_scene_project(project, scene, proof=False, preview_night=None):
-    """Add only generated files to a temporary copy prepared by the local server."""
-    scene = validate_scene(scene)
-    if preview_night is not None and type(preview_night) is not bool:
-        raise ValueError("Preview mode must be a boolean.")
-    project = Path(project)
-    if project.resolve() == Path(__file__).resolve().parent.parent:
-        raise ValueError("Scene exports must be prepared in an isolated project copy.")
+def scene_resources(scene, proof=False):
+    """The native colour, layer and glyph inputs common to both delivery paths."""
     canonical_pack = scene_font_pack(scene)
     pack = {"fonts": dict(canonical_pack["fonts"]), "images": dict(canonical_pack["images"])}
     catalogue = _catalogue()
@@ -301,8 +308,6 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
     if graphics_cost(pack, resource_codes) > FONT_GRAPHICS_BUDGET:
         raise ValueError("This design exceeds the conservative font graphics budget. Use fewer or smaller font styles before exporting.")
     rows = []
-    from designer_activity import ICON_VARIANTS
-    from designer_weather import weather_icon_switch
     for element in scene["elements"]:
         source = element["source"]
         kind = catalogue[source]["kind"]
@@ -336,6 +341,20 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
             device_colour(element["nightBackgroundColour"]) if "nightBackgroundColour" in element else -1,
             {"top": 0, "middle": 1, "bottom": 2}.get(element.get("verticalAlign"), -1),
         ])
+    return pack, catalogue, used_fonts, needed_codes, resource_fonts, resource_codes, rings, rows
+
+
+def prepare_scene_project(project, scene, proof=False, preview_night=None):
+    """Add only generated files to a temporary copy prepared by the local server."""
+    scene = validate_scene(scene)
+    if preview_night is not None and type(preview_night) is not bool:
+        raise ValueError("Preview mode must be a boolean.")
+    project = Path(project)
+    if project.resolve() == Path(__file__).resolve().parent.parent:
+        raise ValueError("Scene exports must be prepared in an isolated project copy.")
+    pack, catalogue, used_fonts, needed_codes, resource_fonts, resource_codes, rings, rows = scene_resources(scene, proof)
+    from designer_activity import ICON_VARIANTS
+    from designer_weather import weather_icon_switch
     required_types = sorted({TYPE_SOURCES[e["source"]] for e in scene["elements"] if e["source"] in TYPE_SOURCES})
     widget_types = sorted({TYPE_SOURCES[e["source"]] for e in scene["elements"]
                            if e["source"] in {"stepsWeek", "floorsWeek", "runWeek", "walkWeek", "weeklyWalk"}})
