@@ -19,7 +19,8 @@ choose a Garmin epix Pro (Gen 2) in 42, 47 or 51 mm, or the Forerunner 165 Music
 ## Save and export
 
 - **Save design** keeps a copy in this browser. Use **Saved designs** to reopen
-  it. Keep the original files for any custom fonts.
+  it. Choose **Download editable design** in the Save dialogue for a portable
+  `.deets.json` backup. Keep the original files for any custom fonts.
 - **Export Garmin** compiles the current design. Export requires Java 17, the
   Garmin Connect IQ SDK and a developer signing key. Copy the exported `.prg`
   to `GARMIN/APPS` on the matching watch.
@@ -31,6 +32,11 @@ choose a Garmin epix Pro (Gen 2) in 42, 47 or 51 mm, or the Forerunner 165 Music
 Run `npm run build`, `npm run lint` and `npm test` to check changes. The CLI
 exports the default design in `src/watch/scene.ts` with
 `npm run export:garmin -- --out /absolute/path/Deets.prg`.
+
+Run `npm run test:workflow` with Chrome and the Garmin toolchain installed to
+exercise the editor toolbar, cross-tab saves, draft recovery and compiled
+file re-import. The check uses a temporary browser profile and downloads folder.
+Set `CHROME_PATH` to use a Chrome executable outside the default macOS location.
 
 ## Documentation
 

@@ -91,18 +91,20 @@ The selected element’s right-hand **Copy** button creates an identical duplica
 immediately above it in the layer order and selects it. **Delete** removes the
 selected element; deleting the final element leaves a blank canvas.
 
-Shift-click elements to toggle multiple selections and use the batch inspector
-for supported shared edits. Layers can be reordered by dragging or with the
-layer controls. Batch scene changes are validated together, preserving the
-accepted scene if the operation fails.
+Enable **Select multiple** and tap or activate each layer, or Shift-click elements
+to toggle their selection. Use the batch inspector for supported shared edits.
+Drag a reorder handle, or focus it and press Arrow Up, Arrow Down, Home or End.
+Batch scene changes are validated together, preserving the accepted scene if
+the operation fails.
 
 The library's **Device & text** category adds battery percentage, enabled alarm
 count and custom text. Select a custom text layer to edit its text, then choose
 **Apply text**. Text supports up to 80 characters covered by the selected font;
 unsupported characters or text that cannot fit leave the accepted design intact.
 
-Use the padlock beside a layer or the lock button in **Layout** to protect it from
-movement, resizing, reordering, deletion and area placement. Unlock it to make
+Each row padlock toggles its own layer. Group and linked movement is blocked
+when it would displace a locked partner. Use the padlock or the lock button
+in **Layout** to protect a layer from movement, resizing, reordering, deletion and area placement. Unlock it to make
 those changes; typography and colours remain editable. Select multiple layers,
 open the right sidebar's **Group** panel, enter a name and choose **Create group**.
 Use **Membership** to add the selected element to an existing group or choose
@@ -152,13 +154,18 @@ partial scene changes.
 
 ## Documents and viewing
 
-**Save design** stores the scene and grid in this browser. **Saved designs** lets
-you reopen and manage them; existing saves can be updated or saved as copies.
-**Import design** accepts existing `.deets.json` files up to 1 MB and prepares
-their fonts before applying them. Importing does not save the design
-automatically. Custom font binaries are not embedded in documents;
-their local font cache must remain available, or the original files must be
-uploaded again.
+**Save design** stores the scene, edited grid, groups and locks in this browser.
+Use **Saved designs** to reopen or manage them. If another tab changes a saved
+design, choose **Save a copy** to keep your edits alongside the newer save.
+Unreadable entries are reported and their stored data is retained.
+
+In the Save dialogue, **Download editable design** writes the current document
+to a `.deets.json` file, including unsaved edits. You can download even when
+browser storage is full or the Garmin compiler is unavailable. The download
+preserves the current saved-design association and unsaved status.
+**Import design** accepts these files up to 1 MB and prepares their fonts before
+applying them. Imported designs start unsaved. Custom font binaries stay in the
+local font cache. Keep the original font files so you can upload them again.
 
 Undo/redo keeps up to 100 prior document states, including scene and grid edits.
 Use the toolbar or Cmd/Ctrl+Z to undo and Cmd/Ctrl+Shift+Z or Ctrl+Y to redo.
@@ -167,9 +174,11 @@ Theme, selection and workspace viewing preferences stay outside document history
 Unsaved designs are backed up automatically in browser storage. After a refresh
 or interrupted session, **Restore draft** validates the document and prepares its
 fonts before applying it; **Discard draft** removes that backup. Separate editing
-sessions keep separate drafts. Saving or starting a new design clears the active
-session's backup. Leaving with unsaved changes also requests the browser's usual
-confirmation. Drafts remain local to this browser and depend on available storage;
+sessions keep separate drafts. Opening a saved design or importing over unsaved
+work leaves the outgoing document in **Drafts**. If backup fails, the current
+document stays open. Reloading the tab reopens its last active saved design.
+Saving or choosing **Discard and create** clears the active session's backup.
+Leaving with unsaved changes also requests the browser's usual confirmation. Drafts remain local to this browser and depend on available storage;
 custom font files still need their original local cache. Failed recovery keeps
 both the accepted document and the recovery record.
 
