@@ -150,6 +150,7 @@ class DateTests(unittest.TestCase):
             self.assertIn('Gregorian.info(Time.now(), Time.FORMAT_SHORT)', source)
             self.assertIn('["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"]', source)
             self.assertIn('info.day.format("%02d") + "/"', source)
+            self.assertIn('case "day": return info.day.format("%d");', source)
             self.assertIn('case "month": return dateFor(source);', source)
             self.assertIn('_proof = false', source)
 

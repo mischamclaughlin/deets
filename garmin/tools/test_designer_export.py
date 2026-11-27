@@ -61,6 +61,18 @@ class DesignerExportTests(unittest.TestCase):
             self.assertNotIn(":tintColor", source)
             self.assertEqual(ET.parse(project / "resources/designer_strings.xml").find("string").text, scene["name"])
 
+    def test_literal_marker_in_label_survives_source_generation(self):
+        for background in (0, 0x24273A):
+            with self.subTest(background=background), tempfile.TemporaryDirectory() as temporary:
+                scene = self.scene()
+                scene["background"] = background
+                scene["elements"][0].update(source="label", font="widget", boxSizing="fixed", text="@BACKGROUND@")
+                project = self.project(temporary)
+                exporter.prepare_scene_project(project, scene)
+                source = (project / "source/DesignerView.mc").read_text()
+                self.assertIn('"@BACKGROUND@"', source)
+                self.assertIn(f"var background = night ? 0 : {background};", source)
+
     def test_generated_app_and_provider_preserve_original_sources(self):
         scene = self.scene()
         original_app = (ROOT / "source/EpixCanvasApp.mc").read_bytes()

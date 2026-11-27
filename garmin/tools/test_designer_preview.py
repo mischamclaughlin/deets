@@ -36,6 +36,11 @@ class PreviewTests(unittest.TestCase):
         self.assertEqual(values['timeSeconds'], '23:59:58')
         self.assertEqual(values['secondsRing'], 58)
         self.assertEqual(scenario_values(dict(DEFAULT, date='2028-02-01'), model.CATALOG)['date'], 'TUE 1 FEB 2028')
+        for day, weekday in ((7, 'MON'), (17, 'THU')):
+            sample = scenario_values(dict(DEFAULT, date=f'2028-02-{day:02}'), model.CATALOG)
+            self.assertEqual(sample['day'], str(day))
+            self.assertEqual(sample['numericDate'], f'{day:02}/02/28')
+            self.assertEqual(sample['date'], f'{weekday} {day} FEB 2028')
         for changes in (dict(time='24:00:00'), dict(date='2026-02-29'), dict(date='2100-01-01'),
                         dict(readings=[]), dict(weather='../../sun'), dict(extra=True)):
             with self.subTest(changes=changes), self.assertRaises(ValueError):

@@ -7,6 +7,7 @@ introduced by the exported renderer.
 
 import hashlib
 import json
+import re
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -376,7 +377,6 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
     proof_dictionary = ", ".join(f"{_mc(key)} => {_mc(value)}" for key, value in proof_values.items()
                                  if not isinstance(value, dict))
     ring_table = "{" + ", ".join(f"{width} => {_mc(positions)}" for width, positions in rings.items()) + "}"
-    source = VIEW_SOURCE
     replacements = {
         "@ELEMENTS@": _mc(rows), "@FONTS@": _font_code(pack, used_fonts, needed_codes),
         "@BACKGROUND@": str(scene["background"]), "@PROOF@": _mc(proof),
@@ -387,8 +387,8 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
             if any(element["source"] == "temperatureIcon" for element in scene["elements"]) else "            default: break;",
         "@FONT_RESOURCES@": "[" + ", ".join(font_resources) + "]",
     }
-    for marker, replacement in replacements.items():
-        source = source.replace(marker, replacement)
+    # Match only the original template. User labels can contain literal marker names.
+    source = re.sub(r"@[A-Z_]+@", lambda match: replacements[match[0]], VIEW_SOURCE)
     (project / "source/DesignerView.mc").write_text(source)
     return scene
 

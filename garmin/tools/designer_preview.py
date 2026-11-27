@@ -27,7 +27,7 @@ def scenario_values(scenario, catalogue):
     month = ('JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC')[day.month - 1]
     values.update(time=f'{hour}:{minute}', timeSeconds=time, hours=hour, minutes=minute, seconds=second,
                   secondsRing=int(second), numericDate=day.strftime('%d/%m/%y'), weekday=weekday,
-                  day=f'{day.day:02}', month=month, year=str(day.year), date=f'{weekday} {day.day} {month} {day.year}')
+                  day=str(day.day), month=month, year=str(day.year), date=f'{weekday} {day.day} {month} {day.year}')
     now = int(hour) * 3600 + int(minute) * 60 + int(second)
     values['solarTimeline'][2] = now
     values['sunriseSunset'] = '07:00' if now < 25200 or now >= 64800 else '18:00'
