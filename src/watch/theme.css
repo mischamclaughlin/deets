@@ -157,7 +157,8 @@
 }
 .watch-device-message, .canvas-selection { color: var(--workspace-text); }
 .workspace-snap { border-color: var(--workspace-border); background: var(--workspace-surface); color: var(--workspace-text); }
-.workspace-snap[aria-pressed="true"] { border-color: var(--workspace-accent); background: var(--accent-soft); color: var(--workspace-accent); }
+.workspace-snap[aria-pressed="true"],
+.preview-controls > .workspace-snap[aria-expanded="true"] { border-color: var(--workspace-accent); background: var(--accent-soft); color: var(--workspace-accent); }
 .workspace-snap[aria-pressed="true"] span { color: inherit; }
 .canvas-guide-button { color: var(--workspace-accent); }
 .canvas-shortcuts > span { color: var(--workspace-subtle); }
