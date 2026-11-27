@@ -4,8 +4,10 @@
 .inspector-group > summary::after { content: ""; width: 7px; height: 7px; margin: 0 4px 0 auto; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); }
 .inspector-group[open] > summary::after { transform: rotate(45deg); }
 .inspector-group-content { padding-top: 14px; }
-.layers-caption { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 12px; color: var(--muted); font-size: 10px; }
-.layer-list .layer-row { position: relative; display: flex; align-items: stretch; gap: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); touch-action: pan-x; user-select: none; cursor: grab; transition: border-color 120ms ease, background-color 120ms ease, box-shadow 180ms ease; }
+.layers-caption label { display: inline-flex; align-items: center; gap: 4px; cursor: pointer; }
+.layers-caption input { accent-color: var(--accent-text); }
+.layers-caption { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 0 12px; color: var(--muted); font-size: 10px; }
+.layer-list .layer-row { position: relative; display: flex; align-items: stretch; gap: 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); user-select: none; transition: border-color 120ms ease, background-color 120ms ease, box-shadow 180ms ease; }
 .layer-list .layer-row + .layer-row { margin-top: 6px; }
 .layer-row[data-selected="true"] { border-color: var(--accent-text); background: var(--accent-soft); }
 /* Temporary offsets animate only during a gesture. Once DOM order is committed,
@@ -17,11 +19,11 @@
 .layer-list .layer-row[data-dragging="true"] { z-index: 2; cursor: grabbing; border-color: var(--accent-text); background: var(--accent-soft); box-shadow: 0 6px 18px color-mix(in srgb, var(--surface) 35%, transparent); }
 .layer-list .layer-row[data-dragging="true"][data-settling="false"] { transition: border-color 120ms ease, background-color 120ms ease, box-shadow 180ms ease; }
 .layer-list .layer-row[aria-disabled="true"] { cursor: default; }
-.layer-list .layer-row .element-choice { cursor: inherit; }
+.layer-list .layer-row .element-choice { cursor: pointer; touch-action: pan-y; }
 .layer-list .element-choice { flex: 1; min-width: 0; width: auto; padding: 8px 8px 8px 2px; gap: 6px; }
 .layer-list .element-choice > span:not([class]) { flex: 1; min-width: 0; }
 .layer-list .element-choice[aria-pressed="true"] { border-color: transparent; box-shadow: none; background: transparent; }
-.layer-handle { flex: 0 0 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px 0 0 7px; background: transparent; color: var(--muted); cursor: grab; }
+.layer-handle { touch-action: none; flex: 0 0 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 7px 0 0 7px; background: transparent; color: var(--muted); cursor: grab; }
 .layer-handle:active { cursor: grabbing; }
 .layer-handle:disabled { cursor: default; opacity: 0.5; }
 .layer-handle svg { width: 12px; height: 18px; fill: currentColor; }

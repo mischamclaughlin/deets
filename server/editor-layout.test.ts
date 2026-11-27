@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Scene } from '../shared/scene.ts';
 import { parseLayout, groupLayers, setLayerLocks, selectionWithGroups, tidyLayout, renameElementGroup,
-    assignLayersToGroup, removeLayersFromGroups, movementLayout } from '../src/watch/editor-layout.ts';
+    assignLayersToGroup, removeLayersFromGroups, movementLayout, isSelectionLocked } from '../src/watch/editor-layout.ts';
 import { arrangeLayers, spaceGroupMembers } from '../src/watch/layout-geometry.ts';
 import { moveSceneElement } from '../src/watch/snapping.ts';
 import { parseDesign, serialiseDesign } from '../src/watch/design-file.ts';
@@ -60,7 +60,7 @@ test('locks and groups persist through document serialisation without changing s
     const document = { scene, grid: defaultGrid, layout: setLayerLocks(layout, ['one'], true) };
     const parsed = parseDesign(serialiseDesign(document));
     assert.deepEqual(parsed, document);
-    assert.deepEqual(parsed.layout?.lockedIds, ['one', 'two']);
+    assert.deepEqual(parsed.layout?.lockedIds, ['one']);
     assert.throws(() => parseLayout({ lockedIds: ['absent'], groups: [] }, ['one']));
     assert.throws(() => parseLayout({ lockedIds: [], groups: [layout.groups[0], { ...layout.groups[0], id: 'other' }] }, ['one', 'two']));
 });
@@ -152,7 +152,7 @@ test('metadata is undoable, stale references are removed, recovery remains dirty
     const recovered = reduceEditor(state, { type: 'recover', document: { scene, grid: defaultGrid, layout, savedDesignId: 'saved' } });
     assert.equal(editorHasChanges(recovered), true);
     const deleted = { ...scene, elements: scene.elements.slice(1) };
-    assert.deepEqual(tidyLayout(setLayerLocks(layout, ['one'], true), deleted), { lockedIds: ['two'], groups: [] });
+    assert.deepEqual(tidyLayout(setLayerLocks(layout, ['one', 'two'], true), deleted), { lockedIds: ['two'], groups: [] });
 });
 
 test('undoing recovery restores a saved document cleanly without losing its savepoint', () => {
@@ -255,4 +255,40 @@ test('invalid group membership changes reject atomically without changing scene 
     assert.throws(() => assignLayersToGroup(ringScene, membershipLayout, ['six'], 'second'), /seconds ring/);
     assert.deepEqual(membershipScene, beforeScene);
     assert.deepEqual(membershipLayout, beforeLayout);
+});
+
+test('a row lock affects only its own layer, while group and activity translations respect every partner lock', () => {
+    const activity: Scene = { ...scene, elements: [
+        { ...scene.elements[0], source: 'steps' },
+        { ...scene.elements[1], source: 'stepsIcon', activityId: 'one' },
+        { ...scene.elements[2], source: 'stepsWeek', activityId: 'one' },
+    ] };
+    const group = groupLayers(activity, undefined, ['one', 'three'], 'Activity');
+    const lock = setLayerLocks(group, ['two'], true);
+    assert.equal(isSelectionLocked(['one'], lock), false);
+    assert.equal(isSelectionLocked(['two'], lock), true);
+    assert.deepEqual(setLayerLocks(setLayerLocks(lock, ['one'], true), ['one'], false), lock);
+    const move = (id: string, ids: string[]) => moveSceneElement(activity, id, { x: 211, y: 201 }, {
+        enabled: false, showGuideLines: false, layout: movementLayout(lock, ids),
+    });
+    assert.equal(move('one', ['one']), activity);
+    assert.equal(move('three', ['one', 'two', 'three']), activity);
+    const graph = move('three', ['three']);
+    assert.equal(graph.elements[0], activity.elements[0]);
+    assert.equal(graph.elements[1], activity.elements[1]);
+    assert.deepEqual(graph.elements[2], { ...activity.elements[2], x: 211, y: 201 });
+    assert.deepEqual(lock.groups, group.groups);
+});
+
+test('membership edits and individual lock toggles undo and redo as separate document changes', () => {
+    let state = createEditorState(membershipScene);
+    const transferred = assignLayersToGroup(membershipScene, membershipLayout, ['two'], 'second');
+    const locked = setLayerLocks(transferred, ['two'], true);
+    for (const layout of [membershipLayout, transferred, locked]) {
+        state = reduceEditor(state, { type: 'edit', change: (document) => ({ ...document, layout }) });
+    }
+    for (const [type, expected] of [['undo', transferred], ['undo', membershipLayout], ['redo', transferred], ['redo', locked]] as const) {
+        state = reduceEditor(state, { type });
+        assert.deepEqual(state.history.present.layout, expected);
+    }
 });

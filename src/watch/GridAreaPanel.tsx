@@ -8,7 +8,7 @@ import { ElementPicker } from "./ElementPicker.tsx";
 import type { LibrarySource } from "./library-catalogue.ts";
 import "./ElementPicker.css";
 import "./GridAreaPanel.css";
-import { isSelectionLocked, type EditorLayout } from "./editor-layout.ts";
+import { expandGroups, isSelectionLocked, type EditorLayout } from "./editor-layout.ts";
 
 export function GridAreaPanel({ scene, layout, area, areaCount, selectionError, onSceneChange, onSelect }: {
     scene: Scene;
@@ -72,11 +72,11 @@ export function GridAreaPanel({ scene, layout, area, areaCount, selectionError, 
             <select value={existing} disabled={busy || !area} onChange={(event) => setExisting(event.target.value)}>
                 <option value="">Choose an element…</option>
                 {scene.elements.filter((element) => element.source !== "secondsRing").map((element) =>
-                    <option key={element.id} value={element.id} disabled={isSelectionLocked([element.id], layout)}>{elementName(scene, element.id)}</option>)}
+                    <option key={element.id} value={element.id} disabled={isSelectionLocked(expandGroups([element.id], layout), layout)}>{elementName(scene, element.id)}</option>)}
             </select>
         </label>
         <div className="grid-area-actions">
-            <button type="button" disabled={busy || !area || !existing || isSelectionLocked([existing], layout)} data-tooltip={placementHint} onClick={() => void place()}>{busy && !adding ? "Placing…" : "Place element"}</button>
+            <button type="button" disabled={busy || !area || !existing || isSelectionLocked(expandGroups([existing], layout), layout)} data-tooltip={placementHint} onClick={() => void place()}>{busy && !adding ? "Placing…" : "Place element"}</button>
             <button type="button" disabled={busy || !area || scene.elements.length >= 40} aria-haspopup="dialog" aria-expanded={open} data-tooltip={placementHint}
                 onClick={() => { setError(undefined); setOpen(true); }}>Add from library</button>
         </div>

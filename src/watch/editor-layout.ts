@@ -58,7 +58,7 @@ export function movementLayout(layout: EditorLayout | undefined, ids: readonly s
 
 export function setLayerLocks(layout: EditorLayout | undefined, ids: readonly string[], locked: boolean): EditorLayout {
     const next = new Set(layout?.lockedIds ?? []);
-    for (const id of expandGroups(ids, layout)) { if (locked) next.add(id); else next.delete(id); }
+    for (const id of ids) { if (locked) next.add(id); else next.delete(id); }
     return { groups: layout?.groups ?? [], lockedIds: [...next] };
 }
 export function groupLayers(scene: Scene, layout: EditorLayout | undefined, ids: readonly string[], name: string): EditorLayout {
@@ -114,7 +114,7 @@ export function removeLayersFromGroups(scene: Scene, layout: EditorLayout | unde
 }
 
 export const isSelectionLocked = (ids: readonly string[], layout?: EditorLayout): boolean =>
-    expandGroups(ids, layout).some((id) => layout?.lockedIds.includes(id));
+    ids.some((id) => layout?.lockedIds.includes(id));
 
 /** Only an activity's icon and data share movement; its graph is independent. */
 function activityLinkedIds(scene: Scene, elementId: string): string[] {

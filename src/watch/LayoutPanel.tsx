@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetSt
 import type { Scene } from '../../shared/scene.ts';
 import type { DesignDocument } from './design-file.ts';
 import { mapWatch } from './api.ts';
-import { expandGroups, linkedElementIds, setLayerLocks, type EditorLayout } from './editor-layout.ts';
+import { movementLayout, linkedElementIds, setLayerLocks, type EditorLayout } from './editor-layout.ts';
 import { arrangeLayers, type LayoutAction } from './layout-geometry.ts';
 import { layoutActions } from './layout-actions.ts';
 import './LayoutPanel.css';
@@ -18,10 +18,11 @@ export function LayoutPanel({ scene, layout, ids, onDocumentChange }: {
     const latest = useRef({ scene, layout });
     useLayoutEffect(() => { latest.current = { scene, layout }; }, [scene, layout]);
     useEffect(() => () => request.current?.abort(), []);
-    const members = expandGroups(ids, layout);
-    const allLocked = members.length > 0 && members.every((id) => layout?.lockedIds.includes(id));
-    const anyLocked = members.some((id) => layout?.lockedIds.includes(id));
-    const units = new Set(members.map((id) => linkedElementIds(scene, id, layout).toSorted().join("|"))).size;
+    const movement = movementLayout(layout, ids);
+    const allLocked = ids.length > 0 && ids.every((id) => layout?.lockedIds.includes(id));
+    const movingSets = ids.map((id) => linkedElementIds(scene, id, movement));
+    const anyLocked = movingSets.some((members) => members.some((id) => layout?.lockedIds.includes(id)));
+    const units = new Set(movingSets.map((members) => members.toSorted().join("|"))).size;
 
     function metadata(change: () => EditorLayout) {
         try {
@@ -36,7 +37,7 @@ export function LayoutPanel({ scene, layout, ids, onDocumentChange }: {
         request.current = controller;
         setBusy(true); setError('');
         try {
-            const next = arrangeLayers(scene, members, action, layout);
+            const next = arrangeLayers(scene, ids, action, movement);
             const mapped = await mapWatch(next, false, controller.signal);
             if (controller.signal.aborted) return;
             if (latest.current.scene !== scene || latest.current.layout !== layout) throw new Error('The design changed. Try arranging the layers again.');
@@ -49,7 +50,7 @@ export function LayoutPanel({ scene, layout, ids, onDocumentChange }: {
     return <section className="layout-panel" aria-label="Layer layout" aria-busy={busy}>
         <div className="section-heading layout-heading">
             <h2>Layout</h2>
-            <button type="button" disabled={busy || !members.length} data-tooltip="Locked layers stay fixed when dragging, nudging or arranging." onClick={() => metadata(() => setLayerLocks(layout, members, !allLocked))}>{allLocked ? 'Unlock' : 'Lock'} {members.length === 1 ? 'element' : 'selection'}</button>
+            <button type="button" disabled={busy || !ids.length} data-tooltip="Locked layers stay fixed when dragging, nudging or arranging." onClick={() => metadata(() => setLayerLocks(layout, ids, !allLocked))}>{allLocked ? 'Unlock' : 'Lock'} {ids.length === 1 ? 'element' : 'selection'}</button>
         </div>
         {units > 1 && (
             <div className="layout-alignment" role="group" aria-label="Align and distribute layers">
