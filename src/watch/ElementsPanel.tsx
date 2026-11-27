@@ -40,7 +40,7 @@ export function ElementsPanel({ scene, layout, onLayoutChange, selectedId, selec
                         onDragStart={(event) => event.preventDefault()}>
                         <button type="button" className="layer-handle" disabled={busy || locked} aria-disabled={busy || Boolean(preview)}
                             aria-label={`Reorder ${label}`} aria-keyshortcuts="ArrowUp ArrowDown Home End"
-                            title="Drag tile to reorder, or use arrow keys"
+                            data-tooltip="Drag tile to reorder, or use arrow keys"
                             onFocus={() => onSelect(element.id)}
                             onKeyDown={(event) => {
                                 const action: LayerAction | undefined = ({ ArrowUp: "forward", ArrowDown: "backward", Home: "front", End: "back" } as const)[event.key as "ArrowUp" | "ArrowDown" | "Home" | "End"];
@@ -62,7 +62,7 @@ export function ElementsPanel({ scene, layout, onLayoutChange, selectedId, selec
                                 <span className="element-format">{dateModes.find((mode) => mode.source === element.source)?.label}</span>
                             )}
                             {element.source === "divider" && (
-                                <span className="element-format" title="Divider symbol">{element.dividerSymbol ?? ":"}</span>
+                                <span className="element-format" data-tooltip="Divider symbol">{element.dividerSymbol ?? ":"}</span>
                             )}
                             <span className="layer-number" aria-label={`Layer ${index + 1} of ${scene.elements.length}`}>{index + 1}</span>
                         </button>

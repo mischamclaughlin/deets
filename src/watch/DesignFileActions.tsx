@@ -47,12 +47,12 @@ export function DesignFileActions({ scene, grid, layout, revision, disabled, onI
 
     return <div className="design-transfer" aria-label="Design files" aria-busy={busy}>
         <button type="button" className="workspace-file-button" disabled={disabled || busy}
-            title="Open a Deets .prg export or an editable .deets.json design"
+            aria-label={busy ? 'Importing…' : 'Import design'}
+            data-tooltip="Import design. Open a Deets .prg export or an editable .deets.json design"
             onClick={() => input.current?.click()}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 16V4m-4 4 4-4 4 4M4 16v5h16v-5" />
             </svg>
-            {busy ? 'Importing…' : 'Import design'}
         </button>
         <input ref={input} type="file" accept=".prg,.json,application/json,application/octet-stream" aria-label="Import Deets .prg or .deets.json design" hidden
             onChange={(event) => {

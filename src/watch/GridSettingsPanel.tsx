@@ -1,21 +1,18 @@
 import { SliderValue } from "./SliderValue.tsx";
-import { addGridLine, configureGridRings, type GridSettings } from './grid.ts';
+import { configureGridRings, type GridSettings, type LinearGridAxis } from './grid.ts';
 import './GridSettingsPanel.css';
 
-export function GridSettingsPanel({ grid, onChange, onSelect }: {
+export function GridSettingsPanel({ grid, onChange, canAddLine, onAddLine }: {
     grid: GridSettings;
     onChange: (grid: GridSettings) => void;
-    onSelect: (id: string) => void;
+    canAddLine: boolean;
+    onAddLine: (axis: LinearGridAxis) => void;
 }) {
     return <div className="grid-settings">
         <div className="grid-axis-controls">
             {(['rows', 'columns'] as const).map((axis) => <div className="grid-axis" key={axis}>
-                <button type="button" disabled={Object.keys(grid.edits ?? {}).length >= 256}
-                    onClick={() => {
-                        const added = addGridLine(grid, axis);
-                        onChange(added.grid);
-                        onSelect(added.id);
-                    }}>+ {axis === 'rows' ? 'Horizontal' : 'Vertical'}</button>
+                <button type="button" disabled={!canAddLine}
+                    onClick={() => onAddLine(axis)}>+ {axis === 'rows' ? 'Horizontal' : 'Vertical'}</button>
                 <label className="guide-toggle">
                     <input type="checkbox" checked={axis === 'rows' ? grid.curvedRows : grid.curvedColumns}
                         aria-label={`Curve ${axis === 'rows' ? 'horizontal' : 'vertical'} lines`}
@@ -47,6 +44,6 @@ export function GridSettingsPanel({ grid, onChange, onSelect }: {
         <input id="circumference-spacing" type="range" min={1} max={100} step={1}
             disabled={grid.circumferences === 0} value={grid.circumferenceSpacing}
             onChange={(event) => onChange(configureGridRings(grid, { circumferenceSpacing: Number(event.target.value) }))}
-            title="Spacing reduces automatically to fit all rings." />
+            data-tooltip="Spacing reduces automatically to fit all rings." />
     </div>;
 }

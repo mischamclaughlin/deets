@@ -5,14 +5,14 @@
     height: 16px;
     padding: 0 3px;
     border-radius: 3px;
-    background: rgb(23 61 51 / 96%);
-    color: #d2f3e4;
+    background: var(--on-accent);
+    color: var(--guide-stroke);
     font: 400 9px/16px ui-monospace, SFMono-Regular, Menlo, monospace;
     white-space: nowrap;
 }
 .area > .ring-outline {
     fill: none;
-    stroke: #b8ead4;
+    stroke: var(--guide-stroke);
     stroke-width: 0.5;
     stroke-dasharray: 2 4;
     pointer-events: none;
@@ -21,6 +21,7 @@
 .watch-areas[data-outline-mode="selected"] .area:not(.selected) .area-outline,
 .watch-areas[data-outline-mode="off"] .area-outline { stroke-opacity: 0; }
 .watch-areas:not([data-outline-mode="off"]) .area.selected .area-outline {
+    stroke: var(--accent);
     stroke-opacity: 0.8;
     stroke-width: 0.75;
     stroke-dasharray: none;
@@ -29,7 +30,7 @@
 .group-outline, .group-outline * { pointer-events: none; }
 .group-outline > rect {
     fill: none;
-    stroke: var(--rp-iris);
+    stroke: var(--accent);
     stroke-width: 0.9;
     vector-effect: non-scaling-stroke;
 }
@@ -41,10 +42,10 @@
     text-overflow: ellipsis;
     height: 16px;
     padding: 0 4px;
-    border: 1px solid var(--rp-iris);
+    border: 1px solid var(--accent-text);
     border-radius: 3px;
-    background: var(--rp-overlay);
-    color: var(--rp-text);
+    background: var(--overlay);
+    color: var(--text);
     font: 400 9px/14px ui-monospace, SFMono-Regular, Menlo, monospace;
     white-space: nowrap;
 }

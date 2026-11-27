@@ -1,7 +1,7 @@
 import { PreviewScenarioPanel } from "./PreviewScenarioPanel.tsx";
 import type { PreviewScenario } from "./preview-scenario.ts";
 import { useState, type ReactNode, type ComponentProps } from "react";
-import { defaultGrid } from "./grid.ts";
+import { defaultGrid, type LinearGridAxis } from "./grid.ts";
 import { devices } from "../../shared/scene.ts";
 import { elementLabel } from "./element-label.ts";
 import { WatchCanvas } from "./WatchCanvas.tsx";
@@ -12,7 +12,10 @@ import { CanvasSettingsMenu } from "./CanvasSettingsMenu.tsx";
 import "./workspace.css";
 
 type Props = ComponentProps<typeof WatchCanvas> & {
+    hidden?: boolean;
     onToggleSnapping: () => void;
+    canAddLine: boolean;
+    onAddLine: (axis: LinearGridAxis) => void;
     gridSelectionEnabled: boolean;
     onToggleGridSelection: () => void;
     canvasSettings: Omit<ComponentProps<typeof CanvasSettingsMenu>, "disabled">;
@@ -26,7 +29,7 @@ type Props = ComponentProps<typeof WatchCanvas> & {
 };
 
 /** Viewing options stay outside the typed scene and Garmin export protocol. */
-export function WatchWorkspace({ scene, onToggleSnapping, gridSelectionEnabled, onToggleGridSelection, canvasSettings, fileActions, exportDisabled, editRevision, canUndo, canRedo, onUndo, onRedo, ...canvasProps }: Props) {
+export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, onAddLine, gridSelectionEnabled, onToggleGridSelection, canvasSettings, fileActions, exportDisabled, editRevision, canUndo, canRedo, onUndo, onRedo, ...canvasProps }: Props) {
     const [preview, setPreview] = useState(false);
     const [night, setNight] = useState(false);
     const [scenario, setScenario] = useState<PreviewScenario>();
@@ -34,21 +37,9 @@ export function WatchWorkspace({ scene, onToggleSnapping, gridSelectionEnabled, 
     const selected = scene.elements.find((element) => element.id === canvasProps.selectedElementId);
     const usable = size - (scene.edgeInset ?? 0) * 2;
 
-    return <main className="watch-workspace" aria-label="Watch face canvas" data-preview={preview}>
-        <header className="workspace-header">
-            <div className="workspace-title">
-                <span className="workspace-eyebrow">DESIGN STUDIO</span>
-                <h2>Watch face <span className="workspace-title-dot" aria-hidden="true" /></h2>
-            </div>
-            <div className="workspace-header-actions">
-                <div className="workspace-file-actions" role="group" aria-label="Import and export">
-                    {fileActions}
-                    <GarminExportButton scene={scene} grid={canvasProps.grid ?? defaultGrid} layout={canvasProps.layout} disabled={exportDisabled} />
-                </div>
-            </div>
-        </header>
+    return <main className="watch-workspace" hidden={hidden} aria-label="Watch face canvas" data-preview={preview}>
         <div className="workspace-controls">
-            <div className="workspace-toolbar" role="group" aria-label="Canvas controls">
+            <header className="editor-toolbar workspace-toolbar" aria-label="Canvas controls">
                 <div className="workspace-segment" role="group" aria-label="Canvas mode">
                     <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
                         <WorkspaceIcon kind="edit" />Edit
@@ -58,8 +49,8 @@ export function WatchWorkspace({ scene, onToggleSnapping, gridSelectionEnabled, 
                     </button>
                 </div>
                 <div className="workspace-segment" role="group" aria-label="Edit history">
-                    <button type="button" onClick={onUndo} disabled={!canUndo} title="Undo (⌘/Ctrl+Z)" aria-keyshortcuts="Meta+Z Control+Z">Undo</button>
-                    <button type="button" onClick={onRedo} disabled={!canRedo} title="Redo (⌘/Ctrl+Shift+Z)" aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y">Redo</button>
+                    <button type="button" onClick={onUndo} disabled={!canUndo} data-tooltip="Undo (⌘/Ctrl+Z)" aria-keyshortcuts="Meta+Z Control+Z">Undo</button>
+                    <button type="button" onClick={onRedo} disabled={!canRedo} data-tooltip="Redo (⌘/Ctrl+Shift+Z)" aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y">Redo</button>
                 </div>
                 <div className="workspace-segment appearance-switch" role="group" aria-label="Preview appearance">
                     <button type="button" aria-pressed={!night} onClick={() => setNight(false)}>
@@ -69,7 +60,11 @@ export function WatchWorkspace({ scene, onToggleSnapping, gridSelectionEnabled, 
                         <WorkspaceIcon kind="moon" />Night
                     </button>
                 </div>
-            </div>
+                <div className="workspace-file-actions" role="group" aria-label="Import and export">
+                    {fileActions}
+                    <GarminExportButton scene={scene} grid={canvasProps.grid ?? defaultGrid} layout={canvasProps.layout} disabled={exportDisabled} />
+                </div>
+            </header>
             {preview && <PreviewScenarioPanel value={scenario} onChange={setScenario} />}
         </div>
         <div className="watch-stage">
@@ -90,22 +85,32 @@ export function WatchWorkspace({ scene, onToggleSnapping, gridSelectionEnabled, 
                 </div>
                 <div className="canvas-edit-controls" role="group" aria-label="Canvas editing">
                     <button type="button" className="workspace-snap" aria-pressed={canvasProps.snapEnabled ?? false}
-                        disabled={preview} onClick={onToggleSnapping} title="Toggle snapping while editing">
+                        disabled={preview} onClick={onToggleSnapping} data-tooltip="Toggle snapping while editing">
                         <WorkspaceIcon kind="snap" />Snap <span>{canvasProps.snapEnabled ? "on" : "off"}</span>
                     </button>
                     <button type="button" className="workspace-snap" aria-label="Select grid lines" aria-pressed={gridSelectionEnabled}
                         disabled={preview} onClick={onToggleGridSelection}
-                        title="Select grid lines. Turn off to select elements through them; guides remain visible and available for snapping.">
+                        data-tooltip="Select grid lines. Turn off to select elements through them; guides remain visible and available for snapping.">
                         <WorkspaceIcon kind="grid-select" />Grid selection <span>{gridSelectionEnabled ? "on" : "off"}</span>
                     </button>
+                    <div className="canvas-guide-actions" role="group" aria-label="Add grid lines">
+                        <button type="button" className="workspace-snap canvas-guide-button" disabled={preview || !canAddLine}
+                            aria-label="Add horizontal line" data-tooltip="Add horizontal line" onClick={() => onAddLine("rows")}>
+                            <WorkspaceIcon kind="add-horizontal" />
+                        </button>
+                        <button type="button" className="workspace-snap canvas-guide-button" disabled={preview || !canAddLine}
+                            aria-label="Add vertical line" data-tooltip="Add vertical line" onClick={() => onAddLine("columns")}>
+                            <WorkspaceIcon kind="add-vertical" />
+                        </button>
+                    </div>
                     <CanvasSettingsMenu {...canvasSettings} disabled={preview} />
                 </div>
             </div>
-            <div className="canvas-info" id="canvas-dimensions">
-                <span>{size} × {size} px · {usable} px usable diameter</span>
-                <span className="canvas-view-note">{preview ? "Guides hidden · Preview only" : "Native-pixel canvas"}</span>
+            <div className="canvas-info">
+                <span id="canvas-dimensions">{size} × {size} px · {usable} px usable diameter</span>
+                <p className="canvas-shortcuts">{preview ? "Return to Edit to select and move elements" : <><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> Move <span>·</span> <kbd>Shift</kbd> 10 px <span>·</span> <kbd>Alt</kbd> Bypass snapping</>}</p>
+                {preview && <span className="canvas-view-note">Guides hidden · Preview only</span>}
             </div>
-            <p className="canvas-shortcuts">{preview ? "Return to Edit to select and move elements" : <><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> Move <span>·</span> <kbd>Shift</kbd> 10 px <span>·</span> <kbd>Alt</kbd> Bypass snapping</>}</p>
         </footer>
     </main>;
 }

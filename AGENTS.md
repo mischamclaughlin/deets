@@ -39,14 +39,12 @@ without user direction.
 - Keep the studio calm, compact and precise: restrained colour, clear hierarchy,
   subtle borders, consistent rounded controls and useful spacing. Prefer concise
   labels and grouped controls over explanatory clutter or additional chrome.
-- Use Rosé Pine Dawn for **Light** mode and a customised Rosé Pine Moon palette
-  for **Dark** mode. Dark base is `#24273A`; sidebar surfaces are `#282B40` and
-  overlays `#32364D`. Keep sidebars close to the workspace colour, with rose,
-  iris and foam accents used sparingly for selection, focus and actions.
+- Call the studio themes **Light** and **Dark**. Match the equivalent Ouros
+  canvases, sidebar surfaces, text colours and orange accent.
 - Apply the selected app theme consistently to both sidebars, the workspace,
   library dialogue, inputs and feedback. Maintain contrast in hover, selected,
   disabled, invalid and keyboard-focus states. Reuse the semantic tokens in
-  `src/watch/rose-pine.css` rather than adding unrelated hard-coded colours.
+  `src/watch/theme.css` rather than adding unrelated hard-coded colours.
 - Switch Light/Dark with the single circular sun/moon button beside the brand.
   Give it an accessible action label and keyboard support. Use smooth colour
   and icon transitions, respecting `prefers-reduced-motion`.

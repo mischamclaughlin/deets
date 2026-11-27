@@ -10,17 +10,17 @@ import "./ElementPicker.css";
 import "./GridAreaPanel.css";
 import { isSelectionLocked, type EditorLayout } from "./editor-layout.ts";
 
-export function GridAreaPanel({ scene, layout, area, areaCount, selectionError, onClear, onSceneChange, onSelect }: {
+export function GridAreaPanel({ scene, layout, area, areaCount, selectionError, onSceneChange, onSelect }: {
     scene: Scene;
     layout?: EditorLayout;
     area?: GridArea;
     areaCount: number;
     selectionError?: string;
-    onClear: () => void;
     onSceneChange: (scene: Scene) => void;
     onSelect: (id: string) => void;
 }) {
     const heading = useId();
+    const placementHint = `${areaCount > 1 ? "Use the combined rectangle" : "Use this area"} as the element’s box. Text size stays unchanged.`;
     const [existing, setExisting] = useState("");
     const [open, setOpen] = useState(false);
     const [adding, setAdding] = useState<LibrarySource>();
@@ -67,9 +67,7 @@ export function GridAreaPanel({ scene, layout, area, areaCount, selectionError, 
     return <section className="grid-area-panel" aria-labelledby={heading} aria-busy={busy}>
         <h2 id={heading}>{areaCount > 1 ? `${areaCount} grid areas selected` : "Selected grid area"}
             {area && <span className="section-unit"> {area.box.width} × {area.box.height} px</span>}</h2>
-        <p className="control-hint">Shift-click neighbouring areas to combine them. Shift-click again to remove an area.</p>
         {selectionError && <p className="grid-area-selection-status" role="status">{selectionError}</p>}
-        {area && <p className="control-hint">{areaCount > 1 ? "Use the combined rectangle" : "Use this area"} as the element’s box. Text size stays unchanged.</p>}
         <label className="font-choice">Existing element
             <select value={existing} disabled={busy || !area} onChange={(event) => setExisting(event.target.value)}>
                 <option value="">Choose an element…</option>
@@ -78,11 +76,10 @@ export function GridAreaPanel({ scene, layout, area, areaCount, selectionError, 
             </select>
         </label>
         <div className="grid-area-actions">
-            <button type="button" disabled={busy || !area || !existing || isSelectionLocked([existing], layout)} onClick={() => void place()}>{busy && !adding ? "Placing…" : "Place element"}</button>
-            <button type="button" disabled={busy || !area || scene.elements.length >= 40} aria-haspopup="dialog" aria-expanded={open}
+            <button type="button" disabled={busy || !area || !existing || isSelectionLocked([existing], layout)} data-tooltip={placementHint} onClick={() => void place()}>{busy && !adding ? "Placing…" : "Place element"}</button>
+            <button type="button" disabled={busy || !area || scene.elements.length >= 40} aria-haspopup="dialog" aria-expanded={open} data-tooltip={placementHint}
                 onClick={() => { setError(undefined); setOpen(true); }}>Add from library</button>
         </div>
-        <button type="button" className="grid-area-clear" onClick={onClear}>Clear area selection</button>
         {!open && error && <p className="typography-status" role="alert">{error}</p>}
         {open && <ElementPicker scene={scene} adding={adding} error={error} onAdd={(source, options) => void place(source, options)} onDismiss={dismiss} />}
     </section>;

@@ -1,10 +1,10 @@
-.text-background-controls { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--rp-border); }
-.text-background-controls h3 { margin: 0 0 10px; color: var(--rp-subtle); font-size: 11px; font-weight: 500; }
+.text-background-controls { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
+.text-background-controls h3 { margin: 0 0 10px; color: var(--muted); font-size: 11px; font-weight: 500; }
 .text-background-controls .text-background-channel { margin-top: 8px; padding: 12px; }
 .text-background-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 24px; }
 .text-background-heading .colour-channel-heading { margin-bottom: 0; }
-.text-background-toggle { display: inline-flex; align-items: center; gap: 7px; min-height: 24px; color: var(--rp-subtle); font-size: 11px; cursor: pointer; }
-.text-background-toggle input { width: 15px; height: 15px; margin: 0; accent-color: var(--rp-pine); }
+.text-background-toggle { display: inline-flex; align-items: center; gap: 7px; min-height: 24px; color: var(--muted); font-size: 11px; cursor: pointer; }
+.text-background-toggle input { width: 15px; height: 15px; margin: 0; accent-color: var(--accent-text); }
 .text-background-channel .colour-control { margin-top: 10px; }
 .text-background-channel .colour-inputs { margin-top: 0; }
 /* Retain specific accessible colour labels without repeating the channel heading. */

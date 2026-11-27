@@ -21,7 +21,7 @@ export function LibraryList({ onAdd, adding, remaining }: {
                             return <li key={entry.source} className="compact-library-item">
                                 <button type="button" className="compact-library-row" disabled={adding !== undefined || remaining < slots}
                                     aria-label={`Add ${entry.label.toLowerCase()}`}
-                                    title={slots === 2 ? `Add ${entry.label.toLowerCase()} with its icon` : `Add ${entry.label.toLowerCase()}`}
+                                    data-tooltip={slots === 2 ? `Add ${entry.label.toLowerCase()} with its icon` : `Add ${entry.label.toLowerCase()}`}
                                     onClick={() => onAdd(entry.source)}>
                                     <LibrarySymbol source={entry.source} /><span>{entry.label}</span><span className="compact-library-action" aria-hidden="true">+</span>
                                 </button>

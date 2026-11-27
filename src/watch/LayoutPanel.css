@@ -1,9 +1,10 @@
-.layout-actions, .layout-alignment { display: flex; flex-wrap: wrap; gap: 6px; }
-.layout-panel button { border: 1px solid var(--rp-border); border-radius: 6px; padding: 6px 8px; background: var(--rp-surface); color: var(--rp-text); font: inherit; font-size: 11px; cursor: pointer; }
+.layout-panel .layout-heading { margin-bottom: 0; }
+.layout-alignment { display: flex; flex-wrap: wrap; gap: 6px; }
+.layout-panel button { border: 1px solid var(--border); border-radius: 6px; padding: 6px 8px; background: var(--panel); color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
 .layout-panel button:disabled { opacity: 0.5; cursor: default; }
-.layout-panel button:focus-visible { outline: 2px solid var(--rp-pine); outline-offset: 2px; }
-.layout-panel button:hover:enabled { border-color: var(--rp-pine); background: var(--rp-low); }
+.layout-panel button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.layout-panel button:hover:enabled { border-color: var(--accent-text); background: var(--hover); }
 .layout-alignment { margin-top: 12px; }
-.layer-lock { align-self: center; margin-right: 6px; border: 0; border-radius: 4px; padding: 5px; background: transparent; color: var(--rp-subtle); cursor: pointer; }
-.layer-lock[aria-pressed="true"] { color: var(--rp-pine); }
-.layer-group-name { display: block; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--rp-subtle); font-size: 9px; }
+.layer-lock { align-self: center; margin-right: 6px; border: 0; border-radius: 4px; padding: 5px; background: transparent; color: var(--muted); cursor: pointer; }
+.layer-lock[aria-pressed="true"] { color: var(--accent-text); }
+.layer-group-name { display: block; max-width: 90px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 9px; }

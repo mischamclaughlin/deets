@@ -23,7 +23,7 @@ export function SliderValue({ value, min, max, unit = "px", label, disabled = fa
         <span className="slider-value" data-invalid={!!message}>
             <input type="text" aria-label={`${label} value (${unit})`} disabled={disabled}
                 aria-invalid={!!message || undefined} aria-describedby={message ? errorId : undefined}
-                title="Enter a number or calculation, such as 88 + 12. Enter to apply; Escape to cancel."
+                data-tooltip="Enter a number or calculation, such as 88 + 12. Enter to apply; Escape to cancel."
                 maxLength={128} size={Math.min(22, Math.max(2, text.length))}
                 value={text} placeholder={value === undefined ? "Mixed" : undefined}
                 onFocus={(event) => { cancelled.current = false; setDraft({ base: value, text: event.currentTarget.value }); event.currentTarget.select(); }}

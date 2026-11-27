@@ -3,7 +3,7 @@
 .grid-axis { padding: 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .grid-axis button {
     width: 100%; min-height: 30px; padding: 4px 0; border: 1px solid var(--border);
-    border-radius: 6px; color: var(--rp-text); background: var(--panel); font-size: 10px;
+    border-radius: 6px; color: var(--text); background: var(--panel); font-size: 10px;
 }
 .grid-axis .guide-toggle { gap: 6px; min-height: 26px; margin-top: 4px; font-size: 10px; }
 .grid-axis .guide-toggle input { width: 13px; height: 13px; }

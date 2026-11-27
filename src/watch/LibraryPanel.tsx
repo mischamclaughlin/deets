@@ -84,12 +84,11 @@ export function LibraryPanel({ scene, onSelect, onSceneChange }: Props) {
         <div className="compact-library-header"><h2>Library</h2>
             <div className="library-header-actions">
                 <button type="button" className="library-browse-button" disabled={importing || adding !== undefined || scene.elements.length >= 40}
-                    aria-describedby="icon-import-hint" onClick={() => fileInput.current?.click()}>{importing ? "Importing…" : "Import icon"}</button>
+                    data-tooltip="PNG or SVG with a transparent background and a single colour." onClick={() => fileInput.current?.click()}>{importing ? "Importing…" : "Import icon"}</button>
                 <button type="button" className="library-browse-button" disabled={importing || adding !== undefined} onClick={() => { setError(undefined); setAnnouncement(""); setOpen(true); }}
                     aria-haspopup="dialog" aria-expanded={open} aria-label="Browse element library">Browse <span aria-hidden="true">↗</span></button>
             </div>
         </div>
-        <p id="icon-import-hint" className="icon-import-hint">PNG or SVG · transparent background · single colour</p>
         <LibraryList onAdd={(source) => void add(source)} adding={adding} remaining={importing ? 0 : Math.max(0, 40-scene.elements.length)} />
         <p className="library-announcement" role="status">{announcement}</p>
         {!open && error && <p className="typography-status" role="alert">{error}</p>}

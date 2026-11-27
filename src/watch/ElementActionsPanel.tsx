@@ -40,7 +40,7 @@ export function ElementActionsPanel({ scene, layout, elementId, onSceneChange, o
             <h2 id="element-actions-heading">{activityName(scene, elementId) ?? label}</h2>
             <div className="element-actions" role="group" aria-label="Element actions" aria-busy={action !== undefined}>
                 <button type="button" className="element-action" disabled={action !== undefined || scene.elements.length >= 40}
-                    aria-label={action === "copy" ? "Duplicating element…" : "Duplicate element"} title="Duplicate element"
+                    aria-label={action === "copy" ? "Duplicating element…" : "Duplicate element"} data-tooltip="Duplicate element"
                     onClick={() => { setError(undefined); setAction("copy"); }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                         strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
@@ -48,7 +48,7 @@ export function ElementActionsPanel({ scene, layout, elementId, onSceneChange, o
                     </svg>
                 </button>
                 <button type="button" className="element-action element-action-danger" disabled={action !== undefined || isSelectionLocked([elementId], layout)}
-                    aria-label={action === "delete" ? "Deleting element…" : "Delete element"} title="Delete element"
+                    aria-label={action === "delete" ? "Deleting element…" : "Delete element"} data-tooltip="Delete element"
                     onClick={() => { setError(undefined); setAction("delete"); }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                         strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">

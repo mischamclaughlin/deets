@@ -43,12 +43,12 @@ export function GarminExportButton({ scene, grid, layout, disabled = false }: { 
     return <div className="garmin-export">
         <button type="button" className="workspace-file-button garmin-export-button" disabled={disabled || exporting}
             onClick={() => void download()} aria-busy={exporting}
-            title="Download this design as a compiled Garmin .prg file for the selected watch">
+            aria-label={exporting ? "Exporting…" : "Export Garmin"}
+            data-tooltip="Export Garmin. Download this design as a compiled Garmin .prg file for the selected watch">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                 strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                 <path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5" />
             </svg>
-            {exporting ? "Exporting…" : "Export Garmin"}
         </button>
         <div className="garmin-export-feedback">
             <p role="status">{exporting ? "Compiling the design you selected. You can keep editing."

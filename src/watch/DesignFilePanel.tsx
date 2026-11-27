@@ -3,47 +3,46 @@ import type { DesignDocument } from './design-file.ts';
 import { saveDesign } from './saved-designs.ts';
 import './DesignFilePanel.css';
 
-export function DesignFilePanel({ scene, grid, layout, disabled, savedDesignId, hasUnsavedChanges, onNew, onSaved, onBrowse }: DesignDocument & {
+export function DesignFilePanel({ scene, grid, layout, disabled, savedDesignId, hasUnsavedChanges, page, onNew, onSaved, onBrowse, onBrowseDrafts }: DesignDocument & {
     disabled: boolean;
     savedDesignId?: string;
     hasUnsavedChanges: boolean;
+    page: "editor" | "designs" | "drafts";
     onNew: () => void;
     onSaved: (id: string, name: string) => void;
     onBrowse: () => void;
+    onBrowseDrafts: () => void;
 }) {
     const [naming, setNaming] = useState(false);
     const [confirmingNew, setConfirmingNew] = useState(false);
-    const [message, setMessage] = useState('');
     return <section className="design-files" aria-label="Design library">
         <div className="design-file-actions" role="group" aria-label="Design actions">
-            <button type="button" aria-label="New design" title="New design" disabled={disabled} onClick={() => {
+            <button type="button" aria-label="New design" data-tooltip="New design" disabled={disabled} onClick={() => {
                 if (hasUnsavedChanges) setConfirmingNew(true);
-                else { setMessage(''); onNew(); }
+                else onNew();
             }}><DesignActionIcon kind="new" /></button>
-            <button type="button" aria-label="Save design" title="Save design" disabled={disabled} onClick={() => setNaming(true)}><DesignActionIcon kind="save" /></button>
-            <button data-browse-designs type="button" aria-label="Saved designs" title="Saved designs" disabled={disabled} onClick={onBrowse}><DesignActionIcon kind="browse" /></button>
+            <button type="button" aria-label="Save design" data-tooltip="Save design" disabled={disabled} onClick={() => setNaming(true)}><DesignActionIcon kind="save" /></button>
+            <button data-browse-designs aria-current={page === "designs" ? "page" : undefined} type="button" aria-label="Saved designs" data-tooltip="Browse designs saved in this browser." disabled={disabled} onClick={onBrowse}><DesignActionIcon kind="browse" /></button>
+            <button data-browse-drafts aria-current={page === "drafts" ? "page" : undefined} type="button" aria-label="Drafts" data-tooltip="Drafts" onClick={onBrowseDrafts}><DesignActionIcon kind="drafts" /></button>
         </div>
-        <p className="design-file-hint">Saved in this browser.</p>
-        {message && <p className="typography-status" role="status">{message}</p>}
         {confirmingNew && <NewDesignDialog onDismiss={() => setConfirmingNew(false)} onConfirm={() => {
             setConfirmingNew(false);
-            setMessage('');
             onNew();
         }} />}
         {naming && <SaveDesignDialog document={{ scene, grid, ...(layout === undefined ? {} : { layout }) }} savedDesignId={savedDesignId} onDismiss={() => setNaming(false)}
             onSaved={(id, name) => {
                 onSaved(id, name);
                 setNaming(false);
-                setMessage(`Saved ${name} to your designs.`);
             }} />}
     </section>;
 }
 
-function DesignActionIcon({ kind }: { kind: 'new' | 'save' | 'browse' }) {
+function DesignActionIcon({ kind }: { kind: 'new' | 'save' | 'browse' | 'drafts' }) {
     return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
         {kind === 'new' ? <><path d="M14 3H5v18h14V8zM14 3v5h5M8 14h8m-4-4v8" /></>
             : kind === 'save' ? <><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2ZM7 3v6h10V3M7 21v-8h10v8" /></>
+            : kind === 'drafts' ? <path d="M7 3h8l4 4v14H7zM15 3v4h4M10 11h6m-6 4h6M4 6v12" />
                 : <path d="M3 7V5a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7h18" />}
     </svg>;
 }

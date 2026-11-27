@@ -26,7 +26,7 @@ export function CanvasSettingsMenu(props: Props) {
     const headingId = useId();
     return <>
         <button type="button" className="workspace-snap canvas-settings-trigger" disabled={props.disabled}
-            popoverTarget={id} aria-haspopup="dialog" title="Guides and snapping settings">
+            popoverTarget={id} aria-haspopup="dialog" data-tooltip="Guides and snapping settings">
             <WorkspaceIcon kind="settings" />Canvas options
         </button>
         {!props.disabled && <div id={id} popover="auto" role="dialog" aria-labelledby={headingId} className="canvas-settings-menu">

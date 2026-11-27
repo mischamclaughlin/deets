@@ -39,7 +39,7 @@ export function LayerPanel({ scene, layout, elementId, disabled, onSceneChange }
             </div>
             <div className="layer-actions">
                 {actions.map(({ action, description }) => <button key={action} type="button"
-                    aria-label={description} title={description}
+                    aria-label={description} data-tooltip={description}
                     disabled={disabled || busy || index < 0 || moveLayer(scene, elementId, action) === scene}
                     onClick={() => void apply(moveLayer(scene, elementId, action))}><LayerArrow action={action} /></button>)}
             </div>

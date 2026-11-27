@@ -1,23 +1,28 @@
-import { gridLineGap, gridLines, gridLineValues, type GridSettings } from './grid.ts';
+import { gridLineGap, gridLines, gridLineValues, type GridLine, type GridSettings } from './grid.ts';
+
+export function guidePosition(size: number, inset: number, grid: GridSettings, line: GridLine) {
+    const centre = size / 2;
+    const curved = line.axis === 'rows' ? grid.curvedRows : line.axis === 'columns' ? grid.curvedColumns : false;
+    const offset = line.value * (centre - inset);
+    return {
+        id: line.id,
+        axis: line.axis,
+        curved,
+        label: line.axis === 'rings' ? 'Ring' : `${curved ? 'Curved ' : ''}${line.axis === 'rows' ? 'horizontal' : 'vertical'}`,
+        offset,
+        coordinate: line.axis === 'rings' ? offset : centre + offset,
+    };
+}
 
 /** Coordinates are native pixels; curved-guide coordinates describe their centre crossing. */
 export function gridLineDetails(size: number, inset: number, grid: GridSettings, ids: readonly string[]) {
     const centre = size / 2;
     const radius = centre - inset;
-    return gridLines(size, inset, grid).filter((line) => ids.includes(line.id)).map((line) => {
-        const curved = line.axis === 'rows' ? grid.curvedRows : line.axis === 'columns' ? grid.curvedColumns : false;
-        const offset = line.value * radius;
-        return {
-            id: line.id,
-            axis: line.axis,
-            curved,
-            label: line.axis === 'rings' ? 'Ring' : `${curved ? 'Curved ' : ''}${line.axis === 'rows' ? 'horizontal' : 'vertical'}`,
-            offset,
-            coordinate: line.axis === 'rings' ? offset : centre + offset,
-            edges: gridLineValues(size, inset, grid, line).map((value) => value * radius + (line.axis === 'rings' ? 0 : centre)),
-            width: gridLineGap(size, inset, grid, line.id),
-        };
-    });
+    return gridLines(size, inset, grid).filter((line) => ids.includes(line.id)).map((line) => ({
+        ...guidePosition(size, inset, grid, line),
+        edges: gridLineValues(size, inset, grid, line).map((value) => value * radius + (line.axis === 'rings' ? 0 : centre)),
+        width: gridLineGap(size, inset, grid, line.id),
+    }));
 }
 
 /** Duplicate guide geometry, optionally reflecting rows and columns across the watch centre. */

@@ -47,16 +47,15 @@ export function LayoutPanel({ scene, layout, ids, onDocumentChange }: {
         } finally { if (request.current === controller) { request.current = undefined; setBusy(false); } }
     }
     return <section className="layout-panel" aria-label="Layer layout" aria-busy={busy}>
-        <h2>Layout</h2>
-        <div className="layout-actions">
-            <button type="button" disabled={busy || !members.length} onClick={() => metadata(() => setLayerLocks(layout, members, !allLocked))}>{allLocked ? 'Unlock' : 'Lock'} {members.length === 1 ? 'element' : 'selection'}</button>
+        <div className="section-heading layout-heading">
+            <h2>Layout</h2>
+            <button type="button" disabled={busy || !members.length} data-tooltip="Locked layers stay fixed when dragging, nudging or arranging." onClick={() => metadata(() => setLayerLocks(layout, members, !allLocked))}>{allLocked ? 'Unlock' : 'Lock'} {members.length === 1 ? 'element' : 'selection'}</button>
         </div>
         {units > 1 && (
             <div className="layout-alignment" role="group" aria-label="Align and distribute layers">
-                {layoutActions.map(([action, label]) => <button key={action} type="button" title={label} disabled={busy || anyLocked || units < (action.startsWith('distribute') ? 3 : 2)} onClick={() => void geometry(action)}>{label}</button>)}
+                {layoutActions.map(([action, label]) => <button key={action} type="button" disabled={busy || anyLocked || units < (action.startsWith('distribute') ? 3 : 2)} onClick={() => void geometry(action)}>{label}</button>)}
             </div>
         )}
-        {anyLocked && <p className="control-hint">Locked layers stay fixed when dragging, nudging or arranging.</p>}
         {error && <p className="typography-status" role="alert">{error}</p>}
     </section>;
 }

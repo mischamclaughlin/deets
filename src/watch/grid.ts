@@ -97,8 +97,10 @@ function positions(size: number, inset: number, grid: GridSettings): LinePositio
     return result;
 }
 
+export type LinearGridAxis = "rows" | "columns";
+
 /** Add exactly one independent guide at the centre without moving existing guides. */
-export function addGridLine(grid: GridSettings, axis: "rows" | "columns"): { grid: GridSettings; id: string } {
+export function addGridLine(grid: GridSettings, axis: LinearGridAxis): { grid: GridSettings; id: string } {
     const edits = { ...grid.edits };
     let index = 1;
     while (Object.hasOwn(edits, `${axis}-${index}`)) index++;

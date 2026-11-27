@@ -1,3 +1,4 @@
+import { EditorTooltips } from "./EditorTooltips.tsx";
 import { SliderValue } from "./SliderValue.tsx";
 import { DesignFileActions } from "./DesignFileActions.tsx";
 import { DesignFilePanel } from "./DesignFilePanel.tsx";
@@ -5,7 +6,9 @@ import { SavedDesignsPage } from "./SavedDesignsPage.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { devices, inheritsFont, isClockSource, isDateSource, isEditableTextSource, type Scene } from "../../shared/scene.ts";
 import { refreshFonts } from "./api.ts";
-import { gridLines } from "./grid.ts";
+import { addGridLine, gridLines, type LinearGridAxis } from "./grid.ts";
+import { guidePosition } from "./grid-details.ts";
+import { GuideLayers } from "./GuideLayers.tsx";
 import { moveSceneElement } from "./snapping.ts";
 import { DividerPanel } from "./DividerPanel.tsx";
 import { DateDisplayPanel } from "./DateDisplayPanel.tsx";
@@ -37,7 +40,8 @@ import { GroupPanel } from "./GroupPanel.tsx";
 import type { GroupArrangementOptions } from "./layout-geometry.ts";
 import { selectElement } from "./history.ts";
 import { LayoutPanel } from "./LayoutPanel.tsx";
-import { DraftRecovery } from "./DraftRecovery.tsx";
+import { DraftsPage } from "./DraftsPage.tsx";
+import { useDraftRecovery } from "./useDraftRecovery.ts";
 import { TargetWatchPanel } from "./TargetWatchPanel.tsx";
 import { TextLabelPanel } from "./TextLabelPanel.tsx";
 import { BatchPresetsPanel } from "./BatchPresetsPanel.tsx";
@@ -46,12 +50,13 @@ import { BatchBoxPanel } from "./BatchBoxPanel.tsx";
 /** Keep scene constraints separate from browser-only guide visibility. */
 export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const [theme, setTheme] = useState<"light" | "dark">("light");
-    const [page, setPage] = useState<"editor" | "designs">("editor");
+    const [page, setPage] = useState<"editor" | "designs" | "drafts">("editor");
     const editor = useRef<HTMLDivElement>(null);
     const { scene, setScene, grid, setGrid, layout, setLayout, setDocument, recoverDocument, savedDesignId, markSaved, replaceInitialScene, importDocument, revision, canUndo, canRedo, navigate, newDocument, hasUnsavedChanges } = useEditorHistory(initialScene);
     const document = useMemo(() => ({ scene, grid, layout }), [scene, grid, layout]);
     const [fontsReady, setFontsReady] = useState(false);
     const [fontError, setFontError] = useState<string>();
+    const [saveMessage, setSaveMessage] = useState("");
     useEffect(() => {
         if (fontsReady) return;
         const controller = new AbortController();
@@ -68,6 +73,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     }, [scene, fontsReady, replaceInitialScene]);
     const [sidebarView, setSidebarView] = useState<"elements" | "styles" | "canvas">("elements");
     const [layersOpen, setLayersOpen] = useState(true);
+    const [guidesOpen, setGuidesOpen] = useState(true);
     const [groupOpen, setGroupOpen] = useState(true);
     const [groupArrangementOptions, setGroupArrangementOptions] = useState<Required<GroupArrangementOptions>>({
         spacing: 'gaps', keepLinkedParts: true, expandToFit: false,
@@ -100,24 +106,41 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         setGridAreaSelection(undefined);
     }, []);
     const setSelectedGridLineId = useCallback((id: string | undefined, additive = false) => {
-        if (!gridSelectionEnabled) return;
         setGridAreaSelection(undefined);
         setSelectedGridLines((current) => id === undefined ? [] : additive
             ? current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
             : current.includes(id) ? current : [id]);
         setSelection([]);
-    }, [gridSelectionEnabled]);
+    }, []);
     function clearSelection() {
         setGridAreaSelection(undefined);
         setSelection([]);
         setSelectedGridLines([]);
+    }
+    const canAddLine = fontsReady && !fontError && Object.keys(grid.edits ?? {}).length < 256;
+    function addGuide(axis: LinearGridAxis) {
+        if (!canAddLine) return;
+        const added = addGridLine(grid, axis);
+        setGrid(added.grid);
+        setLayersOpen(true);
+        setGridSelectionEnabled(true);
+        setSelection([]);
+        setGridAreaSelection(undefined);
+        setSelectedGridLines([added.id]);
     }
     const [uploads, setUploads] = useState<UploadedFont[]>([]);
     const rememberFont = (font: UploadedFont) => setUploads((current) => [...current.filter((item) => item.id !== font.id), font]);
     const selected = scene.elements.find((element) => element.id === selectedId);
     const size = devices[scene.device];
     const inset = scene.edgeInset ?? 0;
-    const gridIds = new Set(gridLines(size, inset, grid).map((line) => line.id));
+    const guides = useMemo(() => gridLines(size, inset, { ...grid, visible: true })
+        .map((line) => guidePosition(size, inset, grid, line)), [size, inset, grid]);
+    const guideIds = new Set(guides.map((guide) => guide.id));
+    function selectGuideFromLayers(id: string, additive: boolean) {
+        if (!grid.visible) setGrid({ ...grid, visible: true });
+        setGridSelectionEnabled(true);
+        setSelectedGridLineId(id, additive && grid.visible && gridSelectionEnabled);
+    }
     const selectedGridAreas = grid.visible && gridAreaSelection?.grid === grid && gridAreaSelection.device === scene.device
         && gridAreaSelection.inset === inset ? gridAreaSelection.areas : undefined;
     const areaCollection = useMemo(() => mergeGridAreas(size, inset, selectedGridAreas ?? []), [size, inset, selectedGridAreas]);
@@ -126,11 +149,30 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         setSelectedId(undefined);
         setGridAreaSelection(areas.length ? { areas, grid, device: scene.device, inset } : undefined);
     }
-    const selectedGridLines = gridSelectionEnabled ? selectedGridLineIds.filter((id) => gridIds.has(id)) : [];
+    const selectedGridLines = gridSelectionEnabled && grid.visible ? selectedGridLineIds.filter((id) => guideIds.has(id)) : [];
+    const draftRecovery = useDraftRecovery({
+        document, savedDesignId, dirty: hasUnsavedChanges, ready: fontsReady && !fontError, revision, open: page === "drafts",
+        onRestore: (recovered) => {
+            recoverDocument(recovered);
+            clearSelection();
+            setPage("editor");
+            requestAnimationFrame(() => editor.current?.focus({ preventScroll: true }));
+        },
+    });
+    function showPage(next: typeof page) {
+        if (page === "drafts" && next !== page) draftRecovery.cancel();
+        setPage(next);
+    }
+    function returnToEditor(from: "designs" | "drafts") {
+        showPage("editor");
+        requestAnimationFrame(() => editor.current?.querySelector<HTMLButtonElement>(`[data-browse-${from}]`)?.focus());
+    }
+    const themeControl = <ThemeToggle theme={theme} onToggle={() => setTheme((current) => current === "light" ? "dark" : "light")} />;
 
     return (
         <div ref={editor} className="watch-editor" data-theme={theme} data-page={page} tabIndex={-1}
             onKeyDown={(event) => {
+                if (page !== "editor") return;
                 const editing = event.target instanceof Element && event.target.closest("input, textarea, select, [contenteditable]");
                 if (!editing && (event.metaKey || event.ctrlKey) && !event.altKey &&
                     (event.key.toLowerCase() === "z" || event.key.toLowerCase() === "y")) {
@@ -145,25 +187,23 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 event.currentTarget.focus({ preventScroll: true });
             }}
             onPointerDown={(event) => {
-                if (event.button !== 0 || !(event.target instanceof Element)) return;
-                if (event.target.closest("[data-element-id], [data-grid-id], [popover], button, input, select, textarea, label, a, summary, [contenteditable], [role='button']")) return;
+                if (page !== "editor" || event.button !== 0 || !(event.target instanceof Element)) return;
+                if (event.target.closest(".watch-sidebar, [data-element-id], [data-grid-id], [popover], button, input, select, textarea, label, a, summary, [contenteditable], [role='button']")) return;
                 clearSelection();
                 event.currentTarget.focus({ preventScroll: true });
             }}>
-            <aside className="watch-sidebar" aria-label="Watch face settings">
-                <header className="sidebar-header">
-                    <div className="brand">
-                        <span className="brand-mark" aria-hidden="true">d.</span>
-                        <div><h1>deets</h1><p>Watch face studio</p></div>
-                        <ThemeToggle theme={theme} onToggle={() => setTheme((current) => current === "light" ? "dark" : "light")} />
-                    </div>
+            <aside className={page === "editor" ? "watch-sidebar" : "watch-sidebar design-navigation"} aria-label={page === "editor" ? "Watch face settings" : "Design navigation"}>
+                <header className="editor-toolbar sidebar-header">
                     <DesignFilePanel scene={scene} grid={grid} layout={layout} disabled={!fontsReady || !!fontError}
-                        savedDesignId={savedDesignId} hasUnsavedChanges={hasUnsavedChanges}
-                        onNew={() => { newDocument(); clearSelection(); }} onBrowse={() => setPage("designs")}
-                        onSaved={markSaved} />
-                    <DraftRecovery document={document} savedDesignId={savedDesignId} dirty={hasUnsavedChanges}
-                        ready={fontsReady && !fontError} revision={revision}
-                        onRestore={(recovered) => { recoverDocument(recovered); clearSelection(); }} />
+                        savedDesignId={savedDesignId} hasUnsavedChanges={hasUnsavedChanges} page={page}
+                        onNew={() => { setSaveMessage(""); newDocument(); clearSelection(); showPage("editor"); }}
+                        onSaved={(id, name) => { markSaved(id, name); setSaveMessage(`Saved ${name} to your designs.`); showPage("editor"); }}
+                        onBrowse={() => showPage("designs")} onBrowseDrafts={() => showPage("drafts")} />
+                    {themeControl}
+                </header>
+                {page === "editor" ? <div className="sidebar-controls">
+                    {saveMessage && <p className="typography-status" role="status">{saveMessage}</p>}
+                    {draftRecovery.storageError && <p className="typography-status" role="alert">{draftRecovery.storageError}</p>}
                     <div className="sidebar-switcher" role="group" aria-label="Sidebar view">
                         {(["elements", "styles", "canvas"] as const).map((view) => (
                             <button key={view} type="button" aria-pressed={sidebarView === view}
@@ -172,8 +212,8 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             </button>
                         ))}
                     </div>
-                </header>
-                <div className="sidebar-scroll" key={revision} inert={!fontsReady}>
+                </div> : <button type="button" className="collection-back" onClick={() => returnToEditor(page)}>Back to editor</button>}
+                <div className="sidebar-scroll" key={revision} hidden={page !== "editor"} inert={!fontsReady || page !== "editor"}>
                     {!fontsReady && <p className="typography-status" role="status">Preparing fonts…</p>}
                     {fontError && <>
                         <p className="typography-status" role="alert">{fontError}</p>
@@ -233,15 +273,15 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             <details className="document-group">
                                 <summary>Grid</summary>
                                 <div className="document-group-content">
-                                    <GridSettingsPanel grid={grid} onChange={setGrid} onSelect={setSelectedGridLineId} />
+                                    <GridSettingsPanel grid={grid} onChange={setGrid} canAddLine={canAddLine} onAddLine={addGuide} />
                                 </div>
                             </details>
                         </div>
                     </div>
                 </div>
-                <footer className="sidebar-footer">{size} × {size} px <span>Native canvas</span></footer>
             </aside>
             <WatchWorkspace
+                hidden={page !== "editor"}
                 scene={scene}
                 layout={selectedMovementLayout}
                 editRevision={revision}
@@ -259,6 +299,8 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     snapGridToElements, onSnapGridToElementsChange: setSnapGridToElements,
                     outlineMode, onOutlineModeChange: setOutlineMode,
                 }}
+                canAddLine={canAddLine}
+                onAddLine={addGuide}
                 gridSelectionEnabled={gridSelectionEnabled}
                 onToggleGridSelection={() => {
                     setGridSelectionEnabled((enabled) => !enabled);
@@ -288,13 +330,21 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 onSelectElement={setSelectedId}
                 onMoveElement={fontsReady ? (id, desired) => setScene((current) => moveSceneElement(current, id, desired, { enabled: false, showGuideLines, grid, layout: selectedMovementLayout })) : undefined}
             />
-            <aside className="watch-sidebar element-sidebar" aria-label="Element settings">
-                <header className="inspector-header"><span className="inspector-dot" aria-hidden="true" />Inspector<span className="inspector-tag">Element</span></header>
-                <div className="sidebar-scroll" key={revision} inert={!fontsReady}>
+            {page === "designs" && <SavedDesignsPage onBack={() => returnToEditor("designs")}
+                onOpen={(document, id) => {
+                    importDocument({ ...document, savedDesignId: id }); clearSelection(); setPage("editor");
+                    requestAnimationFrame(() => editor.current?.focus({ preventScroll: true }));
+                }} />}
+            {page === "drafts" && <DraftsPage drafts={draftRecovery} ready={fontsReady && !fontError} />}
+            <aside className="watch-sidebar element-sidebar" aria-label="Element settings" hidden={page !== "editor"}>
+                <header className="editor-toolbar inspector-header"><span className="inspector-dot" aria-hidden="true" />Inspector<span className="inspector-tag">Element</span></header>
+                <div className="sidebar-scroll" key={revision} inert={!fontsReady || page !== "editor"}>
                     <details className="inspector-group" open={layersOpen} onToggle={(event) => setLayersOpen(event.currentTarget.open)}>
-                        <summary>Layers<span className="element-count">{scene.elements.length}</span></summary>
+                        <summary>Layers<span className="element-count">{scene.elements.length + guides.length}</span></summary>
                         <div className="inspector-group-content">
                             <ElementsPanel scene={scene} layout={layout} onLayoutChange={setLayout} selectedId={selectedId} selectedIds={selectedIds} onSelect={setSelectedMember} onSceneChange={setScene} />
+                            <GuideLayers guides={guides} selectedIds={selectedGridLines} onSelect={selectGuideFromLayers}
+                                open={guidesOpen} onToggle={setGuidesOpen} />
                         </div>
                     </details>
                     {selectedIds.length > 0 && <details className="inspector-group" open={groupOpen} onToggle={(event) => setGroupOpen(event.currentTarget.open)}>
@@ -306,13 +356,13 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                         </div>
                     </details>}
                     <details className="inspector-group" open={selectionOpen} onToggle={(event) => setSelectionOpen(event.currentTarget.open)}>
-                        <summary>{selectedIds.length > 1 ? selectedGroup ? "Selected group" : "Selected elements" : selectedGridLines.length ? "Selected grid lines" : selectedGridAreas?.length ? "Selected area" : "Selected element"}</summary>
+                        <summary data-tooltip={selectedGridAreas?.length ? "Shift-click neighbouring areas to combine them. Shift-click again to remove an area." : undefined}>{selectedIds.length > 1 ? selectedGroup ? "Selected group" : "Selected elements" : selectedGridLines.length ? "Selected grid lines" : selectedGridAreas?.length ? "Selected area" : "Selected element"}</summary>
                         <div className="inspector-group-content">
                             {selectedIds.length > 0 && <LayoutPanel key={`layout:${selectedIds.join("|")}`} scene={scene} layout={layout} ids={selectedIds} onDocumentChange={setDocument} />}
                             {selectedIds.length > 1 && <BatchPresetsPanel key={selectedIds.join("|")} scene={scene} ids={selectedIds} onSceneChange={setScene} />}
                             {selectedIds.length > 1 && <BatchBoxPanel layout={layout} key={`box-${selectedIds.join("|")}`} scene={scene} ids={selectedIds} onSceneChange={setScene} />}
                             {!!selectedGridAreas?.length && <GridAreaPanel layout={layout} scene={scene} area={areaCollection.area} areaCount={selectedGridAreas.length}
-                                selectionError={areaCollection.error} onClear={() => setGridAreaSelection(undefined)} onSceneChange={setScene} onSelect={setSelectedId} />}
+                                selectionError={areaCollection.error} onSceneChange={setScene} onSelect={setSelectedId} />}
                             {selectedGridLines.length > 0 && <GridLinePanel key={selectedGridLines.join("|")} size={size} inset={inset} grid={grid}
                                 selectedIds={selectedGridLines} onChange={setGrid} onSelect={setSelectedGridLines} onDelete={() => setSelectedGridLineId(undefined)} />}
                             {selected && <ElementActionsPanel layout={layout} key={`actions-${selected.id}`} scene={scene} elementId={selected.id}
@@ -339,12 +389,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     </details>
                 </div>
             </aside>
-            {page === "designs" && <SavedDesignsPage themeControl={<ThemeToggle theme={theme} onToggle={() => setTheme((current) => current === "light" ? "dark" : "light")} />}
-                onBack={() => { setPage("editor"); requestAnimationFrame(() => editor.current?.querySelector<HTMLButtonElement>("[data-browse-designs]")?.focus()); }}
-                onOpen={(document, id) => {
-                    importDocument({ ...document, savedDesignId: id }); clearSelection(); setPage("editor");
-                    requestAnimationFrame(() => editor.current?.focus({ preventScroll: true }));
-                }} />}
+            <EditorTooltips editor={editor} />
         </div>
     );
 }

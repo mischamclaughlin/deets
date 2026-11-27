@@ -129,7 +129,7 @@ export function GroupPanel({ scene, layout, ids, options, onOptionsChange, onDoc
         } finally { if (request.current === controller) { request.current = undefined; setBusy(false); } }
     }
     const membershipControl = <label className="group-field">Membership
-            <select aria-label="Element group" value={value} disabled={busy || includesRing} onChange={(event) => change(() => event.target.value
+            <select aria-label="Element group" data-tooltip="Choose a group, or Shift-click another element to create one." value={value} disabled={busy || includesRing} onChange={(event) => change(() => event.target.value
                 ? assignLayersToGroup(scene, layout, ids, event.target.value) : removeLayersFromGroups(scene, layout, ids))}>
                 <option value="">No group</option>
                 {value === '__mixed__' && <option value="__mixed__" disabled>Mixed groups</option>}
@@ -149,7 +149,7 @@ export function GroupPanel({ scene, layout, ids, options, onOptionsChange, onDoc
                     <button className="group-member" type="button" disabled={busy} aria-pressed={ids.includes(id)}
                         onClick={() => onSelect([id])}><span className="group-member-dot" aria-hidden="true" />{elementName(scene, id)}</button>
                     <button className="group-remove" type="button" disabled={busy}
-                        aria-label={`Remove ${elementName(scene, id)} from ${group.name}`} title="Remove from group"
+                        aria-label={`Remove ${elementName(scene, id)} from ${group.name}`} data-tooltip="Remove from group"
                         onClick={() => change(() => removeLayersFromGroups(scene, layout, [id]))}>
                         <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8" /></svg>
                     </button>
@@ -162,7 +162,7 @@ export function GroupPanel({ scene, layout, ids, options, onOptionsChange, onDoc
                     onChange={(event) => updateOptions({ keepLinkedParts: event.target.checked })} />Keep linked parts together</label>
                 <div className="group-alignment" role="group" aria-label="Align members within group bounds">
                     {arrangements.filter((item) => !item.action.startsWith('distribute')).map(({ action, label, reason }) =>
-                        <button key={action} type="button" title={reason || label} disabled={busy || !!reason}
+                        <button key={action} type="button" data-tooltip={reason || undefined} disabled={busy || !!reason}
                             onClick={() => void arrange(action)}>{label}</button>)}
                 </div>
                 {alignmentReasons.map((reason) => <p key={reason} className="group-hint">{reason}</p>)}
@@ -181,7 +181,7 @@ export function GroupPanel({ scene, layout, ids, options, onOptionsChange, onDoc
                 <p className="group-hint">Spacing keeps at least {GROUP_SPACING_GAP} px between items. Expand to fit makes room without resizing them.</p>
                 <div className="group-spacing" role="group" aria-label="Space members within group bounds">
                     {arrangements.filter((item) => item.action.startsWith('distribute')).map(({ action, label, reason }) =>
-                        <button key={action} type="button" title={reason || label} disabled={busy || !!reason}
+                        <button key={action} type="button" data-tooltip={reason || undefined} disabled={busy || !!reason}
                             onClick={() => void arrange(action)}>{label}</button>)}
                 </div>
                 {reasons.map((reason) => <p key={reason} className="group-hint">{reason}</p>)}
@@ -200,7 +200,7 @@ export function GroupPanel({ scene, layout, ids, options, onOptionsChange, onDoc
             <label className="group-field">New group name<input type="text" maxLength={60} placeholder={`Group ${groups.length + 1}`}
                 value={newName} disabled={busy} onChange={(event) => setNewName(event.target.value)} /></label>
             <button className="group-create-button" type="submit" disabled={busy}>{grouped ? 'Merge into new group' : 'Create group'}</button>
-        </form> : <p className="group-hint">{includesRing ? 'The outer seconds ring stays outside movable groups.' : 'Choose a group above, or Shift-click another element to create one.'}</p>}</>}
+        </form> : includesRing && <p className="group-hint">The outer seconds ring stays outside movable groups.</p>}</>}
         {error?.scene === scene && <p className="typography-status" role="alert">{error.message}</p>}
     </section>;
 }

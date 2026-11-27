@@ -1,4 +1,4 @@
-export function WorkspaceIcon({ kind }: { kind: "edit" | "preview" | "sun" | "moon" | "snap" | "grid-select" | "settings" }) {
+export function WorkspaceIcon({ kind }: { kind: "edit" | "preview" | "sun" | "moon" | "snap" | "grid-select" | "settings" | "add-horizontal" | "add-vertical" }) {
     return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
         {kind === "edit" ? <><path d="m4 3 15 10-7 1-3 7z" /></>
@@ -7,6 +7,8 @@ export function WorkspaceIcon({ kind }: { kind: "edit" | "preview" | "sun" | "mo
                     : kind === "moon" ? <path d="M20 14A8.5 8.5 0 0 1 10 4a8.5 8.5 0 1 0 10 10Z" />
                         : kind === "settings" ? <><path d="M4 6h16M4 12h16M4 18h16" /><path d="M8 3v6m8 0v6m-6 0v6" /></>
                             : kind === "grid-select" ? <><path d="M3 3h16v16H3zM3 8h16M8 3v16" /><path d="m12 11 8 5-4 1-1 4z" fill="currentColor" strokeWidth="1.2" /></>
-                            : <><path d="M6 3v9a6 6 0 0 0 12 0V3h-4v9a2 2 0 0 1-4 0V3ZM6 7h4m4 0h4" /></>}
+                                : kind === "add-horizontal" ? <path d="M3 15h15m-2-8h6m-3-3v6" />
+                                    : kind === "add-vertical" ? <path d="M8 5v15m8-13h6m-3-3v6" />
+                                        : <><path d="M6 3v9a6 6 0 0 0 12 0V3h-4v9a2 2 0 0 1-4 0V3ZM6 7h4m4 0h4" /></>}
     </svg>;
 }

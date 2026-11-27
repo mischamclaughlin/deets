@@ -1,9 +1,9 @@
 import './ThemeToggle.css';
 
 export function ThemeToggle({ theme, onToggle }: { theme: 'light' | 'dark'; onToggle: () => void }) {
-    const next = theme === 'light' ? 'dark' : 'light';
+    const next = theme === 'light' ? 'Dark' : 'Light';
     return <button type="button" className="theme-toggle" onClick={onToggle}
-        aria-label={`Switch to ${next} mode`} title={`Switch to ${next} mode`}>
+        aria-label={`Switch to ${next} theme`} data-tooltip={`Switch to ${next} theme`}>
         <svg className="theme-toggle-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor"
             strokeWidth="1.6" strokeLinecap="round" aria-hidden="true" focusable="false">
             <circle cx="12" cy="12" r="4" />

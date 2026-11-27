@@ -58,14 +58,14 @@ export function GridLinePanel({ size, inset, grid, selectedIds, onChange, onDele
         <input id="grid-gap-width" type="range" min={0} max={maximum} step={1} value={width ?? 0}
             onChange={(event) => change(Number(event.target.value))} />
         <div className="element-box-actions">
-        <button type="button" disabled={copyDisabled} title={copyDisabled ? 'Delete unused grid lines before copying more.' : 'Copy at the same position, then drag the selected copy.'}
+        <button type="button" disabled={copyDisabled} data-tooltip={copyDisabled ? 'Delete unused grid lines before copying more.' : 'Copy at the same position, then drag the selected copy.'}
             onClick={() => {
                 const copied = copyGridLines(size, inset, grid, selectedIds);
                 onChange(copied.grid);
                 onSelect?.(copied.ids);
             }}>Copy {selectedIds.length === 1 ? 'line' : 'lines'}</button>
         <button type="button" disabled={mirrorCopyDisabled}
-            title={!mirrorLines.length ? 'Rings are already symmetric about the watch centre.'
+            data-tooltip={!mirrorLines.length ? 'Rings are already symmetric about the watch centre.'
                 : mirrorCopyDisabled ? 'Delete unused grid lines before copying more.'
                     : 'Copy horizontal and vertical guides to the opposite side of the watch centre.'}
             onClick={() => {
