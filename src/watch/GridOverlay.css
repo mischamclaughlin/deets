@@ -4,13 +4,14 @@
 .watch-grid.grid-editor .grid-line-band { fill: #a0a0a0; fill-opacity: .24; stroke: none; pointer-events: none; }
 .watch-grid.grid-editor .grid-line-hit { stroke: transparent; stroke-width: 10; pointer-events: stroke; cursor: grab; }
 .watch-grid.grid-editor .grid-line-hit:active { cursor: grabbing; }
+.watch-grid.grid-editor .grid-line:hover .grid-line-visible { stroke: var(--accent); stroke-opacity: .7; stroke-width: 1.5; }
 .watch-grid.grid-editor .grid-line.selected .grid-line-visible,
-.watch-grid.grid-editor .grid-line:focus .grid-line-visible,
-.watch-grid.grid-editor .grid-line:hover .grid-line-visible { stroke: #d2f3e4; stroke-opacity: 1; stroke-width: 1.5; }
+.watch-grid.grid-editor .grid-line:focus .grid-line-visible { stroke: var(--accent); stroke-opacity: 1; stroke-width: 1.5; }
 
 .watch-grid.grid-editor .grid-area-hit { fill: transparent; stroke: none; pointer-events: all; cursor: crosshair; }
-.watch-grid.grid-editor .grid-area-hit:focus-visible { outline: none; stroke: var(--rp-pine); stroke-width: 1; }
+.watch-grid.grid-editor .grid-area-hit:focus-visible { outline: none; stroke: var(--accent); stroke-width: 1; }
 .watch-grid.grid-editor :is(.grid-area-hover, .grid-area-selection) { pointer-events: none; }
-.watch-grid.grid-editor .grid-area-hover path { fill: var(--rp-foam); fill-opacity: .12; stroke: none; }
-.watch-grid.grid-editor .grid-area-selection path { fill: var(--rp-iris); fill-opacity: .3; stroke: none; }
-.watch-grid.grid-editor .grid-area-selection rect { fill: none; stroke: var(--rp-iris); stroke-opacity: 1; stroke-width: 2; }
+.watch-grid.grid-editor .grid-area-hover path { fill: var(--accent); fill-opacity: .12; stroke: none; }
+.watch-grid.grid-editor .grid-area-selection path { fill: var(--accent); fill-opacity: .3; stroke: none; }
+.watch-grid.grid-editor .grid-area-selection :is(rect, .grid-area-outline) { fill: none; stroke: var(--accent); stroke-opacity: 1; stroke-width: 2; }
+.watch-grid.grid-editor .grid-area-outline { stroke-linecap: square; }

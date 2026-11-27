@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeGridAreas, toggleGridArea } from '../src/watch/grid-area-selection.ts';
+import { gridBoxOutline, mergeGridAreas, toggleGridArea } from '../src/watch/grid-area-selection.ts';
 import { defaultGrid, type GridSettings } from '../src/watch/grid.ts';
 import { selectGridArea, type GridArea } from '../src/watch/grid-area.ts';
 
@@ -147,6 +147,22 @@ test('L shapes and diagonal contact stay selected but cannot become a placement 
     }
 });
 
+test('three selected grid boxes have an L-shaped perimeter without internal edges', () => {
+    const [topLeft, topRight, , bottomRight] = rectangleCells();
+    const boxes = [topLeft.box, topRight.box, bottomRight.box];
+    const outline = 'M30 30H70 M30 50H50 M50 70H70 M30 30V50 M50 50V70 M70 30V70';
+    assert.equal(gridBoxOutline(boxes), outline);
+    assert.equal(gridBoxOutline([...boxes].reverse()), outline);
+});
+
+test('the selection perimeter cancels partial shared edges and retains real gaps', () => {
+    const first = { x: 0, y: 0, width: 10, height: 10 };
+    const second = { x: 10, y: 2, width: 12, height: 6 };
+    assert.equal(gridBoxOutline([first, second]),
+        'M0 0H10 M10 2H22 M10 8H22 M0 10H10 M0 0V10 M10 0V2 M10 8V10 M22 2V8');
+    assert.match(gridBoxOutline([first, { ...second, x: 11 }]), /M10 0V10.*M11 2V8/);
+});
+
 test('gaps and a missing central cell cannot be filled by the collection bounding box', () => {
     const settings = grid(Object.fromEntries(['rows', 'columns'].flatMap((axis) =>
         [-.6, -.2, .2, .6].map((value, index) => [`${axis}-${index + 1}`, value]))));
@@ -178,10 +194,27 @@ test('stretched band interiors can join neighbouring cells into one continuous r
     assert.deepEqual(mergeGridAreas(100, 0, cells).area!.box, { x: 30, y: 30, width: 40, height: 40 });
 });
 
-test('curved or circumference-cut outer edges and annular holes never produce a false rectangle', () => {
-    const quarters = grid({ 'rows-1': 0, 'columns-1': 0 });
-    const clipped = [25, 75].map((x) => selectGridArea(100, 0, quarters, { x, y: 25 })!);
-    assert.equal(mergeGridAreas(100, 0, clipped).area, undefined);
+test('adjoining quadrants merge across guide lines into one box inside the clipped circle', () => {
+    const gridWithQuarters = grid({ 'rows-1': 0, 'columns-1': 0 });
+    for (const size of [100, 416]) {
+        const inset = size === 416 ? 16 : 0;
+        const quarters = [.25, .75].flatMap((y) => [.25, .75].map((x) =>
+            selectGridArea(size, inset, gridWithQuarters, { x: size * x, y: size * y })!));
+        const half = mergeGridAreas(size, inset, quarters.slice(0, 2)).area!;
+        const whole = mergeGridAreas(size, inset, quarters).area!;
+        insideCircle(half, size, inset);
+        insideCircle(whole, size, inset);
+        assert.equal(whole.box.width, whole.box.height);
+        assert.equal(half.box.y + half.box.height, size / 2);
+        assert.ok(half.box.x < size / 2 && half.box.x + half.box.width > size / 2);
+        assert.ok(whole.box.y < size / 2 && whole.box.y + whole.box.height > size / 2);
+        assert.ok(whole.box.width * whole.box.height > half.box.width * half.box.height);
+        assert.deepEqual(mergeGridAreas(size, inset, [...quarters].reverse()).area!.box, whole.box);
+        assert.equal(mergeGridAreas(size, inset, quarters.slice(0, 3)).area, undefined);
+    }
+});
+
+test('curved edges and annular holes never produce a false rectangle', () => {
     const curved = rectangleGrid();
     curved.curvedRows = true;
     const curvedCells = rectangleCells(curved);

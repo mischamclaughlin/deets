@@ -6,11 +6,13 @@ export interface GridArea {
     /** Browser-only coverage of the connected native-pixel region. */
     path: string;
     bounds: GridAreaBox;
-    /** Largest whole-pixel rectangle contained by every continuous boundary. */
+    /** Whole-pixel placement rectangle contained by every continuous boundary. */
     box: GridAreaBox;
     pixels: number;
     /** Exact continuous cell bounds, present only when all outer edges are straight. */
     rectangle?: GridAreaBox;
+    /** A straight-sided cell's bounds before clipping to the content circle. */
+    straightBounds?: GridAreaBox;
     /** Browser-only provenance and identity, independent of the click anchor. */
     geometry?: { size: number; inset: number; signature: string };
     key?: string;
@@ -177,9 +179,11 @@ export function selectGridArea(size: number, inset: number, grid: GridSettings,
     const rectangle = candidateRectangle.width > 0 && candidateRectangle.height > 0
         && safeRectangle(candidateRectangle.x, candidateRectangle.y, candidateRectangle.width, candidateRectangle.height)
         ? candidateRectangle : undefined;
+    const straightBounds = boundaries.every((boundary) => boundary.axis !== 'rings'
+        && (!boundary.curved || Math.abs(boundary.offset) <= epsilon)) ? candidateRectangle : undefined;
     const path = paths.join(' ');
     return { anchor: { ...point }, path, bounds: { x: left, y: top, width: right - left, height: bottom - top }, box, pixels: tail,
-        ...(rectangle ? { rectangle } : {}), geometry: { size, inset, signature },
+        ...(rectangle ? { rectangle } : {}), ...(straightBounds ? { straightBounds } : {}), geometry: { size, inset, signature },
         key: `${signature}:${boundaries.map((boundary) => Number(boundary.positive)).join('')}:${path}` };
 
 }

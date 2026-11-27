@@ -1,5 +1,6 @@
-import { useId, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { editGridLine, gridLines, moveGridLines, type GridLine, type GridSettings } from "./grid.ts";
+import { gridBoxOutline } from "./grid-area-selection.ts";
 import { useGridAreaHover } from "./useGridAreaHover.ts";
 import { selectGridArea, type GridArea } from "./grid-area.ts";
 import type { Scene } from "../../shared/scene.ts";
@@ -42,6 +43,9 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
     const pointerFocus = useRef(false);
     const keyboardPoint = useRef<{ grid: GridSettings; point: { x: number; y: number } } | undefined>(undefined);
     const [preview, setPreview] = useState<GridSettings>();
+    const filledAreas = selectedArea ? [selectedArea] : selectedAreas ?? [];
+    const perimeter = useMemo(() => selectedArea ? '' : gridBoxOutline(selectedAreas?.map((area) => area.box) ?? []),
+        [selectedArea, selectedAreas]);
     const radius = size / 2 - inset;
     const clip = useId();
     const { hoveredArea, hoverAt, clearHover } = useGridAreaHover({ size, inset, grid, scene, selectedArea, selectedAreas, enabled: !!onSelectArea });
@@ -145,9 +149,11 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
         {hover && <g className="grid-area-hover" clipPath={`url(#${clip})`} aria-hidden="true">
             <path d={hover.path} />
         </g>}
-        {(selectedArea || !!selectedAreas?.length) && <g className="grid-area-selection" clipPath={`url(#${clip})`} aria-hidden="true">
-            {selectedArea ? <path d={selectedArea.path} /> : selectedAreas?.map((area) => <path key={area.key ?? area.path} d={area.path} />)}
-            {selectedArea && <rect x={selectedArea.box.x} y={selectedArea.box.y} width={selectedArea.box.width} height={selectedArea.box.height} />}
+        {!!filledAreas.length && <g className="grid-area-selection" clipPath={`url(#${clip})`} aria-hidden="true">
+            {filledAreas.map((area) => <path key={area.key ?? area.path} d={area.path} />)}
+            {selectedArea && <rect x={selectedArea.box.x} y={selectedArea.box.y}
+                width={selectedArea.box.width} height={selectedArea.box.height} />}
+            {perimeter && <path className="grid-area-outline" d={perimeter} />}
         </g>}
         {gridLines(size, inset, preview ?? grid).map((line) => <g key={line.id} data-grid-id={line.id}
             className={selectedIds.includes(line.id) ? "grid-line selected" : "grid-line"}

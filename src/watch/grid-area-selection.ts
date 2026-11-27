@@ -11,9 +11,84 @@ export function toggleGridArea(areas: readonly GridArea[], area: GridArea, addit
         ? areas.filter((item) => identity(item) !== key) : [...areas, area];
 }
 
+/** Draw the perimeter of disjoint cell boxes, cancelling coincident edges. */
+export function gridBoxOutline(boxes: readonly GridAreaBox[]): string {
+    const horizontal = new Map<number, Map<number, number>>();
+    const vertical = new Map<number, Map<number, number>>();
+
+    function addEdge(lines: typeof horizontal, line: number, start: number, end: number, direction: number) {
+        const events = lines.get(line) ?? new Map<number, number>();
+        events.set(start, (events.get(start) ?? 0) + direction);
+        events.set(end, (events.get(end) ?? 0) - direction);
+        lines.set(line, events);
+    }
+
+    for (const { x, y, width, height } of boxes) {
+        addEdge(horizontal, y, x, x + width, 1);
+        addEdge(horizontal, y + height, x, x + width, -1);
+        addEdge(vertical, x, y, y + height, 1);
+        addEdge(vertical, x + width, y, y + height, -1);
+    }
+
+    const paths: string[] = [];
+    for (const [axis, lines] of [['horizontal', horizontal], ['vertical', vertical]] as const) {
+        for (const [line, events] of [...lines].sort(([a], [b]) => a - b)) {
+            let balance = 0, start = 0;
+            for (const [position, delta] of [...events].sort(([a], [b]) => a - b)) {
+                const previous = balance;
+                balance += delta;
+                if (!previous && balance) start = position;
+                if (previous && !balance) {
+                    paths.push(axis === 'horizontal' ? `M${start} ${line}H${position}` : `M${line} ${start}V${position}`);
+                }
+            }
+        }
+    }
+    return paths.join(' ');
+}
+
 export interface GridAreaMerge { area?: GridArea; error?: string }
 
-/** Only a completely filled continuous rectangle becomes one placement box. */
+/** Fit a whole-pixel box in the intersection of a straight rectangle and the content circle. */
+function fitClippedRectangle(rectangle: GridAreaBox, centre: number, radius: number): GridAreaBox | undefined {
+    const left = Math.ceil(rectangle.x - epsilon), right = Math.floor(rectangle.x + rectangle.width + epsilon);
+    const top = Math.ceil(Math.max(rectangle.y, centre - radius) - epsilon);
+    const bottom = Math.floor(Math.min(rectangle.y + rectangle.height, centre + radius) + epsilon);
+    const radiusSquared = radius ** 2 + epsilon;
+    if (rectangle.x <= centre - radius && rectangle.y <= centre - radius
+        && rectangle.x + rectangle.width >= centre + radius && rectangle.y + rectangle.height >= centre + radius) {
+        // A full-circle selection has a centred square placement box.
+        const half = Math.sqrt(radiusSquared / 2);
+        const start = Math.ceil(centre - half);
+        const side = Math.floor(centre + half) - start;
+        return side > 0 ? { x: start, y: start, width: side, height: side } : undefined;
+    }
+    const targetX = rectangle.x + rectangle.width / 2, targetY = rectangle.y + rectangle.height / 2;
+    let best: GridAreaBox | undefined;
+    let bestArea = 0, bestDistance = Infinity;
+
+    for (let y = top; y < bottom; y++) {
+        for (let end = y + 1; end <= bottom; end++) {
+            // The row edge farthest from the centre determines the narrowest chord.
+            const farY = Math.max(Math.abs(y - centre), Math.abs(end - centre));
+            const halfChord = Math.sqrt(Math.max(0, radiusSquared - farY ** 2));
+            const x = Math.max(left, Math.ceil(centre - halfChord));
+            const width = Math.min(right, Math.floor(centre + halfChord)) - x;
+            if (width <= 0) continue;
+            const height = end - y;
+            const area = width * height;
+            const distance = (x + width / 2 - targetX) ** 2 + (y + height / 2 - targetY) ** 2;
+            if (area > bestArea || area === bestArea && distance < bestDistance) {
+                best = { x, y, width, height };
+                bestArea = area;
+                bestDistance = distance;
+            }
+        }
+    }
+    return best;
+}
+
+/** Combine gap-free straight cells, clipping the placement box to the content circle. */
 export function mergeGridAreas(size: number, inset: number, areas: readonly GridArea[]): GridAreaMerge {
     const unique = [...new Map(areas.map((area) => [identity(area), area])).values()];
     if (!unique.length) return {};
@@ -25,9 +100,9 @@ export function mergeGridAreas(size: number, inset: number, areas: readonly Grid
     if (!first || first.size !== size || first.inset !== inset || unique.some((area) => !area.geometry
         || area.geometry.size !== size || area.geometry.inset !== inset || area.geometry.signature !== first.signature))
         return { error: 'The grid changed. Select the areas again.' };
-    if (unique.some((area) => !area.rectangle))
+    const rectangles = unique.flatMap((area) => area.rectangle ?? area.straightBounds ?? []);
+    if (rectangles.length !== unique.length)
         return { error: 'Choose areas with straight outer edges that form one rectangle.' };
-    const rectangles = unique.map((area) => area.rectangle!);
     const left = Math.min(...rectangles.map((box) => box.x));
     const top = Math.min(...rectangles.map((box) => box.y));
     const right = Math.max(...rectangles.map((box) => box.x + box.width));
@@ -49,17 +124,32 @@ export function mergeGridAreas(size: number, inset: number, areas: readonly Grid
             return { error: 'Select connected areas that fill one rectangle, without gaps.' };
     }
     const centre = size / 2, radius = centre - inset;
-    if (!Number.isFinite(radius) || radius <= 0 || [left, right].some((x) => [top, bottom].some((y) =>
-        (x - centre) ** 2 + (y - centre) ** 2 > radius ** 2 + epsilon)))
-        return { error: 'The combined rectangle must fit inside the watch boundary.' };
+    const clipped = [left, right].some((x) => [top, bottom].some((y) =>
+        (x - centre) ** 2 + (y - centre) ** 2 > radius ** 2 + epsilon));
+    const rectangle = { x: left, y: top, width: right - left, height: bottom - top };
+    const key = `${first.signature}:merged:${unique.map(identity).sort().join('|')}`;
+    if (clipped) {
+        const box = fitClippedRectangle(rectangle, centre, radius);
+        if (!box) return { error: 'Choose areas with room for a whole-pixel rectangle.' };
+        const selectionLeft = Math.min(...unique.map((area) => area.bounds.x));
+        const selectionTop = Math.min(...unique.map((area) => area.bounds.y));
+        const selectionRight = Math.max(...unique.map((area) => area.bounds.x + area.bounds.width));
+        const selectionBottom = Math.max(...unique.map((area) => area.bounds.y + area.bounds.height));
+        return { area: {
+            anchor: { x: box.x + box.width / 2, y: box.y + box.height / 2 },
+            path: unique.map((area) => area.path).join(' '),
+            bounds: { x: selectionLeft, y: selectionTop, width: selectionRight - selectionLeft, height: selectionBottom - selectionTop },
+            pixels: unique.reduce((total, area) => total + area.pixels, 0),
+            straightBounds: rectangle, box, geometry: first, key,
+        } };
+    }
     const box: GridAreaBox = { x: Math.ceil(left - epsilon), y: Math.ceil(top - epsilon),
         width: Math.floor(right + epsilon) - Math.ceil(left - epsilon),
         height: Math.floor(bottom + epsilon) - Math.ceil(top - epsilon) };
     if (box.width < 1 || box.height < 1) return { error: 'Choose areas with room for a whole-pixel rectangle.' };
-    const rectangle = { x: left, y: top, width: right - left, height: bottom - top };
     const path = `M${left} ${top}h${rectangle.width}v${rectangle.height}h${-rectangle.width}Z`;
     return { area: { anchor: { x: (left + right) / 2, y: (top + bottom) / 2 }, path, rectangle, box,
         bounds: { x: Math.floor(left), y: Math.floor(top), width: Math.ceil(right) - Math.floor(left), height: Math.ceil(bottom) - Math.floor(top) },
         pixels: (Math.ceil(right - .5) - Math.ceil(left - .5)) * (Math.ceil(bottom - .5) - Math.ceil(top - .5)),
-        geometry: first, key: `${first.signature}:merged:${[...unique].map(identity).sort().join('|')}` } };
+        geometry: first, key } };
 }
