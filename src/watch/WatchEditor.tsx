@@ -30,6 +30,7 @@ import type { GridArea } from "./grid-area.ts";
 import { mergeGridAreas, toggleGridArea } from "./grid-area-selection.ts";
 import { GridLinePanel } from "./GridLinePanel.tsx";
 import { GridSettingsPanel } from "./GridSettingsPanel.tsx";
+import { GarminExportButton } from "./GarminExportButton.tsx";
 import { WatchWorkspace } from "./WatchWorkspace.tsx";
 import { ThemeToggle } from "./ThemeToggle.tsx";
 import { WatchBackgroundPanel } from "./WatchBackgroundPanel.tsx";
@@ -285,10 +286,11 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 scene={scene}
                 layout={selectedMovementLayout}
                 editRevision={revision}
-                fileActions={<DesignFileActions scene={scene} grid={grid} layout={layout} revision={revision}
-                    disabled={!fontsReady || !!fontError}
-                    onImport={(document) => { importDocument(document); clearSelection(); }} />}
-                exportDisabled={!fontsReady || !!fontError}
+                fileActions={<>
+                    <DesignFileActions {...document} revision={revision} disabled={!fontsReady || !!fontError}
+                        onImport={(document) => { importDocument(document); clearSelection(); }} />
+                    <GarminExportButton {...document} disabled={!fontsReady || !!fontError} />
+                </>}
                 onToggleSnapping={() => setSnapEnabled((enabled) => !enabled)}
                 canvasSettings={{
                     showGrid: grid.visible, onShowGridChange: (visible) => setGrid({ ...grid, visible }),

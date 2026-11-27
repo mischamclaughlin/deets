@@ -2,13 +2,12 @@ import { PreviewScenarioPanel } from "./PreviewScenarioPanel.tsx";
 import { PreviewSizeCalibration } from "./PreviewSizeCalibration.tsx";
 import type { PreviewScenario } from "./preview-scenario.ts";
 import { useId, useState, type ReactNode, type ComponentProps } from "react";
-import { defaultGrid, type LinearGridAxis } from "./grid.ts";
+import { type LinearGridAxis } from "./grid.ts";
 import { devices } from "../../shared/scene.ts";
 import { elementLabel } from "./element-label.ts";
 import { WatchCanvas } from "./WatchCanvas.tsx";
 import { WorkspaceIcon } from "./WorkspaceIcon.tsx";
 import { WatchDeviceFrame } from "./WatchDeviceFrame.tsx";
-import { GarminExportButton } from "./GarminExportButton.tsx";
 import { CanvasSettingsMenu } from "./CanvasSettingsMenu.tsx";
 import { isPreviewStrap, strapFinishes, type PreviewStrap } from "./preview-strap.ts";
 import "./workspace.css";
@@ -22,7 +21,6 @@ type Props = ComponentProps<typeof WatchCanvas> & {
     onToggleGridSelection: () => void;
     canvasSettings: Omit<ComponentProps<typeof CanvasSettingsMenu>, "disabled">;
     fileActions?: ReactNode;
-    exportDisabled?: boolean;
     editRevision?: number;
     canUndo?: boolean;
     canRedo?: boolean;
@@ -31,7 +29,7 @@ type Props = ComponentProps<typeof WatchCanvas> & {
 };
 
 /** Viewing options stay outside the typed scene and Garmin export protocol. */
-export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, onAddLine, gridSelectionEnabled, onToggleGridSelection, canvasSettings, fileActions, exportDisabled, editRevision, canUndo, canRedo, onUndo, onRedo, ...canvasProps }: Props) {
+export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, onAddLine, gridSelectionEnabled, onToggleGridSelection, canvasSettings, fileActions, editRevision, canUndo, canRedo, onUndo, onRedo, ...canvasProps }: Props) {
     const [preview, setPreview] = useState(false);
     const [night, setNight] = useState(false);
     const [scenario, setScenario] = useState<PreviewScenario>();
@@ -74,7 +72,6 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
                 </div>
                 <div className="workspace-file-actions" role="group" aria-label="Import and export">
                     {fileActions}
-                    <GarminExportButton scene={scene} grid={canvasProps.grid ?? defaultGrid} layout={canvasProps.layout} disabled={exportDisabled} />
                 </div>
             </header>
             {preview && <>

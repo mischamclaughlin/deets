@@ -15,10 +15,10 @@ export function GarminExportButton({ scene, grid, layout, disabled = false }: { 
         running.current = true;
         setExporting(true);
         setResult(undefined);
-        const snapshot = structuredClone(scene);
+        const snapshot = structuredClone({ scene, grid, layout });
         try {
-            const program = await exportGarmin(snapshot, undefined, grid, layout);
-            const filename = `Deets-${snapshot.device}.prg`;
+            const program = await exportGarmin(snapshot.scene, undefined, snapshot.grid, snapshot.layout);
+            const filename = `Deets-${snapshot.scene.device}.prg`;
             const url = URL.createObjectURL(program);
             const link = document.createElement("a");
             link.href = url;
