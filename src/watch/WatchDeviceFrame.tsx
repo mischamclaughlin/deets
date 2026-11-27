@@ -2,8 +2,11 @@ import { useCallback, useEffect, useState, type CSSProperties, type ReactNode } 
 import type { Device } from "../../shared/scene.ts";
 import type { DevicePreview } from "../../shared/device-preview.ts";
 import { DeviceArtwork } from "./DeviceArtwork.tsx";
+import { realDisplayDiameter } from "./preview-size.ts";
 
-export function WatchDeviceFrame({ device, active, children }: { device: Device; active: boolean; children: ReactNode }) {
+export function WatchDeviceFrame({ device, active, realSize, measuredWidth, children }: {
+    device: Device; active: boolean; realSize: boolean; measuredWidth?: number; children: ReactNode;
+}) {
     const [result, setResult] = useState<{ device: Device; preview?: DevicePreview; error?: string }>();
     const [readyImage, setReadyImage] = useState<string>();
     const onReady = useCallback((image: string) => setReadyImage(image), []);
@@ -25,12 +28,15 @@ export function WatchDeviceFrame({ device, active, children }: { device: Device;
     const current = result?.device === device ? result : undefined;
     const frame = current?.preview;
     const ready = Boolean(frame && readyImage === frame.image);
-    const style = frame ? {
-        "--device-ratio": frame.width / frame.height,
-        "--screen-offset-x": (frame.screen.x + frame.screen.width / 2 - frame.width / 2) / frame.width,
-        "--screen-offset-y": (frame.screen.y + frame.screen.height / 2 - frame.height / 2) / frame.width,
-        "--screen-ratio": frame.screen.width / frame.width,
-    } as CSSProperties : undefined;
+    const style = {
+        ...(frame && {
+            "--device-ratio": frame.width / frame.height,
+            "--screen-offset-x": (frame.screen.x + frame.screen.width / 2 - frame.width / 2) / frame.width,
+            "--screen-offset-y": (frame.screen.y + frame.screen.height / 2 - frame.height / 2) / frame.width,
+            "--screen-ratio": frame.screen.width / frame.width,
+        }),
+        "--real-screen-width": realSize ? `${realDisplayDiameter(device, measuredWidth)}mm` : undefined,
+    } as CSSProperties;
 
     return <div className="watch-device-frame" data-active={active && ready} style={style}>
         {frame && <DeviceArtwork key={frame.image} device={device} image={frame.image} onReady={onReady} />}

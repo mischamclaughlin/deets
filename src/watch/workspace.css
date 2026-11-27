@@ -13,6 +13,8 @@
     background: radial-gradient(ellipse at 50% 44%, #304443 0%, #1d2c2e 62%, #182528 100%);
 }
 .workspace-controls { display: grid; gap: 10px; min-width: 0; }
+.preview-controls { display: flex; flex-wrap: wrap; gap: 6px; }
+.preview-controls > button { font-size: 12px; }
 .workspace-toolbar { flex-wrap: wrap; gap: 8px; }
 .canvas-context { border-bottom: 1px solid var(--border); }
 .workspace-segment { display: inline-flex; padding: 3px; gap: 3px; border: 1px solid #4c6159; border-radius: 9px; background: #15242280; }
@@ -23,12 +25,30 @@
 .watch-stage .watch { width: min(100cqw - 48px, 100cqh - 48px, 640px); box-shadow: 0 12px 32px rgb(33 31 28 / 24%); }
 .watch-workspace[data-preview="true"] .watch-stage::before { opacity: 0.3; }
 .watch-device-frame { position: absolute; inset: 24px; --artwork-width: min(calc(100cqw - 32px), calc((100cqh - 32px) * var(--device-ratio, 1)), 640px); }
-.watch-device-artwork { position: absolute; left: 50%; top: 50%; display: block; width: var(--artwork-width); height: auto; opacity: 0; transform: translate(-50%, -50%) scale(0.96); pointer-events: none; transition: opacity 320ms ease, transform 320ms ease; }
+.watch-device-artwork { position: absolute; left: 50%; top: 50%; display: block; width: var(--artwork-width); height: auto; opacity: 0; transform: translate(-50%, -50%) scale(0.96); pointer-events: none; transition: width 320ms ease, opacity 320ms ease, transform 320ms ease; }
 .watch-stage .watch-device-frame .watch { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); transition: width 320ms ease, left 320ms ease, top 320ms ease, box-shadow 320ms ease; }
 .watch-device-frame[data-active="true"] .watch-device-artwork { opacity: 1; transform: translate(-50%, -50%) scale(1); }
 .watch-stage .watch-device-frame[data-active="true"] .watch { left: calc(50% + var(--artwork-width) * var(--screen-offset-x)); top: calc(50% + var(--artwork-width) * var(--screen-offset-y)); width: calc(var(--artwork-width) * var(--screen-ratio)); box-shadow: none; }
 .watch-stage::before { transition: opacity 320ms ease; }
 .watch-device-message { position: absolute; bottom: 0; inset-inline: 0; text-align: center; color: #bdd3c6; font-size: 11px; }
+.watch-workspace[data-real-size="true"] { grid-template-rows: auto minmax(min-content, 1fr) auto; }
+[data-real-size="true"] .watch-stage { container-type: normal; justify-items: safe center; }
+[data-real-size="true"] .watch-device-frame {
+    --artwork-width: calc(var(--real-screen-width) / var(--screen-ratio, 1));
+    position: relative;
+    inset: auto;
+    width: var(--real-screen-width);
+    aspect-ratio: 1;
+}
+[data-real-size="true"] .watch-device-frame[data-active="true"] {
+    width: var(--artwork-width);
+    aspect-ratio: var(--device-ratio);
+}
+[data-real-size="true"] .watch-device-frame[data-active="false"] .watch {
+    top: calc(var(--real-screen-width) / 2);
+    width: var(--real-screen-width);
+}
+[data-real-size="true"] .watch-device-message { position: static; display: block; margin-top: calc(var(--real-screen-width) + 8px); }
 .workspace-footer { min-width: 0; }
 .canvas-context { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding-bottom: 12px; }
 .canvas-selection { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; color: #d2e2d8; font-size: 11px; overflow-wrap: anywhere; }

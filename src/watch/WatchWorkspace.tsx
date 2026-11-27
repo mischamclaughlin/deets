@@ -1,6 +1,7 @@
 import { PreviewScenarioPanel } from "./PreviewScenarioPanel.tsx";
+import { PreviewSizeCalibration } from "./PreviewSizeCalibration.tsx";
 import type { PreviewScenario } from "./preview-scenario.ts";
-import { useState, type ReactNode, type ComponentProps } from "react";
+import { useId, useState, type ReactNode, type ComponentProps } from "react";
 import { defaultGrid, type LinearGridAxis } from "./grid.ts";
 import { devices } from "../../shared/scene.ts";
 import { elementLabel } from "./element-label.ts";
@@ -33,15 +34,24 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
     const [preview, setPreview] = useState(false);
     const [night, setNight] = useState(false);
     const [scenario, setScenario] = useState<PreviewScenario>();
+    const [realSize, setRealSize] = useState(false);
+    const [measuredWidth, setMeasuredWidth] = useState<number>();
+    const [previewPanel, setPreviewPanel] = useState<"values" | "calibration">();
+    const valuesPanelId = useId();
+    const calibrationPanelId = useId();
+    const showRealSize = preview && realSize;
     const size = devices[scene.device];
     const selected = scene.elements.find((element) => element.id === canvasProps.selectedElementId);
     const usable = size - (scene.edgeInset ?? 0) * 2;
 
-    return <main className="watch-workspace" hidden={hidden} aria-label="Watch face canvas" data-preview={preview}>
+    return <main className="watch-workspace" hidden={hidden} aria-label="Watch face canvas" data-preview={preview} data-real-size={showRealSize}>
         <div className="workspace-controls">
             <header className="editor-toolbar workspace-toolbar" aria-label="Canvas controls">
                 <div className="workspace-segment" role="group" aria-label="Canvas mode">
-                    <button type="button" aria-pressed={!preview} onClick={() => setPreview(false)}>
+                    <button type="button" aria-pressed={!preview} onClick={() => {
+                        setPreview(false);
+                        setPreviewPanel(undefined);
+                    }}>
                         <WorkspaceIcon kind="edit" />Edit
                     </button>
                     <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
@@ -65,10 +75,28 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
                     <GarminExportButton scene={scene} grid={canvasProps.grid ?? defaultGrid} layout={canvasProps.layout} disabled={exportDisabled} />
                 </div>
             </header>
-            {preview && <PreviewScenarioPanel value={scenario} onChange={setScenario} />}
+            {preview && <>
+                <div className="preview-controls" role="group" aria-label="Watch preview">
+                    <button type="button" className="workspace-snap" aria-expanded={previewPanel === "values"}
+                        aria-controls={valuesPanelId} onClick={() => setPreviewPanel(previewPanel === "values" ? undefined : "values")}>
+                        Preview values{scenario ? " · Custom" : ""}
+                    </button>
+                    <button type="button" className="workspace-snap" aria-pressed={realSize} onClick={() => {
+                        setRealSize(!realSize);
+                        if (previewPanel === "calibration") setPreviewPanel(undefined);
+                    }}>Preview real size</button>
+                    {realSize && <button type="button" className="workspace-snap" aria-expanded={previewPanel === "calibration"}
+                        aria-controls={calibrationPanelId} onClick={() => setPreviewPanel(previewPanel === "calibration" ? undefined : "calibration")}>
+                        {measuredWidth === undefined ? "Calibrate display" : "Display calibrated"}
+                    </button>}
+                </div>
+                <PreviewScenarioPanel id={valuesPanelId} hidden={previewPanel !== "values"} value={scenario} onChange={setScenario} />
+                {realSize && <PreviewSizeCalibration id={calibrationPanelId} hidden={previewPanel !== "calibration"}
+                    measuredWidth={measuredWidth} onChange={setMeasuredWidth} />}
+            </>}
         </div>
         <div className="watch-stage">
-            <WatchDeviceFrame device={scene.device} active={preview}>
+            <WatchDeviceFrame device={scene.device} active={preview} realSize={showRealSize} measuredWidth={measuredWidth}>
             <WatchCanvas key={editRevision} {...canvasProps} scene={scene} night={night} previewScenario={preview ? scenario : undefined}
                 showAreas={!preview}
                 showCircumference={!preview && canvasProps.showCircumference}
@@ -109,7 +137,9 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
             <div className="canvas-info">
                 <span id="canvas-dimensions">{size} × {size} px · {usable} px usable diameter</span>
                 <p className="canvas-shortcuts">{preview ? "Return to Edit to select and move elements" : <><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> Move <span>·</span> <kbd>Shift</kbd> 10 px <span>·</span> <kbd>Alt</kbd> Bypass snapping</>}</p>
-                {preview && <span className="canvas-view-note">Guides hidden · Preview only</span>}
+                {preview && <span className="canvas-view-note">{showRealSize
+                    ? measuredWidth === undefined ? "Approximate real size" : "Calibrated real size"
+                    : "Guides hidden · Preview only"}</span>}
             </div>
         </footer>
     </main>;

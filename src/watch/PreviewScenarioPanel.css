@@ -1,11 +1,12 @@
-.preview-scenarios { margin: 0; color: var(--text); font-size: 12px; }
-.preview-scenarios summary { cursor: pointer; width: fit-content; padding: 7px 0; color: var(--muted); }
-.preview-scenarios form { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); }
-.preview-scenarios label { display: grid; gap: 5px; }
-.preview-scenarios input, .preview-scenarios select, .preview-scenarios button { min-height: 32px; border: 1px solid var(--border); border-radius: 7px; padding: 5px 8px; color: var(--text); background: var(--surface); font: inherit; }
-.preview-scenarios button { cursor: pointer; }
-.preview-scenarios button:hover { background: var(--overlay); }
-.preview-scenarios :is(input, select, button):focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
-.preview-scenarios p { width: 100%; margin: 0; color: var(--muted); }
-.preview-scenarios [role="alert"] { color: var(--danger); }
+.preview-settings { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); margin: 0; color: var(--text); font-size: 12px; }
+.preview-settings label { display: grid; gap: 5px; }
+.preview-settings input, .preview-settings select, .preview-settings button { min-height: 32px; border: 1px solid var(--border); border-radius: 7px; padding: 5px 8px; color: var(--text); background: var(--surface); font: inherit; }
+.preview-settings button { cursor: pointer; }
+.preview-settings button:hover { background: var(--overlay); }
+.preview-settings :is(input, select, button):focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.preview-settings p { width: 100%; margin: 0; color: var(--muted); }
+.preview-settings [role="alert"] { color: var(--danger); }
 .preview-scenario-actions { display: flex; gap: 6px; }
+.preview-settings[hidden] { display: none; }
+.preview-ruler { flex: 0 0 auto; height: 8px; margin: 4px 0; border: solid var(--text); border-width: 0 1px 1px; }
+.preview-ruler + label input { width: 100%; }
