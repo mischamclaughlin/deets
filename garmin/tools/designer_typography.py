@@ -14,9 +14,10 @@ from designer_metrics import METRICS_BY_SOURCE
 
 FONT_CATALOGUE = Path(__file__).resolve().parents[2] / "shared/watch-fonts.json"
 FONT_DIRECTORY = Path(__file__).resolve().parents[1] / "fonts"
-_font_catalogue = json.loads(FONT_CATALOGUE.read_text())
-INCLUDED_FONTS = {font["id"]: FONT_DIRECTORY / font["file"] for font in _font_catalogue}
-FIXED_ADVANCE_FONTS = {font["id"] for font in _font_catalogue if font.get("fixedAdvance")}
+_font_families = json.loads(FONT_CATALOGUE.read_text())
+_font_styles = [style for family in _font_families for style in family["styles"]]
+INCLUDED_FONTS = {style["id"]: FONT_DIRECTORY / style["file"] for style in _font_styles}
+FIXED_ADVANCE_FONTS = {style["id"] for style in _font_styles if style.get("fixedAdvance")}
 RASTER_VERSION = "vector-native-coverage-v2"
 
 CACHE = Path(tempfile.gettempdir()) / "deets-fonts-v1"

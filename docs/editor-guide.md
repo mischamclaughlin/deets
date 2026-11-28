@@ -254,7 +254,7 @@ custom family, clock mode, seconds sizing, divider symbol and position remain
 independent of the numeric preset. New elements start custom. A preset change
 that cannot fit every linked element is rejected as a whole.
 
-Set the default family in **Styles → Watch font** on the left. Each clock offers
+Set the default family and style in **Styles → Watch font** on the left. Each clock offers
 **Inherit watch font** or **Custom font** on the right. New clocks inherit;
 custom clocks keep their family when the watch font changes. Size, thickness,
 width and spacing remain independent for every element. A watch-wide change
@@ -262,7 +262,10 @@ updates all inheriting clocks together, or leaves the scene intact if any cannot
 
 Select a time element to edit its native text height (12–160 pixels),
 thickness (−2 to +6 pixels), width (50–200%) and letter spacing (−4 to +24 pixels).
-Choose a bundled monospace face or upload a TTF/OTF font up to 5 MB.
+Choose a bundled family under **Font**, then choose one of its available weights
+or italics under **Style**. **Thin** under JetBrains Mono uses the bundled
+JetBrains Mono NL Thin face so saved designs keep the same glyphs. You can also
+upload a TTF/OTF font up to 5 MB.
 Courier Prime Sans, IBM Plex Mono, Source Code Pro and Space Mono retain equal
 character advances in the native renderer. Courier Prime Sans has a plain zero.
 Thickness applies synthetic pixel erosion/dilation; width scales

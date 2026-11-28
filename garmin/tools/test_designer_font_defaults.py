@@ -56,8 +56,10 @@ class FontDefaultTests(unittest.TestCase):
             for family in typography.INCLUDED_FONTS:
                 for thickness in (-1, 0, 1):
                     with self.subTest(family=family, thickness=thickness):
+                        # Give the thinnest cuts enough pixels to survive erosion.
+                        size = 96 if thickness < 0 else 70
                         _, record = typography.generate('epix2pro47mm', {
-                            'family': family, 'size': 70, 'width': 125,
+                            'family': family, 'size': size, 'width': 125,
                             'thickness': thickness, 'letterSpacing': -2})
                         _, _, alpha = typography._raw(base64.b64decode(record['image']))
                         self.assertTrue(any(0 < value < 255 for value in alpha))

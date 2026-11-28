@@ -1,8 +1,89 @@
 [
-  { "id": "time", "label": "JetBrains Mono Regular", "file": "JetBrainsMono-Regular.ttf" },
-  { "id": "widget", "label": "JetBrains Mono NL Thin", "file": "JetBrainsMonoNL-Thin.ttf" },
-  { "id": "courier-prime-sans", "label": "Courier Prime Sans", "file": "courier-prime-sans/CourierPrimeSans-Regular.ttf", "fixedAdvance": true },
-  { "id": "ibm-plex-mono", "label": "IBM Plex Mono", "file": "ibm-plex-mono/IBMPlexMono-Regular.ttf", "fixedAdvance": true },
-  { "id": "source-code-pro", "label": "Source Code Pro", "file": "source-code-pro/SourceCodePro-Regular.ttf", "fixedAdvance": true },
-  { "id": "space-mono", "label": "Space Mono", "file": "space-mono/SpaceMono-Regular.ttf", "fixedAdvance": true }
+  {
+    "id": "jetbrains-mono",
+    "label": "JetBrains Mono",
+    "defaultStyle": "time",
+    "styles": [
+      { "id": "widget", "label": "Thin", "file": "JetBrainsMonoNL-Thin.ttf" },
+      { "id": "jetbrains-mono-extra-light", "label": "Extra Light", "file": "jetbrains-mono/JetBrainsMono-ExtraLight.ttf" },
+      { "id": "jetbrains-mono-light", "label": "Light", "file": "jetbrains-mono/JetBrainsMono-Light.ttf" },
+      { "id": "time", "label": "Regular", "file": "JetBrainsMono-Regular.ttf" },
+      { "id": "jetbrains-mono-medium", "label": "Medium", "file": "jetbrains-mono/JetBrainsMono-Medium.ttf" },
+      { "id": "jetbrains-mono-semi-bold", "label": "Semi Bold", "file": "jetbrains-mono/JetBrainsMono-SemiBold.ttf" },
+      { "id": "jetbrains-mono-bold", "label": "Bold", "file": "jetbrains-mono/JetBrainsMono-Bold.ttf" },
+      { "id": "jetbrains-mono-extra-bold", "label": "Extra Bold", "file": "jetbrains-mono/JetBrainsMono-ExtraBold.ttf" },
+      { "id": "jetbrains-mono-thin-italic", "label": "Thin Italic", "file": "jetbrains-mono/JetBrainsMono-ThinItalic.ttf" },
+      { "id": "jetbrains-mono-extra-light-italic", "label": "Extra Light Italic", "file": "jetbrains-mono/JetBrainsMono-ExtraLightItalic.ttf" },
+      { "id": "jetbrains-mono-light-italic", "label": "Light Italic", "file": "jetbrains-mono/JetBrainsMono-LightItalic.ttf" },
+      { "id": "jetbrains-mono-italic", "label": "Italic", "file": "jetbrains-mono/JetBrainsMono-Italic.ttf" },
+      { "id": "jetbrains-mono-medium-italic", "label": "Medium Italic", "file": "jetbrains-mono/JetBrainsMono-MediumItalic.ttf" },
+      { "id": "jetbrains-mono-semi-bold-italic", "label": "Semi Bold Italic", "file": "jetbrains-mono/JetBrainsMono-SemiBoldItalic.ttf" },
+      { "id": "jetbrains-mono-bold-italic", "label": "Bold Italic", "file": "jetbrains-mono/JetBrainsMono-BoldItalic.ttf" },
+      { "id": "jetbrains-mono-extra-bold-italic", "label": "Extra Bold Italic", "file": "jetbrains-mono/JetBrainsMono-ExtraBoldItalic.ttf" }
+    ]
+  },
+  {
+    "id": "courier-prime-sans",
+    "label": "Courier Prime Sans",
+    "defaultStyle": "courier-prime-sans",
+    "styles": [
+      { "id": "courier-prime-sans", "label": "Regular", "file": "courier-prime-sans/CourierPrimeSans-Regular.ttf", "fixedAdvance": true },
+      { "id": "courier-prime-sans-bold", "label": "Bold", "file": "courier-prime-sans/CourierPrimeSans-Bold.ttf", "fixedAdvance": true },
+      { "id": "courier-prime-sans-italic", "label": "Italic", "file": "courier-prime-sans/CourierPrimeSans-Italic.ttf", "fixedAdvance": true },
+      { "id": "courier-prime-sans-bold-italic", "label": "Bold Italic", "file": "courier-prime-sans/CourierPrimeSans-BoldItalic.ttf", "fixedAdvance": true }
+    ]
+  },
+  {
+    "id": "ibm-plex-mono",
+    "label": "IBM Plex Mono",
+    "defaultStyle": "ibm-plex-mono",
+    "styles": [
+      { "id": "ibm-plex-mono-thin", "label": "Thin", "file": "ibm-plex-mono/IBMPlexMono-Thin.ttf", "fixedAdvance": true },
+      { "id": "ibm-plex-mono-extra-light", "label": "Extra Light", "file": "ibm-plex-mono/IBMPlexMono-ExtraLight.ttf", "fixedAdvance": true },
+      { "id": "ibm-plex-mono-light", "label": "Light", "file": "ibm-plex-mono/IBMPlexMono-Light.ttf", "fixedAdvance": true },
+      { "id": "ibm-plex-mono", "label": "Regular", "file": "ibm-plex-mono/IBMPlexMono-Regular.ttf", "fixedAdvance": true },
+      { "id": "ibm-plex-mono-medium", "label": "Medium", "file": "ibm-plex-mono/IBMPlexMono-Medium.ttf", "fixedAdvance": true },
+      { "id": "ibm-plex-mono-semi-bold", "label": "Semi Bold", "file": "ibm-plex-mono/IBMPlexMono-SemiBold.ttf", "fixedAdvance": true },
+      { "id": "ibm-plex-mono-bold", "label": "Bold", "file": "ibm-plex-mono/IBMPlexMono-Bold.ttf", "fixedAdvance": true },
+      { "id": "ibm-plex-mono-thin-italic", "label": "Thin Italic", "file": "ibm-plex-mono/IBMPlexMono-ThinItalic.ttf", "fixedAdvance": true },
+      { "id": "ibm-plex-mono-extra-light-italic", "label": "Extra Light Italic", "file": "ibm-plex-mono/IBMPlexMono-ExtraLightItalic.ttf", "fixedAdvance": true },
+      { "id": "ibm-plex-mono-light-italic", "label": "Light Italic", "file": "ibm-plex-mono/IBMPlexMono-LightItalic.ttf", "fixedAdvance": true },
+      { "id": "ibm-plex-mono-italic", "label": "Italic", "file": "ibm-plex-mono/IBMPlexMono-Italic.ttf", "fixedAdvance": true },
+      { "id": "ibm-plex-mono-medium-italic", "label": "Medium Italic", "file": "ibm-plex-mono/IBMPlexMono-MediumItalic.ttf", "fixedAdvance": true },
+      { "id": "ibm-plex-mono-semi-bold-italic", "label": "Semi Bold Italic", "file": "ibm-plex-mono/IBMPlexMono-SemiBoldItalic.ttf", "fixedAdvance": true },
+      { "id": "ibm-plex-mono-bold-italic", "label": "Bold Italic", "file": "ibm-plex-mono/IBMPlexMono-BoldItalic.ttf", "fixedAdvance": true }
+    ]
+  },
+  {
+    "id": "source-code-pro",
+    "label": "Source Code Pro",
+    "defaultStyle": "source-code-pro",
+    "styles": [
+      { "id": "source-code-pro-extra-light", "label": "Extra Light", "file": "source-code-pro/SourceCodePro-ExtraLight.ttf", "fixedAdvance": true },
+      { "id": "source-code-pro-light", "label": "Light", "file": "source-code-pro/SourceCodePro-Light.ttf", "fixedAdvance": true },
+      { "id": "source-code-pro", "label": "Regular", "file": "source-code-pro/SourceCodePro-Regular.ttf", "fixedAdvance": true },
+      { "id": "source-code-pro-medium", "label": "Medium", "file": "source-code-pro/SourceCodePro-Medium.ttf", "fixedAdvance": true },
+      { "id": "source-code-pro-semi-bold", "label": "Semi Bold", "file": "source-code-pro/SourceCodePro-Semibold.ttf", "fixedAdvance": true },
+      { "id": "source-code-pro-bold", "label": "Bold", "file": "source-code-pro/SourceCodePro-Bold.ttf", "fixedAdvance": true },
+      { "id": "source-code-pro-black", "label": "Black", "file": "source-code-pro/SourceCodePro-Black.ttf", "fixedAdvance": true },
+      { "id": "source-code-pro-extra-light-italic", "label": "Extra Light Italic", "file": "source-code-pro/SourceCodePro-ExtraLightIt.ttf", "fixedAdvance": true },
+      { "id": "source-code-pro-light-italic", "label": "Light Italic", "file": "source-code-pro/SourceCodePro-LightIt.ttf", "fixedAdvance": true },
+      { "id": "source-code-pro-italic", "label": "Italic", "file": "source-code-pro/SourceCodePro-It.ttf", "fixedAdvance": true },
+      { "id": "source-code-pro-medium-italic", "label": "Medium Italic", "file": "source-code-pro/SourceCodePro-MediumIt.ttf", "fixedAdvance": true },
+      { "id": "source-code-pro-semi-bold-italic", "label": "Semi Bold Italic", "file": "source-code-pro/SourceCodePro-SemiboldIt.ttf", "fixedAdvance": true },
+      { "id": "source-code-pro-bold-italic", "label": "Bold Italic", "file": "source-code-pro/SourceCodePro-BoldIt.ttf", "fixedAdvance": true },
+      { "id": "source-code-pro-black-italic", "label": "Black Italic", "file": "source-code-pro/SourceCodePro-BlackIt.ttf", "fixedAdvance": true }
+    ]
+  },
+  {
+    "id": "space-mono",
+    "label": "Space Mono",
+    "defaultStyle": "space-mono",
+    "styles": [
+      { "id": "space-mono", "label": "Regular", "file": "space-mono/SpaceMono-Regular.ttf", "fixedAdvance": true },
+      { "id": "space-mono-bold", "label": "Bold", "file": "space-mono/SpaceMono-Bold.ttf", "fixedAdvance": true },
+      { "id": "space-mono-italic", "label": "Italic", "file": "space-mono/SpaceMono-Italic.ttf", "fixedAdvance": true },
+      { "id": "space-mono-bold-italic", "label": "Bold Italic", "file": "space-mono/SpaceMono-BoldItalic.ttf", "fixedAdvance": true }
+    ]
+  }
 ]

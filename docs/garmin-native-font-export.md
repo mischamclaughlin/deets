@@ -92,8 +92,8 @@ compiler. The runtime audit reads test output and heap snapshots, not pixels.
 
 ## Default font and edge coverage
 
-Deets defaults to JetBrains Mono Regular, bundled with JetBrains Mono NL Thin
-in `garmin/fonts/`. Deets replaces the retired Garmin Roboto Condensed font
+Deets defaults to JetBrains Mono Regular. Existing JetBrains Mono NL Thin selections
+appear as **Thin** under **JetBrains Mono**. Deets replaces the retired Garmin Roboto Condensed font
 with JetBrains Mono Regular when opening an editable design. This can change
 the size of boxes that hug the text. Newly added dates start in the current
 watch family and retain independent typography controls.
@@ -104,10 +104,11 @@ same native layout as the editor. Width, thickness and spacing remain editable.
 Courier Prime Sans, IBM Plex Mono, Source Code Pro and Space Mono use a uniform
 character advance, including spaces. The JetBrains Mono options keep their
 existing spacing.
-The upstream Regular TrueType files are bundled under SIL Open Font License 1.1
+The upstream TrueType styles are bundled under SIL Open Font License 1.1
 with each licence in the corresponding directory.
 
-- Courier Prime Sans Regular, version 3.020, designed by Alan Dague-Greene for John August. [Quote-Unquote Apps release](https://quoteunquoteapps.com/courierprime/downloads/courier-prime-sans.zip).
+- JetBrains Mono styles from the [JetBrains release tree](https://github.com/JetBrains/JetBrainsMono/tree/19371302b95d218af43299bce79ddbddd0bc364d/fonts/ttf).
+- Courier Prime Sans, version 3.020, designed by Alan Dague-Greene for John August. [Quote-Unquote Apps release](https://quoteunquoteapps.com/courierprime/downloads/courier-prime-sans.zip).
 - IBM Plex Mono in the [Google Fonts catalogue](https://github.com/google/fonts/tree/5026800714d07231937d92eb4cceabf06e05d74e/ofl/ibmplexmono).
 - Source Code Pro in the [Adobe release tree](https://github.com/adobe-fonts/source-code-pro/tree/803b7e23ec97ae58b6232ea76519a76d428ba268/TTF).
 - Space Mono in the [Google Fonts catalogue](https://github.com/google/fonts/tree/5026800714d07231937d92eb4cceabf06e05d74e/ofl/spacemono).

@@ -100,6 +100,7 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
     font-size: 12px;
 }
 .watch-sidebar .font-choice + .font-choice, .clock-modes + .font-choice, .font-choice + .typography-control { margin-top: 14px; }
+.watch-sidebar .font-choice + .font-style-choice { margin-top: 8px; }
 .font-upload { width: 100%; margin: 12px 0 20px; border-style: dashed; background: transparent; }
 .typography-control + .typography-control { margin-top: 18px; }
 .typography-status { margin: 12px 0; padding: 9px 10px; border-radius: 7px; background: var(--accent-soft); color: #25664e; font-size: 11px; line-height: 1.6; overflow-wrap: anywhere; }
