@@ -1,3 +1,4 @@
+import { HelpTooltip } from "./HelpTooltip.tsx";
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { devices, type Device } from '../../shared/scene.ts';
 import type { DesignDocument } from './design-file.ts';
@@ -35,15 +36,14 @@ export function TargetWatchPanel({ document, onChange }: {
         }
     }
     return <section aria-label="Target watch" aria-busy={busy}>
-        <label className="font-choice">
-            <span className="settings-tooltip-label" tabIndex={0}
-                data-tooltip="Repositions elements proportionally. Text size and fixed boxes stay unchanged.">
-                Target watch <span aria-hidden="true">ⓘ</span>
-            </span>
-            <select name="target-watch" value={document.scene.device} disabled={busy} onChange={(event) => void change(event.target.value as Device)}>
+        <div className="font-choice">
+            <div className="help-tooltip-label"><label htmlFor="target-watch">Target watch</label>
+                <HelpTooltip label="About changing the target watch" text="Repositions elements proportionally. Text size and fixed boxes stay unchanged." />
+            </div>
+            <select id="target-watch" name="target-watch" value={document.scene.device} disabled={busy} onChange={(event) => void change(event.target.value as Device)}>
                 {(Object.keys(devices) as Device[]).map((device) => <option key={device} value={device}>{watchNames[device]} · {devices[device]} px</option>)}
             </select>
-        </label>
+        </div>
         {busy && <p className="typography-status" role="status">Preparing target watch…</p>}
         {error && <p className="typography-status" role="alert">{error}</p>}
     </section>;

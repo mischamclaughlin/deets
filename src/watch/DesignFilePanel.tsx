@@ -1,4 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react';
+import { EditorTooltips } from "./EditorTooltips.tsx";
+import { HelpTooltip } from "./HelpTooltip.tsx";
 import { designFilename, serialiseDesign, type DesignDocument } from './design-file.ts';
 import { downloadFile } from "./download-file.ts";
 import { saveDesign, type SavedIdentity } from './saved-designs.ts';
@@ -82,17 +84,19 @@ function SaveDesignDialog({ document, savedDesignId, savedRevision, onSaved, onD
             setSaving(false);
         }
     }
-    return <dialog className="design-name-dialog" ref={dialog} aria-labelledby="save-design-heading" aria-describedby="save-design-description"
+    return <dialog className="design-name-dialog" ref={dialog} aria-labelledby="save-design-heading"
         onPointerDown={(event) => event.stopPropagation()} onKeyDown={(event) => event.stopPropagation()}
         onCancel={(event) => { event.preventDefault(); onDismiss(); }}>
         <form onSubmit={(event) => { event.preventDefault(); save(); }}>
-            <h2 id="save-design-heading">Save design</h2>
-            <p id="save-design-description">Keep your watch face and grid together in Saved designs.</p>
+            <div className="help-tooltip-label">
+                <h2 id="save-design-heading">Save design</h2>
+                <HelpTooltip label="About saving designs"
+                    text="Save your watch face and grid in this browser. Custom fonts need their original local files." />
+            </div>
             <label htmlFor="saved-design-name">Design name</label>
             <input id="saved-design-name" ref={input} type="text" maxLength={60} required value={name}
                 aria-invalid={error ? true : undefined} aria-describedby={error ? 'save-design-error' : undefined}
                 onChange={(event) => { setName(event.target.value); setError(undefined); }} />
-            <p className="design-file-hint">Saved on this browser and device. Custom fonts need their original local files.</p>
             {error && <p id="save-design-error" className="typography-status" role="alert">{error}</p>}
             <div className="design-name-actions">
                 <button type="button" onClick={() => downloadFile(
@@ -103,6 +107,7 @@ function SaveDesignDialog({ document, savedDesignId, savedRevision, onSaved, onD
                 <button className="design-primary" type="submit" disabled={saving || !name.trim()}>{savedDesignId ? 'Save changes' : 'Save design'}</button>
             </div>
         </form>
+        <EditorTooltips editor={dialog} />
     </dialog>;
 }
 

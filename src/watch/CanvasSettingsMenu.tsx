@@ -26,7 +26,8 @@ export function CanvasSettingsMenu(props: Props) {
     const headingId = useId();
     return <>
         <button type="button" className="workspace-snap canvas-icon-button canvas-settings-trigger" disabled={props.disabled}
-            popoverTarget={id} aria-label="Canvas options" aria-haspopup="dialog" data-tooltip="Canvas options for guides and snapping">
+            popoverTarget={id} aria-label="Canvas options" aria-haspopup="dialog"
+            data-tooltip="Canvas options for guides and snapping. Hold Alt to bypass snapping.">
             <WorkspaceIcon kind="settings" />
         </button>
         {!props.disabled && <div id={id} popover="auto" role="dialog" aria-labelledby={headingId} className="canvas-settings-menu">
@@ -61,7 +62,6 @@ export function CanvasSettingsMenu(props: Props) {
             <div className="canvas-settings-extra">
                 <label><input type="checkbox" checked={props.snapGridToElements}
                     onChange={(event) => props.onSnapGridToElementsChange(event.target.checked)} />Snap grid lines to elements</label>
-                <p>Hold <kbd>Alt</kbd> to bypass snapping.</p>
             </div>
         </div>}
     </>;

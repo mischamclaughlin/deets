@@ -49,10 +49,10 @@ export function FontPicker({ family, onChange, uploads, onUpload, disabled = fal
                 setError(failure instanceof Error ? failure.message : "The font could not be uploaded.");
             }).finally(() => setUploading(false));
         }} />
-        <button className="font-upload" type="button" disabled={locked} onClick={() => input.current?.click()}>
+        <button className="font-upload" type="button" disabled={locked}
+            data-tooltip="Upload a TrueType (.ttf) or OpenType (.otf) font." onClick={() => input.current?.click()}>
             {uploading ? "Uploading…" : "Upload font…"}
         </button>
-        {!disabled && <p className="upload-hint">TrueType (.ttf) or OpenType (.otf)</p>}
         {error && <p className="typography-status" role="alert">{error}</p>}
     </>;
 }

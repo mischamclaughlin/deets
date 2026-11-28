@@ -35,7 +35,6 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 .sidebar-switcher button[aria-pressed="true"] { color: #174e40; background: #fff; box-shadow: 0 1px 4px #16352818; }
 .sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: #bacbc1 transparent; padding: 22px 20px; }
 .watch-sidebar h2 { margin: 0 0 16px; font-size: 12px; font-weight: 650; line-height: 1.4; }
-.panel-intro { margin: 0 0 22px; color: var(--muted); font-size: 12px; line-height: 1.7; }
 .watch-sidebar section + section, .styles-content > section + section {
     margin-top: 24px;
     padding-top: 24px;
@@ -78,7 +77,6 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 .element-action-danger { color: #b34444; }
 .selection-empty { padding: 28px 2px; color: var(--muted); line-height: 1.8; }
 .selection-empty h2 { color: #253332; font-size: 18px; margin-bottom: 8px; }
-.selection-empty p { margin: 0; }
 .control-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 12px; margin-bottom: 10px; color: #55685d; }
 .control-heading output { min-width: 38px; padding: 3px 6px; border: 1px solid #e1e9e3; border-radius: 5px; background: var(--surface); color: #315643; text-align: right; font-size: 11px; font-variant-numeric: tabular-nums; }
 .watch-sidebar input[type="range"] { display: block; width: 100%; height: 16px; margin: 0 0 16px; accent-color: var(--accent-text); cursor: pointer; }
@@ -165,9 +163,6 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 .colour-channel { margin-top: 12px; padding: 14px; border: 1px solid var(--border); border-radius: 10px; background: #f5f8f5; }
 .colour-channel-heading { display: flex; align-items: center; gap: 7px; margin-bottom: 12px; color: #3c5c49; font-size: 11px; font-weight: 550; }
 .colour-channel .font-choice select, .colour-channel .colour-inputs input[type="text"] { background: #fff; }
-.control-hint, .upload-hint, .preset-empty { margin: 0 0 18px; color: var(--muted); font-size: 11px; line-height: 1.7; }
-.upload-hint { margin-top: -12px; font-size: 10px; }
-.preset-empty { margin-bottom: 4px; }
 .section-unit { float: right; color: var(--muted); font-size: 10px; font-weight: 400; }
 .preset-delete { color: #a04646; background: transparent; }
 .watch-status { gap: 12px; align-content: center; inset: 20%; color: #c8ded2; }

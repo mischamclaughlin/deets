@@ -24,10 +24,9 @@ export function PreviewScenarioPanel({ id, hidden, value, onChange }: {
             <option value="cloud-rain">Rain</option><option value="cloud-storm">Storm</option><option value="snowflake">Snow</option>
             <option value="wind">Wind</option><option value="mist">Mist</option><option value="missing">Unavailable</option>
         </select></label>
-        <div className="preview-scenario-actions"><button type="submit">Apply preview</button><button type="button" onClick={() => {
+        <div className="preview-scenario-actions"><button type="submit" data-tooltip="Preview values are samples. Exports use live watch data.">Apply preview</button><button type="button" onClick={() => {
             onChange(undefined); setDraft(defaultPreviewScenario); setError(undefined);
         }}>Reset</button></div>
-        <p>Preview only. Exports use live watch data.</p>
         {error && <p role="alert">{error}</p>}
     </form>;
 }

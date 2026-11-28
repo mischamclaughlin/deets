@@ -59,7 +59,7 @@ export function SavedDesignsPage({ onBack, onOpen }: {
         }
     }
 
-    return <DesignCollectionPage title="Saved designs" description="Saved in this browser. Pick a design to keep working."
+    return <DesignCollectionPage title="Saved designs" description="Designs stay on this browser and device. Clearing browser data removes them."
         count={`${library.designs.length} ${library.designs.length === 1 ? 'design' : 'designs'}`}>
         <label className="saved-designs-search"><span>Search designs</span><input type="search" placeholder="Find a design…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
         {library.error && <div className="saved-designs-feedback" role="alert"><p>{library.error}</p><button type="button" onClick={() => setLibrary(readLibrary())}>Retry</button></div>}
@@ -81,9 +81,8 @@ export function SavedDesignsPage({ onBack, onOpen }: {
                 </li>;
             })}
         </ul> : !library.error && <div className="saved-designs-empty"><span className="saved-design-empty-mark" aria-hidden="true">d.</span>
-            <h3>{query.trim() ? 'No matching designs' : 'Your designs belong here'}</h3>
-            <p>{query.trim() ? 'Try another name.' : 'Return to the editor and choose Save design to start your collection.'}</p>
-            <button type="button" onClick={query.trim() ? () => setQuery('') : onBack}>{query.trim() ? 'Clear search' : 'Back to editor'}</button></div>}
-        <p className="saved-designs-note">Designs stay on this browser and device. Clearing browser data removes them.</p>
+            <h3>{query.trim() ? 'No matching designs' : 'No saved designs'}</h3>
+            <button type="button" data-tooltip={query.trim() ? 'Clear the search to try another name.' : 'Choose Save design in the editor to start your collection.'}
+                onClick={query.trim() ? () => setQuery('') : onBack}>{query.trim() ? 'Clear search' : 'Back to editor'}</button></div>}
     </DesignCollectionPage>;
 }

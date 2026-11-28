@@ -77,9 +77,9 @@ export function ActivitySettingsPanel({ scene, layout: editorLayout, elementId, 
     }
     return <section className="activity-settings" aria-labelledby="activity-settings-heading">
         <h2 id="activity-settings-heading">{libraryEntries.find((entry) => entry.source === activity.source)?.label} settings</h2>
-        <label className="guide-toggle"><input type="checkbox" checked={activity.moveTogether !== false} disabled={busy || locked || !layout}
+        <label className="guide-toggle" data-tooltip={parts.graph ? "The graph always moves independently." : undefined}>
+            <input type="checkbox" checked={activity.moveTogether !== false} disabled={busy || locked || !layout}
             onChange={(event) => void change({ kind: "movement", enabled: event.target.checked })} />Move icon and data together</label>
-        {parts.graph && <p className="activity-setting-help">The graph always moves independently.</p>}
         {layout && <>
             <label className="font-choice">Icon position
                 <select value={layout.position} disabled={busy || locked} onChange={(event) => void change({

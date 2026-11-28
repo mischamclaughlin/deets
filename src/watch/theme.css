@@ -43,9 +43,6 @@
 }
 .watch-sidebar, .element-picker { color: var(--text); color-scheme: inherit; }
 .watch-background-panel { margin-bottom: 18px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
-.settings-tooltip-label { display: flex; align-items: center; gap: 5px; width: fit-content; cursor: help; }
-.settings-tooltip-label > span { color: var(--muted); font-weight: 500; }
-.settings-tooltip-label:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
 .watch-editor[data-theme="dark"] .compact-library-image { filter: brightness(0) invert(1); opacity: .65; }
 .sidebar-switcher, .element-count { background: var(--overlay); }
 .sidebar-switcher button, .element-count { color: var(--muted); }
@@ -109,8 +106,7 @@
 /* The element library inherits the sidebar palette, including its native dialog. */
 .element-picker { border-color: var(--border); background: var(--panel); box-shadow: 0 30px 110px #211f1c66; }
 .element-picker::backdrop { background: #211f1cb5; }
-.picker-eyebrow, .picker-description, .picker-filters button, .picker-card-detail,
-.picker-note, .picker-capacity, .picker-empty, .compact-library-group h3,
+.picker-filters button, .picker-capacity, .picker-empty, .compact-library-group h3,
 .activity-add-options label, .activity-options-hint { color: var(--muted); }
 .picker-close, .picker-search, .picker-card { border-color: var(--border); background: var(--panel); color: var(--text); }
 .picker-search input, .picker-empty h3 { color: var(--text); }
@@ -145,7 +141,7 @@
     background: var(--workspace-base);
 }
 .selection-position, .workspace-snap span,
-.canvas-info, .canvas-view-note, .canvas-shortcuts { color: var(--workspace-subtle); }
+.canvas-info, .canvas-view-note { color: var(--workspace-subtle); }
 .context-dot { background: var(--accent-text); }
 .workspace-segment { border-color: var(--workspace-border); background: var(--surface); }
 .workspace-segment button { color: var(--workspace-subtle); }
@@ -164,8 +160,6 @@
 .preview-controls > .workspace-snap[aria-expanded="true"] { border-color: var(--workspace-accent); background: var(--accent-soft); color: var(--workspace-accent); }
 .workspace-snap[aria-pressed="true"] span { color: inherit; }
 .canvas-guide-button { color: var(--workspace-accent); }
-.canvas-shortcuts > span { color: var(--workspace-subtle); }
-.canvas-shortcuts kbd { border-color: var(--workspace-border); color: var(--workspace-text); }
 .watch-workspace button:focus-visible { outline-color: var(--workspace-accent); }
 .garmin-export-button { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 

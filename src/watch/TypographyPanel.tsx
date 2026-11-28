@@ -107,7 +107,8 @@ export function TypographyPanel({ scene, elementId, onSceneChange, uploads, onUp
             <TextAlignmentControls scene={scene} elementId={elementId} onSceneChange={onSceneChange} />
             {presets.length > 0 && <label className="font-choice">
                 Text preset
-                <select value={pendingPreset !== undefined ? pendingPreset.id ?? "" : element.textPresetId ?? ""}
+                <select data-tooltip="Typography follows the selected preset. Choose Custom to adjust these values independently."
+                    value={pendingPreset !== undefined ? pendingPreset.id ?? "" : element.textPresetId ?? ""}
                     disabled={applyingDefaults || busy || dirty || pendingInheritance !== undefined}
                     onChange={(event) => { setPendingPreset({ id: event.target.value || null }); setError(undefined); }}>
                     <option value="">Custom</option>
@@ -116,7 +117,8 @@ export function TypographyPanel({ scene, elementId, onSceneChange, uploads, onUp
             </label>}
             <label className="font-choice">
                 Font source
-                <select value={inherits ? "inherit" : "custom"} disabled={applyingDefaults || busy || dirty || pendingInheritance !== undefined}
+                <select data-tooltip="Inherit the shared watch font from Styles, or choose a custom font for this element."
+                    value={inherits ? "inherit" : "custom"} disabled={applyingDefaults || busy || dirty || pendingInheritance !== undefined}
                     onChange={(event) => { setError(undefined); setPendingInheritance(event.target.value === "inherit"); }}>
                     <option value="inherit">Inherit watch font</option>
                     <option value="custom">Custom font</option>
@@ -125,8 +127,6 @@ export function TypographyPanel({ scene, elementId, onSceneChange, uploads, onUp
             <FontPicker family={inherits ? scene.fontFamily ?? "time" : displayed.family}
                 uploads={uploads} onUpload={onUpload} disabled={applyingDefaults || inherits || pendingInheritance !== undefined}
                 onChange={(family) => change({ ...displayed, family })} />
-            {inherits && <p className="control-hint">Using the shared watch font. Change it in Styles, or choose a custom font above.</p>}
-            {element.textPresetId && <p className="control-hint">Typography follows the selected preset. Choose Custom to adjust these values independently.</p>}
             {typographyControls.map(({ key, label, min, max, unit }) => (
                 <div className="typography-control" key={key}>
                     <div className="control-heading">

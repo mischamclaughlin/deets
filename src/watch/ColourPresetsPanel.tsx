@@ -53,7 +53,6 @@ export function ColourPresetsPanel({ scene, elementId, onSceneChange }: {
 
     return <section aria-labelledby="colour-presets-heading">
         <h2 id="colour-presets-heading">Colour presets</h2>
-        {!selected && <p className="preset-empty">Save Day and Night colours to update linked elements together.</p>}
         {selected && <>
             <label className="font-choice">Preset
                 <select value={selected.id} disabled={applying} onChange={(event) => setSelectedId(event.target.value)}>
@@ -85,7 +84,7 @@ export function ColourPresetsPanel({ scene, elementId, onSceneChange }: {
             const colour = selected?.colour ?? 0xffffff;
             updatePresets([...presets, { id, name, colour, nightColour: selected?.nightColour ?? colour }]);
             setSelectedId(id);
-        }}>New preset</button>
+        }} data-tooltip="Save Day and Night colours to update linked elements together.">New preset</button>
         <button type="button" className="add-element preset-delete" disabled={applying || !selected} onClick={() => {
             const remaining = presets.filter((preset) => preset.id !== selected?.id);
             updatePresets(remaining);

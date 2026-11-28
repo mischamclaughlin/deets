@@ -51,13 +51,13 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
         <div className="workspace-controls">
             <header className="editor-toolbar workspace-toolbar" aria-label="Canvas controls">
                 <div className="workspace-segment" role="group" aria-label="Canvas mode">
-                    <button type="button" aria-label="Edit" data-tooltip="Edit" aria-pressed={!preview} onClick={() => {
+                    <button type="button" aria-label="Edit" data-tooltip={preview ? "Return to Edit to select and move elements." : "Arrow keys move selected elements. Hold Shift to move 10 px or Alt to bypass snapping."} aria-pressed={!preview} onClick={() => {
                         setPreview(false);
                         setPreviewPanel(undefined);
                     }}>
                         <WorkspaceIcon kind="edit" />
                     </button>
-                    <button type="button" aria-label="Preview" data-tooltip="Preview" aria-pressed={preview} onClick={() => setPreview(true)}>
+                    <button type="button" aria-label="Preview" data-tooltip="Preview the watch face with guides hidden." aria-pressed={preview} onClick={() => setPreview(true)}>
                         <WorkspaceIcon kind="preview" />
                     </button>
                 </div>
@@ -156,10 +156,8 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
             </div>
             <div className="canvas-info">
                 <span id="canvas-dimensions">{size} × {size} px · {usable} px usable diameter</span>
-                <p className="canvas-shortcuts">{preview ? "Return to Edit to select and move elements" : <><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd> Move <span>·</span> <kbd>Shift</kbd> 10 px <span>·</span> <kbd>Alt</kbd> Bypass snapping</>}</p>
-                {preview && <span className="canvas-view-note">{showRealSize
-                    ? measuredWidth === undefined ? "Approximate real size" : "Calibrated real size"
-                    : "Guides hidden · Preview only"}</span>}
+                {showRealSize && <span className="canvas-view-note">{measuredWidth === undefined
+                    ? "Approximate real size" : "Calibrated real size"}</span>}
             </div>
         </footer>
     </main>;

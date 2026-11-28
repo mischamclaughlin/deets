@@ -21,7 +21,6 @@
 .saved-designs-content { max-width: 1120px; margin: auto; padding: 44px 32px; }
 .saved-designs-intro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 26px; }
 .saved-designs-intro h1 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -.7px; }
-.saved-designs-intro p { margin: 10px 0 0; color: var(--muted); font-size: 12px; }
 .saved-designs-count { flex-shrink: 0; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; color: var(--muted); font-size: 11px; }
 .saved-designs-search { display: grid; gap: 7px; max-width: 340px; margin-bottom: 24px; color: var(--muted); font-size: 11px; }
 .saved-designs-search input, .design-name-dialog input { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--panel); color: var(--text); font: inherit; font-size: 12px; }
@@ -47,8 +46,6 @@
 .saved-designs-empty { display: grid; justify-items: center; padding: 60px 20px; border: 1px dashed var(--border); border-radius: 14px; text-align: center; }
 .saved-design-empty-mark { width: 48px; height: 48px; font-size: 25px; }
 .saved-designs-empty h3 { margin: 18px 0 6px; font-size: 17px; font-weight: 600; }
-.saved-designs-empty p { margin: 0 0 20px; color: var(--muted); font-size: 12px; line-height: 1.6; }
-.saved-designs-note { margin: 26px 0 0; color: var(--muted); font-size: 11px; line-height: 1.7; }
 .saved-design-delete-confirm p { margin: 16px 0 0; color: var(--danger); font-size: 11px; }
 .saved-designs-feedback { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--overlay); color: var(--accent-text); font-size: 12px; }
 .saved-designs-feedback[role="alert"] { color: var(--danger); }

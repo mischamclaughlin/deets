@@ -1,3 +1,4 @@
+import { HelpTooltip } from "./HelpTooltip.tsx";
 import { SliderValue } from "./SliderValue.tsx";
 import { editGridLine, gridLineGap, maxGridLineGap, setGridLineGaps, setGridLineMirrors, type GridSettings } from "./grid.ts";
 import { copyGridLines, editGridLineCoordinate, gridLineDetails } from "./grid-details.ts";
@@ -29,7 +30,10 @@ export function GridLinePanel({ size, inset, grid, selectedIds, onChange, onDele
     const pixels = (value: number) => `${Number(value.toFixed(2))} px`;
     return <section className="element-box-panel grid-line-panel" aria-labelledby="grid-line-heading">
         <div className="section-heading">
-            <h2 id="grid-line-heading">{selectedIds.length === 1 ? "Grid line" : `${selectedIds.length} grid lines`}</h2>
+            <h2 id="grid-line-heading"><span className="help-tooltip-label">
+                {selectedIds.length === 1 ? "Grid line" : `${selectedIds.length} grid lines`}
+                <HelpTooltip label="About grid line coordinates" text="Type a position in native pixels. X and Y start at the top-left. Ring radii start at the watch centre." />
+            </span></h2>
             <label className="guide-toggle">
                 <input type="checkbox" checked={selectedIds.every((id) => grid.gapMirrors?.[id] === true)}
                     onChange={(event) => onChange(setGridLineMirrors(grid, selectedIds, event.target.checked))} />
@@ -54,10 +58,10 @@ export function GridLinePanel({ size, inset, grid, selectedIds, onChange, onDele
                 </dl>
             </div>)}
         </div>
-        <p className="control-hint">Type a position in native pixels. X and Y start at the top-left. Ring radii start at the watch centre.</p>
-        <p className="control-hint">Stretch a shaded band, or enable Mirror for two clear edges. Drag to move them together.</p>
         <div className="control-heading">
-            <label htmlFor="grid-gap-width">Stretch</label>
+            <div className="help-tooltip-label"><label htmlFor="grid-gap-width">Stretch</label>
+                <HelpTooltip label="About stretching grid lines" text="Stretch a shaded band, or enable Mirror for two clear edges. Drag to move both edges together." />
+            </div>
             <SliderValue label="Stretch" value={width} min={0} max={maximum} onChange={change} />
         </div>
         <input id="grid-gap-width" type="range" min={0} max={maximum} step={1} value={width ?? 0}

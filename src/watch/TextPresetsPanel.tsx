@@ -45,7 +45,6 @@ export function TextPresetsPanel({ scene, elementId, onSceneChange }: { scene: S
 
     return <section className="typography-panel" aria-labelledby="text-defaults-heading">
         <h2 id="text-defaults-heading">Text presets</h2>
-        {!selected && <p className="preset-empty">Save a type style to keep size and spacing consistent across elements.</p>}
         {selected && <>
         <label className="font-choice">
             Preset
@@ -79,7 +78,7 @@ export function TextPresetsPanel({ scene, elementId, onSceneChange }: { scene: S
             setSelectedId(id);
             setDirty(true);
             setError(undefined);
-        }}>New preset</button>
+        }} data-tooltip="Save a type style to keep size and spacing consistent across elements.">New preset</button>
         <button type="button" className="add-element preset-delete" disabled={!selected} onClick={() => {
             const presets = draft.presets.filter((preset) => preset.id !== selected?.id);
             setDraft({ presets, defaultPresetId: draft.defaultPresetId === selected?.id ? presets[0]?.id ?? null : draft.defaultPresetId });

@@ -11,7 +11,7 @@ function tooltipTarget(target: EventTarget | null) {
     return target instanceof Element ? target.closest(selector) : null;
 }
 
-export function EditorTooltips({ editor }: { editor: RefObject<HTMLDivElement | null> }) {
+export function EditorTooltips({ editor }: { editor: RefObject<HTMLElement | null> }) {
     const id = useId();
     const ref = useRef<HTMLDivElement>(null);
 
@@ -27,6 +27,13 @@ export function EditorTooltips({ editor }: { editor: RefObject<HTMLDivElement | 
         let showTimer: number | undefined;
         let hideTimer: number | undefined;
         let keyboard = true;
+        let pinned = false;
+        let pendingFocus = false;
+
+        function scopedTarget(target: EventTarget | null) {
+            const element = tooltipTarget(target);
+            return element && (element.closest("dialog") ?? root) === root ? element : null;
+        }
 
         function dismiss() {
             window.clearTimeout(showTimer);
@@ -38,11 +45,14 @@ export function EditorTooltips({ editor }: { editor: RefObject<HTMLDivElement | 
                 else anchor.removeAttribute("aria-describedby");
             }
             anchor = null;
+            pinned = false;
+            pendingFocus = false;
             if (tip.matches(":popover-open")) tip.hidePopover();
             tip.textContent = "";
         }
 
         function show(target: Element) {
+            pendingFocus = false;
             const message = target.getAttribute("data-tooltip")?.trim();
             if (!message || !target.isConnected || !target.getClientRects().length) {
                 dismiss();
@@ -50,7 +60,7 @@ export function EditorTooltips({ editor }: { editor: RefObject<HTMLDivElement | 
             }
 
             tip.textContent = message;
-            tip.showPopover();
+            if (!tip.matches(":popover-open")) tip.showPopover();
             const trigger = target.getBoundingClientRect();
             const { width, height } = tip.getBoundingClientRect();
             const x = Math.max(edge, Math.min(trigger.left + (trigger.width - width) / 2, window.innerWidth - width - edge));
@@ -60,17 +70,23 @@ export function EditorTooltips({ editor }: { editor: RefObject<HTMLDivElement | 
             tip.style.top = `${y}px`;
 
             if (target.getAttribute("aria-label") !== message) {
-                const description = target.getAttribute("aria-describedby");
-                target.setAttribute("aria-describedby", description ? `${description} ${id}` : id);
+                const descriptions = target.getAttribute("aria-describedby")?.split(/\s+/).filter(Boolean) ?? [];
+                if (!descriptions.includes(id)) target.setAttribute("aria-describedby", [...descriptions, id].join(" "));
             }
         }
 
-        function schedule(target: Element, delay: number) {
+        function schedule(target: Element, fromFocus = false) {
             window.clearTimeout(hideTimer);
             if (target === anchor) return;
             dismiss();
             anchor = target;
-            showTimer = window.setTimeout(() => show(target), delay);
+            pendingFocus = fromFocus;
+            showTimer = window.setTimeout(() => show(target), fromFocus ? focusDelay : hoverDelay);
+        }
+
+        function onScroll() {
+            // Keyboard navigation can scroll a control into view before its tooltip opens.
+            if (!pendingFocus) dismiss();
         }
 
         function leave() {
@@ -86,32 +102,50 @@ export function EditorTooltips({ editor }: { editor: RefObject<HTMLDivElement | 
                 window.clearTimeout(hideTimer);
                 return;
             }
-            const target = tooltipTarget(event.target);
-            if (target) schedule(target, hoverDelay);
+            if (pinned) return;
+            const target = scopedTarget(event.target);
+            if (target) schedule(target);
         }, capture);
         root.addEventListener("pointerout", (event) => {
-            if (!anchor) return;
+            if (!anchor || pinned) return;
             if (tip.contains(event.relatedTarget instanceof Node ? event.relatedTarget : null)
                 || tooltipTarget(event.relatedTarget) === anchor) return;
             if (tooltipTarget(event.target) === anchor || tip.contains(event.target instanceof Node ? event.target : null)) leave();
         }, capture);
         root.addEventListener("focusin", (event) => {
-            const target = tooltipTarget(event.target);
-            if (keyboard && target?.matches(":focus-visible")) schedule(target, focusDelay);
+            const target = scopedTarget(event.target);
+            if (target && keyboard && event.target instanceof Element && event.target.matches(":focus-visible"))
+                schedule(target, true);
         }, capture);
         root.addEventListener("focusout", (event) => {
             if (anchor !== null && tooltipTarget(event.target) === anchor) dismiss();
         }, capture);
-        root.addEventListener("pointerdown", () => {
+        root.addEventListener("pointerdown", (event) => {
             keyboard = false;
+            if (!pinned || scopedTarget(event.target) !== anchor) dismiss();
+        }, capture);
+        root.addEventListener("click", (event) => {
+            const target = scopedTarget(event.target);
+            if (!target?.hasAttribute("data-tooltip-trigger")) return;
+            const wasPinned = pinned && anchor === target;
             dismiss();
+            if (wasPinned) return;
+            anchor = target;
+            pinned = true;
+            show(target);
         }, capture);
         root.addEventListener("keydown", (event) => {
             keyboard = true;
-            if (event.key !== "Shift") dismiss();
+            const activatesHelp = (event.key === "Enter" || event.key === " ") &&
+                scopedTarget(event.target)?.hasAttribute("data-tooltip-trigger");
+            if (event.key === "Escape" && anchor?.hasAttribute("data-tooltip-trigger") && tip.matches(":popover-open")) {
+                event.preventDefault();
+                event.stopPropagation();
+                dismiss();
+            } else if (event.key !== "Shift" && !activatesHelp) dismiss();
         }, capture);
-        root.addEventListener("scroll", dismiss, capture);
-        window.addEventListener("scroll", dismiss, listen);
+        root.addEventListener("scroll", onScroll, capture);
+        window.addEventListener("scroll", onScroll, listen);
         window.addEventListener("resize", dismiss, listen);
         window.addEventListener("blur", dismiss, listen);
         return () => {

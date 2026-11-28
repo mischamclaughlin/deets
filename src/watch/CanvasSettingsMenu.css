@@ -35,8 +35,6 @@
 .canvas-settings-menu input { flex-shrink: 0; width: 15px; height: 15px; margin: 0; accent-color: var(--accent-text); }
 .canvas-settings-menu .canvas-outline-choice { display: grid; gap: 6px; margin-top: 8px; color: var(--workspace-subtle); font-size: 11px; }
 .canvas-settings-menu select { width: 100%; min-height: 34px; padding: 6px 8px; border: 1px solid var(--workspace-border); border-radius: 6px; background: var(--workspace-base); color: var(--workspace-text); font: inherit; font-size: 12px; }
-.canvas-settings-extra p { margin: 10px 0 0; color: var(--workspace-subtle); font-size: 11px; }
-.canvas-settings-extra kbd { font: inherit; color: var(--workspace-text); }
 .canvas-settings-menu :is(button, input, select):focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: 3px; }
 @media (hover: hover) {
     .canvas-settings-heading button:hover { background: var(--overlay); color: var(--workspace-text); }

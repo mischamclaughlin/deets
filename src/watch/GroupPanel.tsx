@@ -1,3 +1,4 @@
+import { HelpTooltip } from "./HelpTooltip.tsx";
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { Scene } from '../../shared/scene.ts';
 import { mapWatch } from './api.ts';
@@ -156,7 +157,11 @@ export function GroupPanel({ scene, layout, ids, options, onOptionsChange, onDoc
                 </li>)}
             </ul>
             <section className="group-arrangement" aria-label="Arrange group members">
-                <h3>Arrange members</h3>
+                <div className="help-tooltip-label">
+                    <h3>Arrange members</h3>
+                    {alignmentReasons.length > 0 && <HelpTooltip label="Why alignment is unavailable"
+                        text={alignmentReasons.join(" ")} />}
+                </div>
                 {bounds && <p className="group-bounds">Bounds · {bounds.x}, {bounds.y} · {bounds.width} × {bounds.height} px</p>}
                 <label className="group-linked"><input type="checkbox" checked={keepLinkedParts} disabled={busy}
                     onChange={(event) => updateOptions({ keepLinkedParts: event.target.checked })} />Keep linked parts together</label>
@@ -165,26 +170,28 @@ export function GroupPanel({ scene, layout, ids, options, onOptionsChange, onDoc
                         <button key={action} type="button" data-tooltip={reason || undefined} disabled={busy || !!reason}
                             onClick={() => void arrange(action)}>{label}</button>)}
                 </div>
-                {alignmentReasons.map((reason) => <p key={reason} className="group-hint">{reason}</p>)}
                 <label className="group-field">Spacing
                     <select aria-label="Group spacing mode" value={spacing} disabled={busy}
                         onChange={(event) => updateOptions({ spacing: event.target.value as 'gaps' | 'centres' })}>
                         <option value="gaps">Equal gaps</option><option value="centres">Equal centres</option>
                     </select>
                 </label>
-                <label className="group-field">Spacing bounds
-                    <select aria-label="Group spacing bounds" value={expandToFit ? 'expand' : 'current'} disabled={busy}
+                <div className="group-field">
+                    <div className="help-tooltip-label">
+                        <label htmlFor="group-spacing-bounds">Spacing bounds</label>
+                        <HelpTooltip label="About group spacing"
+                            text={[`Spacing keeps at least ${GROUP_SPACING_GAP} px between items. Expand to fit makes room without resizing them.`, ...reasons].join(" ")} />
+                    </div>
+                    <select id="group-spacing-bounds" aria-label="Group spacing bounds" value={expandToFit ? 'expand' : 'current'} disabled={busy}
                         onChange={(event) => updateOptions({ expandToFit: event.target.value === 'expand' })}>
                         <option value="current">Within current bounds</option><option value="expand">Expand to fit</option>
                     </select>
-                </label>
-                <p className="group-hint">Spacing keeps at least {GROUP_SPACING_GAP} px between items. Expand to fit makes room without resizing them.</p>
+                </div>
                 <div className="group-spacing" role="group" aria-label="Space members within group bounds">
                     {arrangements.filter((item) => item.action.startsWith('distribute')).map(({ action, label, reason }) =>
                         <button key={action} type="button" data-tooltip={reason || undefined} disabled={busy || !!reason}
                             onClick={() => void arrange(action)}>{label}</button>)}
                 </div>
-                {reasons.map((reason) => <p key={reason} className="group-hint">{reason}</p>)}
                 {status?.scene === scene && <p className="group-hint" role="status">{status.message}</p>}
             </section>
             {membershipControl}
@@ -200,7 +207,8 @@ export function GroupPanel({ scene, layout, ids, options, onOptionsChange, onDoc
             <label className="group-field">New group name<input type="text" maxLength={60} placeholder={`Group ${groups.length + 1}`}
                 value={newName} disabled={busy} onChange={(event) => setNewName(event.target.value)} /></label>
             <button className="group-create-button" type="submit" disabled={busy}>{grouped ? 'Merge into new group' : 'Create group'}</button>
-        </form> : includesRing && <p className="group-hint">The outer seconds ring stays outside movable groups.</p>}</>}
+        </form> : includesRing && <HelpTooltip label="About grouping the seconds ring"
+            text="The outer seconds ring stays outside movable groups." />}</>}
         {error?.scene === scene && <p className="typography-status" role="alert">{error.message}</p>}
     </section>;
 }

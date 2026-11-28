@@ -1,3 +1,4 @@
+import { HelpTooltip } from "./HelpTooltip.tsx";
 import { EditorTooltips } from "./EditorTooltips.tsx";
 import { SliderValue } from "./SliderValue.tsx";
 import { DesignFileActions } from "./DesignFileActions.tsx";
@@ -233,7 +234,8 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     <div className="sidebar-switcher" role="group" aria-label="Sidebar view">
                         {(["elements", "styles", "canvas"] as const).map((view) => (
                             <button key={view} type="button" aria-pressed={sidebarView === view}
-                                aria-controls={`sidebar-${view}`} onClick={() => setSidebarView(view)}>
+                                aria-controls={`sidebar-${view}`}
+                                data-tooltip={view === "styles" ? "Set a shared look with fonts and reusable presets." : undefined} onClick={() => setSidebarView(view)}>
                                 {view === "elements" ? "Elements" : view === "styles" ? "Styles" : "Canvas"}
                             </button>
                         ))}
@@ -252,7 +254,6 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                         <LibraryPanel scene={scene} onSelect={setSelectedId} onSceneChange={setScene} />
                     </div>
                     <div id="sidebar-styles" hidden={sidebarView !== "styles"}>
-                        <p className="panel-intro">Set a shared look with fonts and reusable presets.</p>
                         <div className="styles-content">
                             <WatchFontPanel scene={scene} onSceneChange={setScene} uploads={uploads} onUpload={rememberFont} />
                             <TextPresetsPanel scene={scene} elementId={selectedId} onSceneChange={setScene} />
@@ -423,7 +424,9 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                                 </>
                             )}
                             {selected && <ElementColourPanel key={`colours-${selected.id}`} scene={scene} elementId={selected.id} onSceneChange={setScene} />}
-                            {selectedIds.length === 0 && selectedGridLines.length === 0 && !selectedGridAreas?.length && <div className="selection-empty"><h2>Make it yours</h2><p>Select an element on the canvas or in the Layers list to adjust its appearance and position.</p></div>}
+                            {selectedIds.length === 0 && selectedGridLines.length === 0 && !selectedGridAreas?.length && <div className="selection-empty"><h2 className="help-tooltip-label">No selection
+                                <HelpTooltip label="About selecting an element" text="Select an element on the canvas or in the Layers list to adjust its appearance and position." />
+                            </h2></div>}
                         </div>
                     </details>
                 </div>

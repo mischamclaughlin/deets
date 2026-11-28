@@ -1,3 +1,4 @@
+import { HelpTooltip } from "./HelpTooltip.tsx";
 import { useEffect, useState, type SetStateAction } from "react";
 import { isEditableTextSource, type Scene } from "../../shared/scene.ts";
 import { applyBatchPreset, type BatchPreset } from "./batch-presets.ts";
@@ -27,8 +28,10 @@ export function BatchPresetsPanel({ scene, ids, onSceneChange }: {
     function choose(change: BatchPreset) { setError(undefined); setPending(change); }
     const presets = textPresets(scene);
     return <section aria-labelledby="batch-presets-heading">
-        <h2 id="batch-presets-heading">{selected.length} elements selected</h2>
-        <p className="control-hint">Shift-click to add or remove elements.</p>
+        <h2 id="batch-presets-heading"><span className="help-tooltip-label">{selected.length} elements selected
+            <HelpTooltip label="About selecting elements and applying presets"
+                text={`Shift-click to add or remove elements.${!presets.length && !scene.colourPresets?.length ? " Create presets in Styles, then apply them here." : ""}`} />
+        </span></h2>
         {text.length > 0 && presets.length > 0 && <label className="font-choice">Text preset · {text.length} text elements
             <select value="" disabled={!!pending} onChange={(event) => choose({ kind: "text", presetId: event.target.value === "__custom__" ? null : event.target.value })}>
                 <option value="" disabled>Choose preset…</option>
@@ -45,7 +48,6 @@ export function BatchPresetsPanel({ scene, ids, onSceneChange }: {
                 {scene.colourPresets?.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
             </select>
         </label>)}
-        {!presets.length && !scene.colourPresets?.length && <p className="control-hint">Create presets in Styles, then apply them here.</p>}
         {pending && <p className="typography-status" role="status">Applying preset…</p>}
         {error && <p className="typography-status" role="alert">{error}</p>}
     </section>;

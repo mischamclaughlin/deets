@@ -1,3 +1,4 @@
+import { HelpTooltip } from "./HelpTooltip.tsx";
 import { useState } from "react";
 import { ElementIcon } from "./ElementIcon.tsx";
 import { elementName as elementLabel } from "./element-name.ts";
@@ -29,7 +30,9 @@ export function ElementsPanel({ scene, layout, onLayoutChange, selectedId, selec
             {scene.elements.length > 0 && <div className="layers-caption">Front at top
                 <label><input type="checkbox" checked={multiple} onChange={(event) => setMultiple(event.target.checked)} />Select multiple</label>
             </div>}
-            {scene.elements.length === 0 && <p className="panel-intro">Your canvas is ready. Add an element from the library to get started.</p>}
+            {scene.elements.length === 0 && <div className="help-tooltip-label">No elements
+                <HelpTooltip label="About adding elements" text="Add an element from the library to get started." />
+            </div>}
             <ul ref={list} className="element-list layer-list" aria-busy={busy}
                 data-drag-active={Boolean(preview)}>
                 {frontToBack(scene).map((element, index) => {
