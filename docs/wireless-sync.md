@@ -6,7 +6,7 @@ The experimental macOS sender transfers a signed, device-specific release build 
 
 Start the editor from this worktree with `npm run dev` and use the loopback URL it prints.
 
-1. Select the matching target size in the editor. Turn off the phone and disconnect USB.
+1. Select the matching target size in the editor. Disconnect USB. If the Mac cannot find or connect to the watch, temporarily disable Bluetooth on the phone and retry.
 2. Click **Send to watch**. Review the pairing prompt before entering pairing mode. A new pairing may replace the existing Garmin Connect pairing. Keep the existing pairing if you are unable to re-pair your phone later.
 3. On the watch, hold **MENU** and select **Connectivity → Phone → Pair Phone**. Click **Scan for watch**. Allow macOS Bluetooth access if prompted. Select your watch and click **Pair and send**. Confirm the Bluetooth pairing code if prompted.
 4. Deets checks the reported Garmin product number, compiles the selected design and shows the acknowledged transfer progress.
@@ -16,7 +16,7 @@ Start the editor from this worktree with `npm run dev` and use the loopback URL 
 
 **Send to watch** reconnects to the remembered watch, verifies its product and unit numbers, and sends the design captured when you clicked. You can keep editing during compilation and transfer. If the watch is unavailable or the transfer is interrupted, reconnect and retry. **Manage watch → Change watch → Forget saved watch** clears the editor’s choice. macOS and the watch manage their Bluetooth bond.
 
-After the watch acknowledges the full transfer and sync, Deets asks for its Connect IQ watch-face list. A matching name shows that the watch lists a face with that name. Check the design on the watch to confirm which version is running. A missing name or unavailable inventory leaves installation unconfirmed. The exported face takes its name from the design. Edited designs may appear as separate entries because the native exporter uses a new application ID when the design changes to avoid stale watch resources.
+After the watch acknowledges the full transfer and sync, Deets asks for its Connect IQ watch-face list. A matching name shows that the watch lists a face with that name. Check the design on the watch to confirm which version is running. A missing name or unavailable inventory leaves installation unconfirmed. If the face is missing, reconnect the watch to Garmin Connect and check the watch-face picker again. The exported face takes its name from the design. Edited designs may appear as separate entries because the native exporter uses a new application ID when the design changes to avoid stale watch resources.
 
 ## Protocol reference and verification
 
@@ -28,9 +28,9 @@ Reference revision [Gadgetbridge 2026.11.1, 0a56a2c2a2e9c1ceb0b80703bd35b5cb28e5
 
 ## Physical acceptance
 
-A physical epix Pro (Gen 2) 47 mm on firmware 27.18 reported the final byte offset and acknowledged sync. The owner later confirmed that the transferred design appeared in the watch-face picker after turning the phone back on. Whether Garmin Connect triggered installation or the watch was still processing the transfer remains unconfirmed.
+A physical epix Pro (Gen 2) 47 mm on firmware 27.18 reported the final byte offset and acknowledged sync. On two sends, including the faster release build, the owner observed the face in the picker after the watch reconnected to the phone. Whether Garmin Connect triggered installation or the watch was still processing the transfer remains unconfirmed. The Mac sends the full signed programme over Bluetooth. An internet requirement has not been established.
 
-- With the phone off, USB disconnected and no face with the test design name installed, pair from the editor and send design A. Record the watch size, firmware, pairing prompts, transfer result, face-picker entry and what runs.
+- With USB disconnected and no face with the test design name installed, pair from the editor and send design A. Record the watch size, firmware, pairing prompts, transfer result, whether the phone was connected, and when the face appears. Check the face with the display fully awake to verify the day background.
 - With A active, send a visibly different design B once. Record whether B appears automatically and any watch action needed.
 - Interrupt a later upload. Check whether the previously active face still works, then retry.
 - Send again after disconnecting without repeating setup. Restart the watch while disconnected and record whether the face still runs.

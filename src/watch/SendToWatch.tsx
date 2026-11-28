@@ -121,9 +121,9 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
     }
 
     const candidate = watches?.find((watch) => watch.id === selected);
-    const summary = result && (result.syncAcknowledged
-        ? 'Transfer complete. Check the watch-face picker.'
-        : 'The watch received the file. Sync confirmation unavailable.');
+    const summary = result && (result.face === 'listed'
+        ? 'Transfer complete. Check the design in the watch-face picker.'
+        : 'The watch received the file. If the face is missing, reconnect the watch to Garmin Connect and check the watch-face picker again.');
     const progress = activity?.kind === 'send' && <div className="wireless-progress">
         <div className="wireless-progress-label">
             <span role="status">{activity.label}</span>
@@ -165,11 +165,11 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
             </div>}
             {remembered && supported && !canSend && !setup && <p>Select the matching watch size in the editor.</p>}
             {setup && <>
-                <p>Turn off your phone. On the watch, hold <strong>MENU → Connectivity → Phone → Pair Phone</strong>.</p>
+                <p>On the watch, hold <strong>MENU → Connectivity → Phone → Pair Phone</strong>.</p>
                 <p className="wireless-detail">Pairing with the Mac may replace your Garmin Connect pairing.</p>
                 {remembered && <button type="button" disabled={!!busy}
                     onClick={() => remember()}>Forget saved watch</button>}
-                {watches?.length === 0 && !busy && <p role="status">No watch found. Check Pair Phone and scan again.</p>}
+                {watches?.length === 0 && !busy && <p role="status">No watch found. Check Pair Phone and scan again. If it still doesn’t appear, temporarily turn off Bluetooth on your phone.</p>}
                 {!!watches?.length && <fieldset>
                     <legend>Nearby watches</legend>
                     {watches.map((watch) => <label key={watch.id}>

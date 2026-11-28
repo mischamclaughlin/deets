@@ -87,7 +87,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
                     exit(0)
                 }
             case let .send(id, _, _):
-                timeout(after: 55, "The selected watch did not connect. Bring it close, turn off the phone and retry.")
+                timeout(after: 55, "The selected watch did not connect. Bring it close and retry. If it still won’t connect, temporarily turn off Bluetooth on your phone.")
                 if let peripheral = manager.retrievePeripherals(withIdentifiers: [id]).first {
                     connect(peripheral)
                 } else {
