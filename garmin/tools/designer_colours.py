@@ -13,7 +13,8 @@ def colour_presets(value):
         raise ValueError("Keep at most 20 named colour presets.")
     result, identities, names = [], set(), set()
     for original in value:
-        if not isinstance(original, dict) or set(original) != {"id", "name", "colour"}:
+        required = {"id", "name", "colour"}
+        if not isinstance(original, dict) or not required <= original.keys() or original.keys() - required - {"nightColour"}:
             raise ValueError("Each colour preset needs an identifier, name and RGB colour.")
         identity, name = original["id"], original["name"]
         if not isinstance(identity, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", identity) or identity in identities:
@@ -22,8 +23,15 @@ def colour_presets(value):
             raise ValueError("Give each colour preset a unique name from 1 to 40 characters.")
         identities.add(identity)
         names.add(name.strip().casefold())
-        result.append({"id": identity, "name": name.strip(), "colour": colour_value(original["colour"])})
+        preset = {"id": identity, "name": name.strip(), "colour": colour_value(original["colour"])}
+        if "nightColour" in original:
+            preset["nightColour"] = colour_value(original["nightColour"])
+        result.append(preset)
     return result
+
+
+def preset_colour(preset, night=False):
+    return preset.get("nightColour", preset["colour"]) if night else preset["colour"]
 
 
 DEFAULT_ZONE_COLOURS = (0x4D9DE0, 0x35D7FF, 0x27813F, 0xFF7A00, 0xFF4D67)
@@ -82,10 +90,11 @@ def validate_zone_colours(original, result, registry):
         if palette_key not in original and links_key not in original:
             continue
         palette = original.get(palette_key)
+        night = palette_key == "nightZoneColours"
         if original["source"] not in ZONE_SOURCES or not isinstance(palette, list) or len(palette) != 5:
             raise ValueError("Zone charts need exactly five band colours per appearance.")
         result[palette_key] = [colour_value(value) for value in palette]
-        if base_link in original and any(colour != registry[original[base_link]] for colour in palette):
+        if base_link in original and palette != [preset_colour(registry[original[base_link]], night)] * 5:
             raise ValueError("The chart bands must match their linked colour preset.")
         if links_key not in original:
             continue
@@ -93,6 +102,7 @@ def validate_zone_colours(original, result, registry):
         if not isinstance(links, list) or len(links) != 5:
             raise ValueError("Zone charts need exactly five band preset links.")
         for index, identity in enumerate(links):
-            if identity is not None and (not isinstance(identity, str) or identity not in registry or palette[index] != registry[identity]):
+            if identity is not None and (not isinstance(identity, str) or identity not in registry or
+                                         palette[index] != preset_colour(registry[identity], night)):
                 raise ValueError("Each chart band must match its linked colour preset.")
         result[links_key] = list(links)

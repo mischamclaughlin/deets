@@ -44,11 +44,14 @@ export interface TextPreset extends TextDefaults {
     name: string;
 }
 export type ColourChannel = "day" | "night" | `day:zone:${0 | 1 | 2 | 3 | 4}` | `night:zone:${0 | 1 | 2 | 3 | 4}`;
+export type ColourPresetChannel = ColourChannel | "both";
 export const defaultZoneColours = [0x4D9DE0, 0x35D7FF, 0x27813F, 0xFF7A00, 0xFF4D67] as const;
 export interface ColourPreset {
     id: string;
     name: string;
     colour: number;
+    /** Legacy presets use colour for both appearances. */
+    nightColour?: number;
 }
 /** Portable, row-major, MSB-first monochrome coverage; at most 64 × 64 pixels. */
 export interface CustomIcon { name: string; width: number; height: number; bits: string; }

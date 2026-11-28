@@ -540,6 +540,32 @@ test("element day and night colours can be custom or linked to live colour prese
     assert.equal(current.elements[1].colour, 0xabcdef);
 });
 
+test("colour preset API applies both appearances to multiple elements atomically", async () => {
+    const headers = { "content-type": "application/json" };
+    const preset = { id: "accent", name: "Accent", colour: 0xff5500, nightColour: 0 };
+    const copied = await requestApi("/api/garmin/copy-element",
+        [Buffer.from(JSON.stringify({ scene, elementId: "time" }))], headers);
+    assert.equal(copied.status, 200);
+    const candidate = { ...(copied.body as unknown as WatchMapping).scene, colourPresets: [preset] };
+    const payload = { scene: candidate, channel: "both", presetId: preset.id };
+    const post = (selection: object) => requestApi("/api/garmin/element-colour-preset",
+        [Buffer.from(JSON.stringify({ ...payload, ...selection }))], headers);
+    for (const selection of [
+        {}, { elementId: "time", elementIds: ["time"] }, { elementIds: [] },
+        { elementIds: ["time", "time"] }, { elementIds: ["time", "missing"] },
+    ]) {
+        assert.equal((await post(selection)).status, 400);
+    }
+    const result = await post({ elementIds: ["time", "time-copy"] });
+    assert.equal(result.status, 200, JSON.stringify(result.body));
+    const updated = (result.body as unknown as WatchMapping).scene;
+    assert.deepEqual(updated.colourPresets, [preset]);
+    assert.deepEqual(updated.elements, candidate.elements.map((element) => ({
+        ...element, colour: preset.colour, nightColour: preset.nightColour,
+        colourPresetId: preset.id, nightColourPresetId: preset.id,
+    })));
+});
+
 test("colour APIs reject invalid RGB, links and origins", async () => {
     const headers = { "content-type": "application/json" };
     for (const colour of [-1, 0x1000000, true, "#ffffff"]) {

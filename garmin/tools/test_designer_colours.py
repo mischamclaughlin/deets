@@ -41,6 +41,37 @@ class ColourTests(unittest.TestCase):
             self.assertEqual({k: v for k, v in old.items() if k not in {"colour", "nightColour"}},
                              {k: v for k, v in new.items() if k not in {"colour", "nightColour"}})
 
+    def test_paired_preset_applies_both_appearances_and_preserves_independent_override(self):
+        preset = {**self.presets()[0], "nightColour": 0}
+        scene = actions.set_colour_presets(self.scene(), [preset])
+        scene = actions.copy_element(scene, "time")
+        before = copy.deepcopy(scene)
+        linked = actions.set_elements_colour_preset(scene, ["time", "time-copy"], "both", "accent")
+        self.assertEqual(scene, before)
+        self.assertEqual(linked["colourPresets"], [preset])
+        for element in linked["elements"]:
+            self.assertEqual((element["colour"], element["nightColour"]), (preset["colour"], 0))
+            self.assertEqual(element["colourPresetId"], "accent")
+            self.assertEqual(element["nightColourPresetId"], "accent")
+        for night, colour in ((False, preset["colour"]), (True, 0)):
+            self.assertEqual({op["colour"] for op in bridge.layout({"scene": linked, "night": night})["ops"]},
+                             {device_colour(colour)})
+
+        detached = actions.set_element_colour(linked, "time", "night", 0x123456)
+        edited = actions.set_colour_presets(detached, [{**preset, "colour": 0x456789, "nightColour": 0xABCDE0}])
+        self.assertEqual([element["colour"] for element in edited["elements"]], [0x456789, 0x456789])
+        self.assertEqual([element["nightColour"] for element in edited["elements"]], [0x123456, 0xABCDE0])
+        self.assertNotIn("nightColourPresetId", edited["elements"][0])
+        self.assertEqual(edited["elements"][1]["nightColourPresetId"], "accent")
+
+    def test_invalid_preset_bulk_selection_is_atomic(self):
+        scene = actions.set_colour_presets(self.scene(), self.presets())
+        before = copy.deepcopy(scene)
+        for selection in (None, "time", [], ["time", "time"], ["time", "missing"], ["time", []], ["time"] * 41):
+            with self.subTest(selection=selection), self.assertRaises(ValueError):
+                actions.set_elements_colour_preset(scene, selection, "both", "accent")
+        self.assertEqual(scene, before)
+
     def test_custom_and_null_detach_only_the_selected_channel(self):
         scene = actions.set_colour_presets(self.scene(), self.presets())
         scene = actions.set_element_colour_preset(scene, "time", "day", "accent")
@@ -100,9 +131,10 @@ class ColourTests(unittest.TestCase):
         for value in (True, False, -1, 0x1000000, 1.5, "#ffffff", None, []):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 actions.set_element_colour(original, "time", "day", value)
-            with self.subTest(preset_value=value), self.assertRaises(ValueError):
-                colours.colour_presets([{**self.presets()[0], "colour": value}])
-        for channel in (None, [], "evening"):
+            for key in ("colour", "nightColour"):
+                with self.subTest(preset_value=value, key=key), self.assertRaises(ValueError):
+                    colours.colour_presets([{**self.presets()[0], key: value}])
+        for channel in (None, [], "evening", "both"):
             with self.assertRaises(ValueError):
                 actions.set_element_colour(original, "time", channel, 0)
         for identity in (None, [], "missing"):

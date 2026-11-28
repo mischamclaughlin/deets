@@ -261,9 +261,9 @@ def validate_scene(payload):
     if "textPresets" in payload or "defaultTextPresetId" in payload:
         from designer_typography import text_presets
         presets = text_presets(payload.get("textPresets"), payload.get("defaultTextPresetId"))
-    from designer_colours import colour_presets
+    from designer_colours import colour_presets, preset_colour
     colours = colour_presets(payload.get("colourPresets", []))
-    colour_registry = {preset["id"]: preset["colour"] for preset in colours}
+    colour_registry = {preset["id"]: preset for preset in colours}
     pack = scene_font_pack(payload)
     elements, identifiers = [], set()
     required = {"id", "source", "font", "x", "y", "width", "align", "colour", "nightColour", "visible"}
@@ -393,7 +393,7 @@ def validate_scene(payload):
                 preset_id = original[link_key]
                 if not isinstance(preset_id, str) or preset_id not in colour_registry:
                     raise ValueError("Choose an existing named colour preset.")
-                if original[value_key] != colour_registry[preset_id]:
+                if original[value_key] != preset_colour(colour_registry[preset_id], value_key == "nightColour"):
                     raise ValueError("The element colour does not match its linked colour preset.")
         result = {"id": identity, "source": source, "font": font, "x": x, "y": y,
                   "width": width, "height": height, "align": original["align"], "colour": colour,

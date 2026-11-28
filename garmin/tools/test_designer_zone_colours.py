@@ -41,15 +41,17 @@ class ZoneColourTests(unittest.TestCase):
     def test_band_presets_update_live_and_detach_without_recolouring_other_bands(self):
         scene = self.scene()
         identity = scene["elements"][0]["id"]
-        preset = {"id": "accent", "name": "Accent", "colour": 0x123456}
+        preset = {"id": "accent", "name": "Accent", "colour": 0x123456, "nightColour": 0x013579}
         scene = set_colour_presets(scene, [preset])
         scene = set_element_colour_preset(scene, identity, "day:zone:2", "accent")
         scene = set_element_colour_preset(scene, identity, "night:zone:3", "accent")
         before = copy.deepcopy(scene)
-        changed = set_colour_presets(scene, [{**preset, "colour": 0xFEDCBA}])
+        self.assertEqual(scene["elements"][0]["zoneColours"][2], 0x123456)
+        self.assertEqual(scene["elements"][0]["nightZoneColours"][3], 0x013579)
+        changed = set_colour_presets(scene, [{**preset, "colour": 0xFEDCBA, "nightColour": 0}])
         self.assertEqual(scene, before)
         self.assertEqual(changed["elements"][0]["zoneColours"][2], 0xFEDCBA)
-        self.assertEqual(changed["elements"][0]["nightZoneColours"][3], 0xFEDCBA)
+        self.assertEqual(changed["elements"][0]["nightZoneColours"][3], 0)
         detached = set_colour_presets(changed, [])
         self.assertEqual(detached["elements"][0]["zoneColours"], changed["elements"][0]["zoneColours"])
         self.assertNotIn("zoneColourPresetIds", detached["elements"][0])
@@ -70,6 +72,23 @@ class ZoneColourTests(unittest.TestCase):
         scene = set_element_colour(scene, identity, "day:zone:1", 0)
         self.assertEqual(scene["elements"][0]["zoneColours"], [0xFEDCBA, 0, 0xFEDCBA, 0xFEDCBA, 0xFEDCBA])
         self.assertNotIn("colourPresetId", scene["elements"][0])
+
+    def test_paired_whole_chart_preset_exports_distinct_day_and_night_bands(self):
+        scene = self.scene()
+        identity = scene["elements"][0]["id"]
+        preset = {"id": "accent", "name": "Accent", "colour": 0x123456, "nightColour": 0x654321}
+        prepared = set_colour_presets(scene, [preset])
+        selected = set_element_colour_preset(prepared, identity, "both", "accent")
+        chart = selected["elements"][0]
+        self.assertEqual(chart["zoneColours"], [0x123456] * 5)
+        self.assertEqual(chart["nightZoneColours"], [0x654321] * 5)
+        self.assertNotEqual(bridge.mapping(prepared), bridge.mapping(selected))
+        with tempfile.TemporaryDirectory() as temporary:
+            project = export_fixtures.DesignerExportTests().project(temporary)
+            designer_export.prepare_scene_project(project, selected)
+            native = (project / "source/DesignerView.mc").read_text()
+            rows = json.loads(re.search(r"private var _elements as Array<Array> = (.*);", native).group(1))
+            self.assertEqual(rows[0][23:25], [[0x123456] * 5, [0x654321] * 5])
 
     def test_native_export_keeps_both_palettes_and_palette_edits_invalidate_mapping(self):
         for source in ("heartZones", "temperatureZones"):

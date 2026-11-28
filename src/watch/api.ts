@@ -1,6 +1,6 @@
 import type { NearbyWatch, RememberedWatch, WirelessEvent } from "../../shared/wireless-sync.ts";
 import type { PreviewScenario } from "./preview-scenario.ts";
-import type { ActivityAddOptions, ActivitySource, ClockSource, DateSource, ColourChannel, ColourPreset, DividerSymbol, Device, Scene, TextDefaults, TextPreset, Typography, WatchMapping } from "../../shared/scene.ts";
+import type { ActivityAddOptions, ActivitySource, ClockSource, DateSource, ColourChannel, ColourPreset, ColourPresetChannel, DividerSymbol, Device, Scene, TextDefaults, TextPreset, Typography, WatchMapping } from "../../shared/scene.ts";
 import type { EditorLayout } from "./editor-layout.ts";
 import type { GridSettings } from "./grid.ts";
 import { preparedMapping, rememberMapping } from "./mapping-cache.ts";
@@ -194,8 +194,11 @@ export const setColourPresets = (scene: Scene, presets: ColourPreset[], signal?:
 export const setElementColour = (scene: Scene, elementId: string, channel: ColourChannel, colour: number, signal?: AbortSignal) =>
     post<WatchMapping>("element-colour", { scene, elementId, channel, colour }, signal);
 
-export const setElementColourPreset = (scene: Scene, elementId: string, channel: ColourChannel, presetId: string | null, signal?: AbortSignal) =>
+export const setElementColourPreset = (scene: Scene, elementId: string, channel: ColourPresetChannel, presetId: string | null, signal?: AbortSignal) =>
     post<WatchMapping>("element-colour-preset", { scene, elementId, channel, presetId }, signal);
+
+export const setElementsColourPreset = (scene: Scene, elementIds: readonly string[], channel: ColourPresetChannel, presetId: string | null, signal?: AbortSignal) =>
+    post<WatchMapping>("element-colour-preset", { scene, elementIds, channel, presetId }, signal);
 
 export const addDate = (scene: Scene, signal?: AbortSignal) =>
     post<WatchMapping>("add", { scene, source: "numericDate" }, signal);

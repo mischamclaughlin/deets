@@ -222,13 +222,16 @@ rejected without replacing the accepted scene.
 
 ## Colours
 
-Each selected element has independent **Day colour** and **Night colour**
-controls, with a colour picker and RGB hex input. Build named **Colour presets**
-in the left sidebar; the list starts empty and edits save automatically.
-Choose a preset separately for either channel to link it. Preset edits update
-all linked elements and copies. **Custom** detaches just that channel and keeps
-its current colour. Deleting a preset detaches its users without changing their
-colours. The seconds ring uses the chosen colour for its existing tick shades.
+Each named preset in **Styles → Colour presets** has a Day colour and a
+Night colour. Choose **Apply to all elements** to link both colours to every
+existing element, including the bands of zone charts. The inspector can link
+both appearances for a single element or a multi-selection in one step.
+Existing single-colour presets start with the same colour for both appearances.
+
+Individual elements and chart bands can still use a different preset or a
+custom colour for either appearance. Preset edits update linked colours.
+Choose **Custom** to unlink an appearance and retain its current colour.
+Deleting a preset retains the colours of its former links.
 
 Canvas settings provide independent **Day background** and **Night background**
 pickers and hex inputs. Night is used when the watch face enters low power and

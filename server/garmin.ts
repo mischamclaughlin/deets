@@ -274,7 +274,7 @@ export function garmin(): Plugin {
                     ? ["scene", "mapping", "grid", "layout"]
                     : colourPresets ? ["scene", "presets"]
                         : elementColour ? ["scene", "elementId", "channel", "colour"]
-                        : elementColourPreset ? ["scene", "elementId", "channel", "presetId"]
+                        : elementColourPreset ? ["scene", "elementId", "elementIds", "channel", "presetId"]
                         : presets ? ["scene", "presets", "defaultPresetId"]
                         : applyPreset ? ["scene", "elementId", "presetId"]
                         : defaults ? ["scene", "defaults"]
@@ -297,7 +297,8 @@ export function garmin(): Plugin {
                     (deviceChange && !("device" in payload)) ||
                     (colourPresets && !("presets" in payload)) ||
                     (elementColour && (!("elementId" in payload) || !("channel" in payload) || !("colour" in payload))) ||
-                    (elementColourPreset && (!("elementId" in payload) || !("channel" in payload) || !("presetId" in payload))) ||
+                    (elementColourPreset && (("elementId" in payload) === ("elementIds" in payload) ||
+                        !("channel" in payload) || !("presetId" in payload))) ||
                     (presets && (!("presets" in payload) || !("defaultPresetId" in payload))) ||
                     (applyPreset && (!("elementId" in payload) || !("presetId" in payload))) ||
                     (defaults && !("defaults" in payload)) ||

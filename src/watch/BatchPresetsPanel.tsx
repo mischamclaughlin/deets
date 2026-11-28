@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type SetStateAction } from "react";
 import { isEditableTextSource, type Scene } from "../../shared/scene.ts";
 import { applyBatchPreset, type BatchPreset } from "./batch-presets.ts";
 import { textPresets } from "./text-presets.ts";
 
 export function BatchPresetsPanel({ scene, ids, onSceneChange }: {
-    scene: Scene; ids: string[]; onSceneChange: (scene: Scene) => void;
+    scene: Scene; ids: string[]; onSceneChange: (scene: SetStateAction<Scene>) => void;
 }) {
     const [pending, setPending] = useState<BatchPreset>();
     const [error, setError] = useState<string>();
@@ -16,7 +16,7 @@ export function BatchPresetsPanel({ scene, ids, onSceneChange }: {
         void applyBatchPreset(scene, ids, pending, controller.signal).then((next) => {
             if (controller.signal.aborted) return;
             setPending(undefined);
-            onSceneChange(next);
+            onSceneChange((current) => current === scene ? next : current);
         }).catch((failure) => {
             if (controller.signal.aborted) return;
             setPending(undefined);
@@ -36,8 +36,8 @@ export function BatchPresetsPanel({ scene, ids, onSceneChange }: {
                 {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
             </select>
         </label>}
-        {(["day", "night"] as const).map((channel) => <label key={channel} className="font-choice">
-            {channel === "day" ? "Day" : "Night"} colour preset
+        {([["both", "Day and Night"], ["day", "Day"], ["night", "Night"]] as const).map(([channel, appearance]) => <label key={channel} className="font-choice">
+            {appearance} colour preset
             <select value="" disabled={!!pending || !scene.colourPresets?.length}
                 onChange={(event) => choose({ kind: "colour", channel, presetId: event.target.value === "__custom__" ? null : event.target.value })}>
                 <option value="" disabled>Choose preset…</option>

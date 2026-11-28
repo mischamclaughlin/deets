@@ -226,10 +226,15 @@ def dispatch(request):
             raise ValueError("Choose a scene, element, colour channel and RGB colour.")
         return layout({"scene": set_element_colour(payload["scene"], payload["elementId"], payload["channel"], payload["colour"])})
     if operation == "element-colour-preset":
-        from designer_actions import set_element_colour_preset
-        if set(payload) != {"scene", "elementId", "channel", "presetId"}:
-            raise ValueError("Choose a scene, element, colour channel and named colour preset.")
-        return layout({"scene": set_element_colour_preset(payload["scene"], payload["elementId"], payload["channel"], payload["presetId"])})
+        from designer_actions import set_elements_colour_preset
+        required = {"scene", "channel", "presetId"}
+        if set(payload) == required | {"elementId"}:
+            element_ids = [payload["elementId"]]
+        elif set(payload) == required | {"elementIds"}:
+            element_ids = payload["elementIds"]
+        else:
+            raise ValueError("Choose a scene, elements, colour channel and named colour preset.")
+        return layout({"scene": set_elements_colour_preset(payload["scene"], element_ids, payload["channel"], payload["presetId"])})
     if operation == "text-presets":
         from designer_actions import set_text_presets
         if set(payload) != {"scene", "presets", "defaultPresetId"}:

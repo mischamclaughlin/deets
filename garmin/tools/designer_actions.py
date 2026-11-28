@@ -115,25 +115,28 @@ def apply_text_preset(scene, element_id, preset_id):
 
 
 def set_colour_presets(scene, presets):
-    from designer_colours import colour_presets, set_channel
+    from designer_colours import colour_presets, preset_colour, set_channel
     scene = validate_scene(scene)
     checked = colour_presets(presets)
-    registry = {preset["id"]: preset["colour"] for preset in checked}
+    registry = {preset["id"]: preset for preset in checked}
     edited = copy.deepcopy(scene)
     edited["colourPresets"] = checked
     for element in edited["elements"]:
-        for value_key, link_key in (("colour", "colourPresetId"), ("nightColour", "nightColourPresetId")):
-            if link_key not in element:
-                continue
-            preset_id = element[link_key]
-            if preset_id in registry:
-                set_channel(element, "day" if value_key == "colour" else "night", registry[preset_id], preset_id)
-            else:
-                element.pop(link_key)
-        for appearance, links_key in (("day", "zoneColourPresetIds"), ("night", "nightZoneColourPresetIds")):
-            for index, preset_id in enumerate(list(element.get(links_key, []))):
-                if preset_id is not None:
-                    set_channel(element, f"{appearance}:zone:{index}", registry.get(preset_id), preset_id if preset_id in registry else None)
+        for appearance, link_key, band_links in (("day", "colourPresetId", "zoneColourPresetIds"),
+                                                ("night", "nightColourPresetId", "nightZoneColourPresetIds")):
+            night = appearance == "night"
+            if link_key in element:
+                identity = element[link_key]
+                preset = registry.get(identity)
+                if preset is None:
+                    element.pop(link_key)
+                else:
+                    set_channel(element, appearance, preset_colour(preset, night), identity)
+            for index, identity in enumerate(list(element.get(band_links, []))):
+                if identity is not None:
+                    preset = registry.get(identity)
+                    set_channel(element, f"{appearance}:zone:{index}",
+                                preset_colour(preset, night) if preset else None, identity if preset else None)
     return validate_scene(edited)
 
 
@@ -148,17 +151,28 @@ def set_element_colour(scene, element_id, channel, colour):
 
 
 def set_element_colour_preset(scene, element_id, channel, preset_id):
-    from designer_colours import set_channel
-    scene = validate_scene(scene)
-    edited = copy.deepcopy(scene)
-    _, target = _target(edited, element_id)
-    if preset_id is None:
-        set_channel(target, channel)
-    else:
+    return set_elements_colour_preset(scene, [element_id], channel, preset_id)
+
+
+def set_elements_colour_preset(scene, element_ids, channel, preset_id):
+    from designer_colours import colour_channel, preset_colour, set_channel
+    if (not isinstance(element_ids, list) or not 1 <= len(element_ids) <= 40 or
+            any(not isinstance(identity, str) for identity in element_ids) or len(set(element_ids)) != len(element_ids)):
+        raise ValueError("Choose one or more distinct existing elements.")
+    channels = ("day", "night") if channel == "both" else (channel,)
+    for appearance in channels:
+        colour_channel(appearance)
+    edited = validate_scene(scene)
+    targets = [_target(edited, identity)[1] for identity in element_ids]
+    preset = None
+    if preset_id is not None:
         if not isinstance(preset_id, str):
             raise ValueError("Choose an existing named colour preset.")
-        preset = next((preset for preset in scene.get("colourPresets", []) if preset["id"] == preset_id), None)
+        preset = next((preset for preset in edited.get("colourPresets", []) if preset["id"] == preset_id), None)
         if preset is None:
             raise ValueError("Choose an existing named colour preset.")
-        set_channel(target, channel, preset["colour"], preset_id)
+    for appearance in channels:
+        colour = preset_colour(preset, appearance.startswith("night")) if preset else None
+        for target in targets:
+            set_channel(target, appearance, colour, preset_id)
     return validate_scene(edited)
