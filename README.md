@@ -4,6 +4,16 @@ Deets is a local editor for Garmin watch faces. Arrange clocks, dates, live
 readings, graphs and your own icons on a native-pixel canvas, then export the
 design as a Garmin `.prg`.
 
+## Screenshots
+
+### Deets: preview mode
+
+![Deets picture: light theme, preview mode](./public/screenshots/deets-light-preview.png)
+
+### Deets: edit mode
+
+![Deets picture: dark theme, edit mode](./public/screenshots/deets-dark-edit.png)
+
 ## Run locally
 
 Install Node.js 26, Python 3 and ImageMagick (`magick`), then run:
