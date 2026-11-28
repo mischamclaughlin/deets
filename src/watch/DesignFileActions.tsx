@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { maxDesignBytes, prepareDesign, serialiseDesign, type DesignDocument } from './design-file.ts';
 import { maxPrgBytes, readPrgDesign } from './prg-design.ts';
+import { FileActionFeedback } from './FileActionFeedback.tsx';
 import './GarminExportButton.css';
 
 export function DesignFileActions({ scene, grid, layout, revision, disabled, onImport }: DesignDocument & {
@@ -35,7 +36,7 @@ export function DesignFileActions({ scene, grid, layout, revision, disabled, onI
             if (current.current.scene !== snapshot.scene || current.current.grid !== snapshot.grid || current.current.layout !== snapshot.layout || current.current.revision !== snapshot.revision)
                 throw new Error('Your design changed during import. Import the file again.');
             onImport(document);
-            setMessage(`Imported ${document.scene.name}. Choose Save design to add it to your library.`);
+            setMessage(`Imported “${document.scene.name}”.`);
         } catch (failure) {
             if (controller.signal.aborted) return;
             setError(true);
@@ -60,6 +61,8 @@ export function DesignFileActions({ scene, grid, layout, revision, disabled, onI
                 event.target.value = '';
                 if (file) void importFile(file);
             }} />
-        {message && <div className="garmin-export-feedback"><p role={error ? 'alert' : 'status'}>{message}</p></div>}
+        {message && <FileActionFeedback error={error} dismiss={busy ? undefined : () => setMessage('')}>
+            <p role={error ? 'alert' : 'status'}>{message}</p>
+        </FileActionFeedback>}
     </div>;
 }

@@ -11,6 +11,7 @@ import { WatchDeviceFrame } from "./WatchDeviceFrame.tsx";
 import { CanvasSettingsMenu } from "./CanvasSettingsMenu.tsx";
 import { isPreviewStrap, strapFinishes, type PreviewStrap } from "./preview-strap.ts";
 import { EditZoomControl, EditZoomStage } from "./EditZoom.tsx";
+import { WorkspaceFileActions } from "./FileActionFeedback.tsx";
 import "./workspace.css";
 
 type Props = ComponentProps<typeof WatchCanvas> & {
@@ -78,9 +79,7 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
                         <WorkspaceIcon kind="moon" />
                     </button>
                 </div>
-                <div className="workspace-file-actions" role="group" aria-label="Import and export">
-                    {fileActions}
-                </div>
+                <WorkspaceFileActions>{fileActions}</WorkspaceFileActions>
             </header>
             {preview && <>
                 <div className="preview-controls" role="group" aria-label="Watch preview">

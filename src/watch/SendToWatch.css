@@ -18,18 +18,7 @@
 .wireless-dialog fieldset input[type="radio"] { flex: none; width: auto; margin: 0; padding: 0; accent-color: var(--accent); }
 .wireless-watch { justify-content: space-between; flex-wrap: wrap; }
 .wireless-watch span { color: var(--muted); }
-.wireless-result { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
-.wireless-result p { margin: 4px 0 0; }
 .wireless-dialog .wireless-dialog-actions { margin-top: 14px; }
-.wireless-sync .wireless-feedback {
-    background: var(--workspace-surface);
-    border-color: var(--workspace-border);
-    color: var(--workspace-text);
-}
-.wireless-sync .garmin-export-feedback [role="alert"] { color: var(--danger); }
-
-.wireless-sync .wireless-feedback:has(.wireless-progress) { display: block; }
-.wireless-feedback .wireless-progress { padding: 10px 12px; }
 .wireless-progress-label {
     display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
     font-size: 12px; line-height: 1.4;

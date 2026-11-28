@@ -4,6 +4,7 @@ import type { EditorLayout } from "./editor-layout.ts";
 import type { GridSettings } from "./grid.ts";
 import { downloadFile } from "./download-file.ts";
 import { exportGarmin } from "./api.ts";
+import { FileActionFeedback } from "./FileActionFeedback.tsx";
 import "./GarminExportButton.css";
 
 export function GarminExportButton({ scene, grid, layout, disabled = false }: { scene: Scene; grid: GridSettings; layout?: EditorLayout; disabled?: boolean }) {
@@ -40,11 +41,12 @@ export function GarminExportButton({ scene, grid, layout, disabled = false }: { 
                 <path d="M12 3v12m-4-4 4 4 4-4M4 16v5h16v-5" />
             </svg>
         </button>
-        <div className="garmin-export-feedback">
-            <p role="status">{exporting ? "Compiling the design you selected. You can keep editing."
-                : result?.filename ? <>{result.filename} · Download started. Copy to GARMIN/APPS on your watch.{result.scene !== scene && " Canvas changed — export again for the latest design."}</>
-                    : ""}</p>
+        {(exporting || result) && <FileActionFeedback error={!!result?.error}
+            dismiss={exporting ? undefined : () => setResult(undefined)}>
+            {exporting && <p role="status">Compiling Garmin export…</p>}
+            {result?.filename && <p role="status">Download started for {result.filename}.
+                {result.scene !== scene && " Export again to include your latest canvas changes."}</p>}
             {result?.error && <p role="alert">{result.error}</p>}
-        </div>
+        </FileActionFeedback>}
     </div>;
 }

@@ -165,8 +165,6 @@
 .canvas-shortcuts kbd { border-color: var(--workspace-border); color: var(--workspace-text); }
 .watch-workspace button:focus-visible { outline-color: var(--workspace-accent); }
 .garmin-export-button { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
-.garmin-export-feedback { border-color: var(--workspace-border); background: var(--workspace-surface); color: var(--workspace-text); box-shadow: 0 4px 16px #211f1c66; }
-.garmin-export-feedback [role="alert"] { color: var(--danger); }
 
 @media (hover: hover) {
     .watch-sidebar button:where(:not([aria-pressed="true"], [aria-current="page"], .design-primary)):not(:disabled):hover { border-color: var(--border-strong); background: var(--overlay); color: var(--accent-text); }

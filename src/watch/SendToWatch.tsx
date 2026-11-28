@@ -4,6 +4,7 @@ import { bluetoothProducts } from '../../shared/wireless-sync.ts';
 import type { NearbyWatch, RememberedWatch, WirelessEvent } from '../../shared/wireless-sync.ts';
 import { discoverWatches, sendWirelessDesign } from './api.ts';
 import { watchNames } from './watch-names.ts';
+import { FileActionFeedback } from './FileActionFeedback.tsx';
 import './SendToWatch.css';
 
 const watchPreference = 'deets-bluetooth-watch-v1';
@@ -120,12 +121,9 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
     }
 
     const candidate = watches?.find((watch) => watch.id === selected);
-    const summary = result && (result.face === 'listed'
-        ? `The watch lists “${result.designName}”.`
-        : result.face === 'missing'
-            ? `The watch didn’t list “${result.designName}” after transfer.`
-            : `“${result.designName}” transferred. Installation unconfirmed.`);
-    const instructions = result && 'On the watch, hold MENU → Watch Face and look for the new design. Choose Apply if needed.';
+    const summary = result && (result.syncAcknowledged
+        ? 'Transfer complete. Check the watch-face picker.'
+        : 'The watch received the file. Sync confirmation unavailable.');
     const progress = activity?.kind === 'send' && <div className="wireless-progress">
         <div className="wireless-progress-label">
             <span role="status">{activity.label}</span>
@@ -138,6 +136,14 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
         </div>
     </div>;
 
+    const feedback = (activity || summary || error) && <FileActionFeedback inline={dialogueOpen} error={!!error}
+        dismiss={activity ? undefined : () => { setResult(undefined); setError(''); }}>
+        {activity?.kind === 'send' && progress}
+        {activity?.kind === 'scan' && <p role="status">{activity.label}</p>}
+        {!activity && summary && <p role="status">{summary}</p>}
+        {error && <p role="alert">{error}</p>}
+    </FileActionFeedback>;
+
     return <div className="wireless-sync">
         <button type="button" className="workspace-file-button wireless-send" onClick={clickSend}
             disabled={!!busy || disabled} aria-haspopup={canSend ? undefined : 'dialog'}
@@ -145,13 +151,7 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
         {remembered && <button type="button" className="workspace-file-button wireless-settings" disabled={!!busy}
             onClick={() => { snapshot.current = structuredClone(scene); open(); }} aria-label="Manage watch"
             aria-haspopup="dialog" aria-expanded={dialogueOpen} data-tooltip="Manage watch">⋯</button>}
-        {!dialogueOpen && (activity || summary || error) && <div className="garmin-export-feedback wireless-feedback">
-            {progress}
-            {activity?.kind === 'scan' && <p role="status">{activity.label}</p>}
-            {!activity && summary && <p role="status">{summary}</p>}
-            {!activity && instructions && <p>{instructions}</p>}
-            {error && <p role="alert">{error}</p>}
-        </div>}
+        {!dialogueOpen && feedback}
         <dialog ref={dialogue} className="design-name-dialog wireless-dialog" aria-labelledby={title}
             onClose={() => setDialogueOpen(false)}>
             <header className="wireless-dialog-header">
@@ -179,12 +179,7 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
                     </label>)}
                 </fieldset>}
             </>}
-            {dialogueOpen && (activity || summary) && <div className="wireless-result">
-                {progress}
-                {!progress && <strong role="status">{activity?.label || summary}</strong>}
-                {!activity && instructions && <p className="wireless-detail">{instructions}</p>}
-            </div>}
-            {error && <p role="alert">{error}</p>}
+            {dialogueOpen && feedback}
             <div className="design-name-actions wireless-dialog-actions">
                 {setup && remembered && <button type="button" disabled={!!busy}
                     onClick={() => { setChangingWatch(false); setWatches(undefined); setSelected(''); }}>Back</button>}

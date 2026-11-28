@@ -75,7 +75,7 @@ try {
                 input.files = transfer.files;
                 input.dispatchEvent(new Event('change', {bubbles:true}));
             })()`);
-            await waitFor(`${query('.design-transfer')}?.getAttribute('aria-busy')==='false' && ${query('.design-transfer [role=status]')}?.textContent.startsWith('Imported ')`);
+            await waitFor(`${query('.design-transfer')}?.getAttribute('aria-busy')==='false' && [...document.querySelectorAll('.file-action-notices [role=status]')].some(e=>e.textContent.startsWith('Imported '))`);
         }
         let sequence = 0;
         async function download(suffix: string, start: () => Promise<void>) {
@@ -87,7 +87,7 @@ try {
             while (Date.now() < deadline) {
                 const name = (await readdir(directory)).find(file => file.endsWith(suffix));
                 if (name) return { name, bytes: await readFile(join(directory, name)) };
-                const error = await evaluate(`${query('.garmin-export [role=alert]')}?.textContent`);
+                const error = await evaluate(`${query('.file-action-notices [role=alert]')}?.textContent`);
                 if (error) throw new Error(String(error));
                 await delay(100);
             }
@@ -102,6 +102,7 @@ try {
         const row = (source: string, control = '.element-choice') => `[data-layer-id="${id(source)}"] ${control}`;
         await save('Baseline');
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
+        await waitFor("!document.querySelector('.file-action-notice')");
         await click(row('steps'));
         await fill('.group-create input', 'Activity');
         await textButton('Create group');
@@ -113,9 +114,9 @@ try {
         await fill('.group-create input', 'Clock');
         await textButton('Create group');
         await click(row('time', '.layer-lock'));
-        await textButton('Undo');
+        await click(label('Undo'));
         await waitFor(query(row('time', '.layer-lock')) + ".getAttribute('aria-pressed')==='false'");
-        await textButton('Redo');
+        await click(label('Redo'));
         await click(label('Add horizontal line'));
         await save('Trail');
         const baseline = await backup();
@@ -158,8 +159,8 @@ try {
             if (element.source === 'stepsWeek') return { ...element, y: element.y + 1 };
             return element;
         }) } });
-        await textButton('Undo');
-        await textButton('Undo');
+        await click(label('Undo'));
+        await click(label('Undo'));
         await evaluate(query('.watch-editor') + ".dispatchEvent(new KeyboardEvent('keydown', { bubbles:true, key:'Escape' }))");
         async function openTrail() {
             await click(label('Saved designs'));
@@ -195,6 +196,9 @@ try {
             await textButton('Cancel');
         });
         await importFile(json.name, json.bytes);
+        const importNotice = "[...document.querySelectorAll('.file-action-notice')].find(e=>e.textContent.startsWith('Imported '))";
+        await clickElement(`(${importNotice})?.querySelector('button')`);
+        await waitFor(`!(${importNotice})`);
         assert.deepEqual(await backup(), dirty);
         await openTrail();
         const second = await cdp.request('Target.createTarget', { url });
