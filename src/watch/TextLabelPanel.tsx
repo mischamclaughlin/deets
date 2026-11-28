@@ -1,3 +1,4 @@
+import { SettingsGroup } from "./SettingsGroup.tsx";
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { Scene } from '../../shared/scene.ts';
 import { setLabelText } from './api.ts';
@@ -39,8 +40,7 @@ export function TextLabelPanel({ scene, elementId, onSceneChange }: {
             }
         }
     }
-    return <section aria-labelledby="custom-text-heading" aria-busy={busy}>
-        <h2 id="custom-text-heading">Custom text</h2>
+    return <SettingsGroup title="Custom text" busy={busy}>
         <form onSubmit={(event) => { event.preventDefault(); void apply(); }}>
             <label className="font-choice" htmlFor="custom-text-value">Text
                 <input id="custom-text-value" type="text" value={text} maxLength={80} disabled={busy}
@@ -57,5 +57,5 @@ export function TextLabelPanel({ scene, elementId, onSceneChange }: {
             <button className="font-upload" type="submit" disabled={busy || text === (element.text ?? '')}>{busy ? 'Applying…' : 'Apply text'}</button>
         </form>
         {error && <p id="custom-text-error" className="typography-status" role="alert">{error}</p>}
-    </section>;
+    </SettingsGroup>;
 }

@@ -1,3 +1,4 @@
+import { SettingsGroup } from "./SettingsGroup.tsx";
 import type { Scene } from "../../shared/scene.ts";
 import { moveLayer, type LayerAction } from "./layers.ts";
 import { useLayerChange } from "./useLayerChange.ts";
@@ -32,7 +33,7 @@ export function LayerPanel({ scene, layout, elementId, disabled, onSceneChange }
     const index = scene.elements.findIndex((element) => element.id === elementId);
     const { apply, busy, message, error } = useLayerChange(scene, onSceneChange, layout);
 
-    return <div className="layer-panel" role="group" aria-label="Layer order">
+    return <SettingsGroup title="Layer order" busy={busy}>
         <div className="layer-toolbar">
             <div className="control-heading"><span>Layer</span>
                 <output aria-label="Layer position" aria-live="polite">{index < 0 ? "–" : `${scene.elements.length - index} of ${scene.elements.length}`}</output>
@@ -45,5 +46,5 @@ export function LayerPanel({ scene, layout, elementId, disabled, onSceneChange }
             </div>
         </div>
         {message && <p className={error ? "typography-status" : "layers-announcement"} role={error ? "alert" : "status"}>{message}</p>}
-    </div>;
+    </SettingsGroup>;
 }

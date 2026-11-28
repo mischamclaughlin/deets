@@ -1,3 +1,4 @@
+import { SettingsGroup } from "./SettingsGroup.tsx";
 import { useEffect, useState, type SetStateAction } from "react";
 import { defaultZoneColours, type ColourChannel, type ColourPresetChannel, type Scene } from "../../shared/scene.ts";
 import { setElementColour, setElementColourPreset } from "./api.ts";
@@ -47,8 +48,7 @@ export function ElementColourPanel({ scene, elementId, onSceneChange }: {
     const pairedId = element.colourPresetId === element.nightColourPresetId ? element.colourPresetId : undefined;
     const pairedChange = pending.find((item) => item.channel === "both");
     const pairedChoice = pairedChange?.kind === "preset" ? pairedChange.presetId ?? "" : pairedId ?? "";
-    return <section aria-labelledby="element-colours-heading">
-        <h2 id="element-colours-heading">Colours</h2>
+    return <SettingsGroup title="Colours">
         {!!presets.length && <label className="font-choice">
             Day and Night preset
             <select value={pairedChoice} disabled={pending.length > 0}
@@ -93,5 +93,5 @@ export function ElementColourPanel({ scene, elementId, onSceneChange }: {
         <TextBackgroundControls scene={scene} elementId={elementId} onSceneChange={onSceneChange} />
         {pending.length > 0 && !error && <p className="typography-status" role="status">Updating colours…</p>}
         {error && <p className="typography-status" role="alert">{error}</p>}
-    </section>;
+    </SettingsGroup>;
 }

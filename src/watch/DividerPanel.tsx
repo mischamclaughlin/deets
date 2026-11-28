@@ -1,3 +1,4 @@
+import { SettingsGroup } from "./SettingsGroup.tsx";
 import { useEffect, useState } from "react";
 import type { DividerSymbol, Scene } from "../../shared/scene.ts";
 import { setDividerSymbol } from "./api.ts";
@@ -33,8 +34,7 @@ export function DividerPanel({ scene, elementId, onSceneChange }: {
         });
         return () => controller.abort();
     }, [requested, scene, elementId, onSceneChange]);
-    return <section aria-labelledby="divider-heading">
-        <h2 id="divider-heading">Divider</h2>
+    return <SettingsGroup title="Divider">
         <label className="font-choice">
             Symbol
             <select value={requested ?? selected.dividerSymbol ?? ":"} disabled={requested !== undefined}
@@ -45,5 +45,5 @@ export function DividerPanel({ scene, elementId, onSceneChange }: {
         {(requested !== undefined || error) && <p className="typography-status" role={error ? "alert" : "status"}>
             {error ?? "Updating divider…"}
         </p>}
-    </section>;
+    </SettingsGroup>;
 }

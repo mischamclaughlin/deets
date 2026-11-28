@@ -1,3 +1,4 @@
+import { SettingsGroup, type DisclosureState } from "./SettingsGroup.tsx";
 import { HelpTooltip } from "./HelpTooltip.tsx";
 import { EditorTooltips } from "./EditorTooltips.tsx";
 import { SliderValue } from "./SliderValue.tsx";
@@ -6,7 +7,7 @@ import { DesignFilePanel } from "./DesignFilePanel.tsx";
 import { activeSavedDesign, rememberActiveDesign } from "./saved-designs.ts";
 import { prepareDesign, serialiseDesign } from "./design-file.ts";
 import { SavedDesignsPage } from "./SavedDesignsPage.tsx";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { devices, inheritsFont, isClockSource, isDateSource, isEditableTextSource, type Scene } from "../../shared/scene.ts";
 import { refreshFonts } from "./api.ts";
 import { addGridLine, gridLines, type LinearGridAxis } from "./grid.ts";
@@ -55,15 +56,6 @@ import { BatchPresetsPanel } from "./BatchPresetsPanel.tsx";
 import { BatchBoxPanel } from "./BatchBoxPanel.tsx";
 
 type SettingsGroupId = "font" | "textPresets" | "colourPresets" | "targetWatch" | "background" | "circumference" | "grid";
-type DisclosureState = Pick<ComponentProps<"details">, "open" | "onToggle">;
-
-function SettingsGroup({ title, children, ...disclosure }: DisclosureState & { title: string; children: ReactNode }) {
-    return <details className="document-group" {...disclosure}>
-        <summary>{title}</summary>
-        <div className="document-group-content">{children}</div>
-    </details>;
-}
-
 /** Keep scene constraints separate from browser-only guide visibility. */
 export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const [theme, setTheme] = useState<"light" | "dark">("light");

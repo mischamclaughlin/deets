@@ -1,4 +1,5 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { SettingsGroup } from "./SettingsGroup.tsx";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ActivityAddOptions, Scene } from "../../shared/scene.ts";
 import { addElement, previewWatch } from "./api.ts";
 import type { GridArea } from "./grid-area.ts";
@@ -21,7 +22,6 @@ export function GridAreaPanel({ scene, layout, area, areas, selectionError, onSc
     onSceneChange: (scene: Scene) => void;
     onSelect: (id: string) => void;
 }) {
-    const heading = useId();
     const areaCount = areas.length;
     const placementHint = `${areaCount > 1 ? "Use the combined rectangle" : "Use this area"} as the element’s box. Text size stays unchanged.`;
     const [existing, setExisting] = useState("");
@@ -84,9 +84,8 @@ export function GridAreaPanel({ scene, layout, area, areas, selectionError, onSc
             return { next: fillGridArea(scene, area?.box, areas, fillColour, fillFollowsEdges, id), id };
         });
     }
-    return <section className="grid-area-panel" aria-labelledby={heading} aria-busy={busy}>
-        <h2 id={heading}>{areaCount > 1 ? `${areaCount} grid areas selected` : "Selected grid area"}
-            {area && <span className="section-unit"> {area.box.width} × {area.box.height} px</span>}</h2>
+    return <SettingsGroup title={areaCount > 1 ? `${areaCount} grid areas selected` : "Selected grid area"}
+        meta={area && `${area.box.width} × ${area.box.height} px`} contentClassName="grid-area-panel" busy={busy}>
         {selectionError && <p className="grid-area-selection-status" role="status">{selectionError}</p>}
         <label className="font-choice">Existing element
             <select value={existing} disabled={busy || !area} onChange={(event) => setExisting(event.target.value)}>
@@ -115,5 +114,5 @@ export function GridAreaPanel({ scene, layout, area, areas, selectionError, onSc
         </div>
         {!open && error && <p className="typography-status" role="alert">{error}</p>}
         {open && <ElementPicker scene={scene} adding={adding} error={error} onAdd={(source, options) => void place(source, options)} onDismiss={dismiss} />}
-    </section>;
+    </SettingsGroup>;
 }

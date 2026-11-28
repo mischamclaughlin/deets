@@ -1,3 +1,4 @@
+import { SettingsGroup } from "./SettingsGroup.tsx";
 import { useEffect, useState } from "react";
 import type { ClockSource, Scene } from "../../shared/scene.ts";
 import { setClockSource, setSecondsSize } from "./api.ts";
@@ -48,8 +49,7 @@ export function ClockDisplayPanel({ scene, elementId, onSceneChange }: Props) {
     }, [requestedSecondsSize, scene, elementId, onSceneChange]);
 
     return (
-        <section aria-labelledby="clock-display-heading">
-            <h2 id="clock-display-heading">Time</h2>
+        <SettingsGroup title="Time">
             <div className="clock-modes" role="group" aria-label="Time display">
                 {clockModes.map((mode) => (
                     <button key={mode.source} type="button" aria-label={mode.name} disabled={requestedSecondsSize !== undefined}
@@ -111,6 +111,6 @@ export function ClockDisplayPanel({ scene, elementId, onSceneChange }: Props) {
             )}
             {(requested || requestedSecondsSize) && <p className="typography-status" role="status">Updating time…</p>}
             {error && <p className="typography-status" role="alert">{error}</p>}
-        </section>
+        </SettingsGroup>
     );
 }

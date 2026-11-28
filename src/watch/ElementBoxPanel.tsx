@@ -1,3 +1,4 @@
+import { SettingsGroup } from "./SettingsGroup.tsx";
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { isEditableTextSource, type Scene } from "../../shared/scene.ts";
 import { previewWatch, fitElementBox } from "./api.ts";
@@ -64,8 +65,7 @@ export function ElementBoxPanel({ scene, layout, elementId, onSceneChange }: {
         return () => controller.abort();
     }, [request, elementId, layout, onSceneChange]);
 
-    return <section className="element-box-panel" aria-labelledby="element-box-heading">
-        <h2 id="element-box-heading">Position and size <span className="section-unit">px</span></h2>
+    return <SettingsGroup title="Position and size" meta="px" contentClassName="element-box-panel">
         <fieldset disabled={isSelectionLocked([elementId], layout)}>
             <legend className="element-box-legend">Position and size in native pixels</legend>
             <div className="element-box-fields">
@@ -102,5 +102,5 @@ export function ElementBoxPanel({ scene, layout, elementId, onSceneChange }: {
             </div>}
         </fieldset>
         {error && <p className="typography-status" role="alert">{error}</p>}
-    </section>;
+    </SettingsGroup>;
 }

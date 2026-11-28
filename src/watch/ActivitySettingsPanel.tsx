@@ -1,3 +1,4 @@
+import { SettingsGroup } from "./SettingsGroup.tsx";
 import { isSelectionLocked, type EditorLayout } from "./editor-layout.ts";
 import { SliderValue } from "./SliderValue.tsx";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
@@ -75,8 +76,7 @@ export function ActivitySettingsPanel({ scene, layout: editorLayout, elementId, 
             if (request.current === controller) { request.current = undefined; setBusy(false); }
         }
     }
-    return <section className="activity-settings" aria-labelledby="activity-settings-heading">
-        <h2 id="activity-settings-heading">{libraryEntries.find((entry) => entry.source === activity.source)?.label} settings</h2>
+    return <SettingsGroup title={`${libraryEntries.find((entry) => entry.source === activity.source)?.label ?? "Activity"} settings`} contentClassName="activity-settings">
         <label className="guide-toggle" data-tooltip={parts.graph ? "The graph always moves independently." : undefined}>
             <input type="checkbox" checked={activity.moveTogether !== false} disabled={busy || locked || !layout}
             onChange={(event) => void change({ kind: "movement", enabled: event.target.checked })} />Move icon and data together</label>
@@ -98,5 +98,5 @@ export function ActivitySettingsPanel({ scene, layout: editorLayout, elementId, 
             onChange={(event) => void change({ kind: "graph", enabled: event.target.checked })} />{parts.graphLabel ?? "Weekly graph"}</label>}
         {busy && <p className="typography-status" role="status">Updating element…</p>}
         {error && <p className="typography-status" role="alert">{error}</p>}
-    </section>;
+    </SettingsGroup>;
 }

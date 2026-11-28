@@ -1,4 +1,3 @@
-.layer-panel { margin-top: 8px; }
 .layer-toolbar { display: flex; align-items: center; gap: 10px; }
 .layer-toolbar .control-heading { flex: 1; align-items: center; justify-content: flex-start; gap: 8px; margin: 0; white-space: nowrap; }
 .layer-toolbar .control-heading output { min-width: 0; padding: 0; border: 0; background: transparent; color: var(--muted); font-size: 10px; }

@@ -1,3 +1,4 @@
+import { SettingsGroup } from "./SettingsGroup.tsx";
 import { SliderValue } from "./SliderValue.tsx";
 import { useEffect, useState } from "react";
 import { inheritsFont, type Scene, type Typography } from "../../shared/scene.ts";
@@ -102,8 +103,7 @@ export function TypographyPanel({ scene, elementId, onSceneChange, uploads, onUp
     }
 
     return (
-        <section aria-labelledby="typography-heading" className="typography-panel">
-            <h2 id="typography-heading">Typography</h2>
+        <SettingsGroup title="Typography" contentClassName="typography-panel">
             <TextAlignmentControls scene={scene} elementId={elementId} onSceneChange={onSceneChange} />
             {presets.length > 0 && <label className="font-choice">
                 Text preset
@@ -144,6 +144,6 @@ export function TypographyPanel({ scene, elementId, onSceneChange, uploads, onUp
                     {error ?? (applyingDefaults ? "Applying text preset…" : pendingInheritance !== undefined ? "Updating font choice…" : "Generating glyphs…")}
                 </p>
             )}
-        </section>
+        </SettingsGroup>
     );
 }

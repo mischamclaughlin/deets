@@ -1,3 +1,4 @@
+import { SettingsGroup } from "./SettingsGroup.tsx";
 import { HelpTooltip } from "./HelpTooltip.tsx";
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { Scene } from '../../shared/scene.ts';
@@ -139,29 +140,34 @@ export function GroupPanel({ scene, layout, ids, options, onOptionsChange, onDoc
         </label>;
     return <section className="group-panel" aria-label="Element group" aria-busy={busy}>
         {group ? <>
-            <GroupName key={group.id} name={group.name} disabled={busy} onCommit={(name) => change(() => renameElementGroup(scene, layout, group.id, name))} />
-            <div className="group-selection">
-                <span>{wholeGroupSelected ? 'Whole group selected' : `${ids.length} of ${group.elementIds.length} selected`}</span>
-                <button type="button" aria-pressed={wholeGroupSelected} disabled={busy} onClick={() => onSelect(group.elementIds)}>Select group</button>
-            </div>
-            <div className="group-members-heading"><span>Members</span><span>{group.elementIds.length} elements</span></div>
-            <ul className="group-members" aria-label={`${group.name} members`}>
-                {group.elementIds.map((id) => <li key={id}>
-                    <button className="group-member" type="button" disabled={busy} aria-pressed={ids.includes(id)}
-                        onClick={() => onSelect([id])}><span className="group-member-dot" aria-hidden="true" />{elementName(scene, id)}</button>
-                    <button className="group-remove" type="button" disabled={busy}
-                        aria-label={`Remove ${elementName(scene, id)} from ${group.name}`} data-tooltip="Remove from group"
-                        onClick={() => change(() => removeLayersFromGroups(scene, layout, [id]))}>
-                        <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8" /></svg>
-                    </button>
-                </li>)}
-            </ul>
-            <section className="group-arrangement" aria-label="Arrange group members">
-                <div className="help-tooltip-label">
-                    <h3>Arrange members</h3>
-                    {alignmentReasons.length > 0 && <HelpTooltip label="Why alignment is unavailable"
-                        text={alignmentReasons.join(" ")} />}
+            <SettingsGroup title="Group settings" contentClassName="group-settings">
+                <GroupName key={group.id} name={group.name} disabled={busy} onCommit={(name) => change(() => renameElementGroup(scene, layout, group.id, name))} />
+                <div className="group-selection">
+                    <span>{wholeGroupSelected ? 'Whole group selected' : `${ids.length} of ${group.elementIds.length} selected`}</span>
+                    <button type="button" aria-pressed={wholeGroupSelected} disabled={busy} onClick={() => onSelect(group.elementIds)}>Select group</button>
                 </div>
+                {membershipControl}
+                <div className="group-actions">
+                    <button type="button" disabled={busy || scene.elements.length + group.elementIds.length > 40 || groups.length >= 20}
+                        onClick={() => void duplicate()}>Duplicate</button>
+                    <button type="button" className="group-ungroup" disabled={busy} onClick={() => change(() => ungroupLayers(layout, group.elementIds))}>Ungroup</button>
+                </div>
+            </SettingsGroup>
+            <SettingsGroup title="Members" meta={String(group.elementIds.length)}>
+                <ul className="group-members" aria-label={`${group.name} members`}>
+                    {group.elementIds.map((id) => <li key={id}>
+                        <button className="group-member" type="button" disabled={busy} aria-pressed={ids.includes(id)}
+                            onClick={() => onSelect([id])}><span className="group-member-dot" aria-hidden="true" />{elementName(scene, id)}</button>
+                        <button className="group-remove" type="button" disabled={busy}
+                            aria-label={`Remove ${elementName(scene, id)} from ${group.name}`} data-tooltip="Remove from group"
+                            onClick={() => change(() => removeLayersFromGroups(scene, layout, [id]))}>
+                            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8" /></svg>
+                        </button>
+                    </li>)}
+                </ul>
+            </SettingsGroup>
+            <SettingsGroup title="Arrange members" contentClassName="group-arrangement"
+                tooltip={alignmentReasons.length ? alignmentReasons.join(" ") : undefined}>
                 {bounds && <p className="group-bounds">Bounds · {bounds.x}, {bounds.y} · {bounds.width} × {bounds.height} px</p>}
                 <label className="group-linked"><input type="checkbox" checked={keepLinkedParts} disabled={busy}
                     onChange={(event) => updateOptions({ keepLinkedParts: event.target.checked })} />Keep linked parts together</label>
@@ -193,22 +199,19 @@ export function GroupPanel({ scene, layout, ids, options, onOptionsChange, onDoc
                             onClick={() => void arrange(action)}>{label}</button>)}
                 </div>
                 {status?.scene === scene && <p className="group-hint" role="status">{status.message}</p>}
-            </section>
+            </SettingsGroup>
+        </> : <SettingsGroup title="Membership" contentClassName="group-settings">
             {membershipControl}
-            <div className="group-actions">
-                <button type="button" disabled={busy || scene.elements.length + group.elementIds.length > 40 || groups.length >= 20}
-                    onClick={() => void duplicate()}>Duplicate</button>
-                <button type="button" className="group-ungroup" disabled={busy} onClick={() => change(() => ungroupLayers(layout, group.elementIds))}>Ungroup</button>
-            </div>
-        </> : <>{membershipControl}{canCreate ? <form className="group-create" onSubmit={(event) => {
-            event.preventDefault();
-            change(() => groupLayers(scene, layout, ids, newName.trim() || `Group ${groups.length + 1}`));
-        }}>
-            <label className="group-field">New group name<input type="text" maxLength={60} placeholder={`Group ${groups.length + 1}`}
-                value={newName} disabled={busy} onChange={(event) => setNewName(event.target.value)} /></label>
-            <button className="group-create-button" type="submit" disabled={busy}>{grouped ? 'Merge into new group' : 'Create group'}</button>
-        </form> : includesRing && <HelpTooltip label="About grouping the seconds ring"
-            text="The outer seconds ring stays outside movable groups." />}</>}
+            {canCreate ? <form className="group-create" onSubmit={(event) => {
+                event.preventDefault();
+                change(() => groupLayers(scene, layout, ids, newName.trim() || `Group ${groups.length + 1}`));
+            }}>
+                <label className="group-field">New group name<input type="text" maxLength={60} placeholder={`Group ${groups.length + 1}`}
+                    value={newName} disabled={busy} onChange={(event) => setNewName(event.target.value)} /></label>
+                <button className="group-create-button" type="submit" disabled={busy}>{grouped ? 'Merge into new group' : 'Create group'}</button>
+            </form> : includesRing && <HelpTooltip label="About grouping the seconds ring"
+                text="The outer seconds ring stays outside movable groups." />}
+        </SettingsGroup>}
         {error?.scene === scene && <p className="typography-status" role="alert">{error.message}</p>}
     </section>;
 }

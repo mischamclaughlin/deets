@@ -1,3 +1,4 @@
+import { SettingsGroup } from "./SettingsGroup.tsx";
 import { useEffect, useState } from "react";
 import type { DateSource, Scene } from "../../shared/scene.ts";
 import { setDateSource } from "./api.ts";
@@ -28,8 +29,7 @@ export function DateDisplayPanel({ scene, elementId, onSceneChange }: {
         return () => controller.abort();
     }, [requested, scene, elementId, onSceneChange]);
 
-    return <section aria-labelledby="date-display-heading">
-        <h2 id="date-display-heading">Date</h2>
+    return <SettingsGroup title="Date">
         <div className="clock-modes" role="group" aria-label="Date display">
             {dateModes.map((mode) => (
                 <button key={mode.source} type="button" aria-label={mode.name}
@@ -46,5 +46,5 @@ export function DateDisplayPanel({ scene, elementId, onSceneChange }: {
         </div>
         {requested && <p className="typography-status" role="status">Updating date…</p>}
         {error && <p className="typography-status" role="alert">{error}</p>}
-    </section>;
+    </SettingsGroup>;
 }

@@ -1,4 +1,4 @@
-import { HelpTooltip } from "./HelpTooltip.tsx";
+import { SettingsGroup } from "./SettingsGroup.tsx";
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { devices, type Scene } from '../../shared/scene.ts';
 import { applyBatchGeometry, type BoxField } from './batch-geometry.ts';
@@ -49,10 +49,8 @@ export function BatchBoxPanel({ scene, layout, ids, onSceneChange }: {
         }
     }
 
-    return <section className="batch-box-panel" aria-labelledby="batch-box-heading" aria-busy={busy}>
-        <h2 id="batch-box-heading"><span className="help-tooltip-label">Position and size <span className="section-unit">px</span>
-            <HelpTooltip label="About batch position and size" text="Each value applies to every selected element." />
-        </span></h2>
+    return <SettingsGroup title="Position and size" meta="px" contentClassName="batch-box-panel" busy={busy}
+        tooltip="Each value applies to every selected element.">
         <div className="batch-box-fields">
             {fields.map((field) => {
                 const value = selected[0]?.[field];
@@ -65,5 +63,5 @@ export function BatchBoxPanel({ scene, layout, ids, onSceneChange }: {
             })}
         </div>
         {message && <p className="typography-status" role={error ? 'alert' : 'status'}>{message}</p>}
-    </section>;
+    </SettingsGroup>;
 }

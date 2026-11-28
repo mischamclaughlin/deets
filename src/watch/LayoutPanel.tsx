@@ -1,3 +1,4 @@
+import { SettingsGroup } from "./SettingsGroup.tsx";
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { Scene } from '../../shared/scene.ts';
 import type { DesignDocument } from './design-file.ts';
@@ -47,9 +48,8 @@ export function LayoutPanel({ scene, layout, ids, onDocumentChange }: {
             if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : 'The layers could not be arranged.');
         } finally { if (request.current === controller) { request.current = undefined; setBusy(false); } }
     }
-    return <section className="layout-panel" aria-label="Layer layout" aria-busy={busy}>
+    return <SettingsGroup title="Layout" contentClassName="layout-panel" busy={busy}>
         <div className="section-heading layout-heading">
-            <h2>Layout</h2>
             <button type="button" disabled={busy || !ids.length} data-tooltip="Locked layers stay fixed when dragging, nudging or arranging." onClick={() => metadata(() => setLayerLocks(layout, ids, !allLocked))}>{allLocked ? 'Unlock selection' : 'Lock selection'}</button>
         </div>
         {units > 1 && (
@@ -58,5 +58,5 @@ export function LayoutPanel({ scene, layout, ids, onDocumentChange }: {
             </div>
         )}
         {error && <p className="typography-status" role="alert">{error}</p>}
-    </section>;
+    </SettingsGroup>;
 }

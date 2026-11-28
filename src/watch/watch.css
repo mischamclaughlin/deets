@@ -117,7 +117,7 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 .typography-status { margin: 8px 0; padding: 6px 8px; border-radius: var(--control-radius); background: var(--control-selected); color: var(--accent-text); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .typography-status[role="alert"] { background: color-mix(in srgb, var(--danger) 12%, var(--panel)); color: var(--danger); }
 .document-group { margin: 0; min-width: 0; }
-.document-group + .document-group + .inspector-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
+.document-group + .document-group, .selection-heading + .document-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
 .document-group > summary {
     display: flex;
     align-items: center;
@@ -145,6 +145,7 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 }
 .document-group[open] > summary::before { transform: translateY(-1px) rotate(45deg); }
 .document-group > summary:hover { background: var(--hover); }
+.document-group-meta { margin-inline-start: auto; color: var(--muted); font-size: 10px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .document-group-content { padding-top: var(--section-gap); }
 .grid-counts { display: flex; gap: 8px; margin: var(--section-gap) 0; }
 .grid-counts label { flex: 1; min-width: 0; font-size: 11px; color: var(--muted); }
@@ -189,7 +190,6 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 .colour-channel { margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--surface); }
 .colour-channel-heading { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; color: var(--text); font-size: 11px; font-weight: 600; }
 .colour-channel .font-choice select, .colour-channel .colour-inputs input[type="text"] { background: var(--panel); }
-.section-unit { float: right; color: var(--muted); font-size: 10px; font-weight: 400; }
 .preset-delete { color: var(--danger); background: transparent; }
 .watch-status { gap: 12px; align-content: center; inset: 20%; color: #c8ded2; }
 .watch-status[role="status"]::before { content: ""; width: 22px; height: 22px; border: 2px solid #48705b; border-top-color: #b7ebcf; border-radius: 50%; animation: watch-loading 1s linear infinite; }
