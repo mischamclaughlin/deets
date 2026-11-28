@@ -29,7 +29,7 @@ export function useLayerDrag(scene: Scene, busy: boolean, apply: (next: Scene) =
             const rect = child.getBoundingClientRect();
             return { id: (child as HTMLElement).dataset.layerId!, top: rect.top, height: rect.height };
         });
-        const scroll = handle.closest<HTMLElement>(".sidebar-scroll");
+        const scroll = handle.closest<HTMLElement>(".layers-scroll");
         const initialScroll = scroll?.scrollTop ?? 0;
         const controller = new AbortController();
         let active = false;

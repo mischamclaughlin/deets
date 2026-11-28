@@ -12,6 +12,7 @@ import { refreshFonts } from "./api.ts";
 import { addGridLine, gridLines, type LinearGridAxis } from "./grid.ts";
 import { guidePosition } from "./grid-details.ts";
 import { GuideLayers } from "./GuideLayers.tsx";
+import { LayersSection, type LayersView } from "./LayersSection.tsx";
 import { moveSceneElement } from "./snapping.ts";
 import { DividerPanel } from "./DividerPanel.tsx";
 import { DateDisplayPanel } from "./DateDisplayPanel.tsx";
@@ -96,9 +97,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         if (fontsReady) rememberActiveDesign(savedDesignId);
     }, [fontsReady, savedDesignId]);
     const [sidebarView, setSidebarView] = useState<"elements" | "styles" | "canvas">("elements");
-    const [layersOpen, setLayersOpen] = useState(true);
-    const [elementLayersOpen, setElementLayersOpen] = useState(true);
-    const [guidesOpen, setGuidesOpen] = useState(true);
+    const [layersView, setLayersView] = useState<LayersView>("All");
     const [groupOpen, setGroupOpen] = useState(true);
     const [groupArrangementOptions, setGroupArrangementOptions] = useState<Required<GroupArrangementOptions>>({
         spacing: 'gaps', keepLinkedParts: true, expandToFit: false,
@@ -147,7 +146,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         if (!canAddLine) return;
         const added = addGridLine(grid, axis);
         setGrid(added.grid);
-        setLayersOpen(true);
+        setLayersView((view) => view === "Elements" ? "Grid" : view);
         setGridSelectionEnabled(true);
         setSelection([]);
         setGridAreaSelection(undefined);
@@ -372,21 +371,14 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 }} />}
             {page === "drafts" && <DraftsPage drafts={draftRecovery} ready={fontsReady && !fontError} />}
             <aside className="watch-sidebar element-sidebar" aria-label="Element settings" hidden={page !== "editor"}>
+                <div className="layers-sidebar-section" inert={!fontsReady || page !== "editor"}>
+                    <LayersSection view={layersView} onViewChange={setLayersView} elementCount={scene.elements.length} guideCount={guides.length}
+                        elements={<ElementsPanel key={revision} scene={scene} layout={layout} onLayoutChange={setLayout} selectedId={selectedId}
+                            selectedIds={selectedIds} onSelect={setSelectedMember} onSceneChange={setScene} />}
+                        guides={<GuideLayers guides={guides} selectedIds={selectedGridLines} onSelect={selectGuideFromLayers} />} />
+                </div>
                 <header className="editor-toolbar inspector-header"><span className="inspector-dot" aria-hidden="true" />Inspector<span className="inspector-tag">Element</span></header>
                 <div className="sidebar-scroll" key={revision} inert={!fontsReady || page !== "editor"}>
-                    <details className="inspector-group" open={layersOpen} onToggle={(event) => setLayersOpen(event.currentTarget.open)}>
-                        <summary>Layers<span className="element-count">{scene.elements.length + guides.length}</span></summary>
-                        <div className="inspector-group-content">
-                            <details className="inspector-group layer-list-group element-layers" open={elementLayersOpen}
-                                onToggle={(event) => setElementLayersOpen(event.currentTarget.open)}>
-                                <summary>Element layers <span className="element-count">{scene.elements.length}</span></summary>
-                                <ElementsPanel scene={scene} layout={layout} onLayoutChange={setLayout} selectedId={selectedId}
-                                    selectedIds={selectedIds} onSelect={setSelectedMember} onSceneChange={setScene} />
-                            </details>
-                            <GuideLayers guides={guides} selectedIds={selectedGridLines} onSelect={selectGuideFromLayers}
-                                open={guidesOpen} onToggle={setGuidesOpen} />
-                        </div>
-                    </details>
                     {selectedIds.length > 0 && <details className="inspector-group" open={groupOpen} onToggle={(event) => setGroupOpen(event.currentTarget.open)}>
                         <summary>Group{selectedGroup && <span className="element-count">{selectedGroup.elementIds.length}</span>}</summary>
                         <div className="inspector-group-content">

@@ -1,0 +1,75 @@
+.layers-sidebar-section { flex: none; }
+.layers-pane {
+    display: flex;
+    flex: none;
+    flex-direction: column;
+    overflow: hidden;
+}
+.layers-pane-header {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 8px var(--sidebar-inset);
+    border-bottom: 1px solid var(--border);
+}
+.watch-sidebar .layers-pane-header h2 { margin: 0; font-size: 13px; }
+.layers-tabs { display: flex; gap: 2px; padding: 2px; border-radius: 6px; background: var(--overlay); }
+.layers-tabs button {
+    min-height: 25px;
+    border: 1px solid transparent;
+    border-radius: 4px;
+    padding: 0 7px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+}
+.watch-sidebar .layers-tabs button[aria-selected="true"] {
+    border-color: var(--border);
+    background: var(--panel);
+    color: var(--accent-text);
+    font-weight: 600;
+}
+.layers-scroll {
+    flex: 1;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    scrollbar-color: var(--border-strong) transparent;
+    padding: 6px 8px;
+}
+.layers-scroll h3 {
+    margin: 6px 6px 3px;
+    color: var(--muted);
+    font-size: 10px;
+    font-weight: 600;
+}
+.layers-empty { margin: 6px; color: var(--muted); font-size: 11px; }
+.layers-divider {
+    position: relative;
+    flex: 0 0 11px;
+    border-block: 1px solid var(--border);
+    background: var(--surface);
+    cursor: ns-resize;
+    touch-action: none;
+}
+.layers-divider::after {
+    position: absolute;
+    inset: 3px 0;
+    width: 26px;
+    margin-inline: auto;
+    border-radius: 2px;
+    background: var(--border-strong);
+    content: "";
+}
+.layers-divider:is(:hover, :focus-visible, :active) { background: var(--hover); }
+.layers-divider:is(:hover, :focus-visible, :active)::after { background: var(--accent-text); }
+.layers-divider:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
+.element-sidebar .inspector-header { flex: none; min-height: 42px; padding-block: 8px; }
+@media (max-width: 520px) {
+    .element-sidebar { height: 65dvh; }
+    .layers-pane-header { padding-inline: 8px; }
+    .layers-tabs button { padding-inline: 5px; }
+}
