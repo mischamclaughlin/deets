@@ -1,6 +1,6 @@
 import { HelpTooltip } from "./HelpTooltip.tsx";
 import { useState } from "react";
-import { ElementIcon } from "./ElementIcon.tsx";
+import { ElementIcon, LockIcon } from "./ElementIcon.tsx";
 import { elementName as elementLabel } from "./element-name.ts";
 import { isClockSource, isDateSource, type Scene } from "../../shared/scene.ts";
 import { dateModes } from "./date.ts";
@@ -75,10 +75,7 @@ export function ElementsPanel({ scene, layout, onLayoutChange, selectedId, selec
                         {onLayoutChange && <button type="button" className="layer-lock" disabled={busy}
                             aria-label={`${locked ? 'Unlock' : 'Lock'} ${label}`} aria-pressed={locked}
                             onClick={() => onLayoutChange(setLayerLocks(layout, [element.id], !locked))}>
-                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">
-                                <rect x="5" y="10" width="14" height="11" rx="2" />
-                                <path d={locked ? 'M8 10V6a4 4 0 0 1 8 0v4' : 'M8 10V6a4 4 0 0 1 8 0'} />
-                            </svg>
+                            <LockIcon locked={locked} size={14} />
                         </button>}
                     </li>;
                 })}

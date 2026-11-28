@@ -68,6 +68,7 @@
     box-shadow: inset 3px 0 0 var(--accent-text);
 }
 .inspector-dot { background: var(--accent-text); }
+.element-action[aria-pressed="true"] { color: var(--accent-text); border-color: var(--accent-text); background: var(--accent-soft); }
 .element-action-danger, .preset-delete { color: var(--danger); }
 .control-heading, .guide-toggle, .font-choice, .grid-counts label, .colour-control,
 .watch-sidebar .element-box-fields label, .watch-sidebar .text-alignment-control > span {

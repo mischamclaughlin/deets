@@ -50,7 +50,7 @@ export function LayoutPanel({ scene, layout, ids, onDocumentChange }: {
     return <section className="layout-panel" aria-label="Layer layout" aria-busy={busy}>
         <div className="section-heading layout-heading">
             <h2>Layout</h2>
-            <button type="button" disabled={busy || !ids.length} data-tooltip="Locked layers stay fixed when dragging, nudging or arranging." onClick={() => metadata(() => setLayerLocks(layout, ids, !allLocked))}>{allLocked ? 'Unlock' : 'Lock'} {ids.length === 1 ? 'element' : 'selection'}</button>
+            <button type="button" disabled={busy || !ids.length} data-tooltip="Locked layers stay fixed when dragging, nudging or arranging." onClick={() => metadata(() => setLayerLocks(layout, ids, !allLocked))}>{allLocked ? 'Unlock selection' : 'Lock selection'}</button>
         </div>
         {units > 1 && (
             <div className="layout-alignment" role="group" aria-label="Align and distribute layers">

@@ -8,3 +8,11 @@ export function ElementIcon({ kind }: { kind: "time" | "date" | "divider" | "oth
                     : <rect x="5" y="5" width="14" height="14" rx="3" />}
     </svg>;
 }
+
+export function LockIcon({ locked, size }: { locked: boolean; size: number }) {
+    return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
+        strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+        <rect x="5" y="10" width="14" height="11" rx="2" />
+        <path d={locked ? "M8 10V6a4 4 0 0 1 8 0v4" : "M8 10V6a4 4 0 0 1 8 0"} />
+    </svg>;
+}

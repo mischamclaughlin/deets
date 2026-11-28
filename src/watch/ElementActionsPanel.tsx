@@ -2,19 +2,22 @@ import { useEffect, useState } from "react";
 import type { Scene } from "../../shared/scene.ts";
 import { activityName } from "./element-name.ts";
 import { copyElement, deleteElement } from "./api.ts";
-import { isSelectionLocked, type EditorLayout } from "./editor-layout.ts";
+import { isSelectionLocked, setLayerLocks, type EditorLayout } from "./editor-layout.ts";
+import { LockIcon } from "./ElementIcon.tsx";
 import { LayerPanel } from "./LayerPanel.tsx";
 
-export function ElementActionsPanel({ scene, layout, elementId, onSceneChange, onSelect, label }: {
+export function ElementActionsPanel({ scene, layout, elementId, onLayoutChange, onSceneChange, onSelect, label }: {
     scene: Scene;
     layout?: EditorLayout;
     label: string;
     elementId: string;
+    onLayoutChange: (layout: EditorLayout) => void;
     onSceneChange: (scene: Scene) => void;
     onSelect: (id: string | undefined) => void;
 }) {
     const [action, setAction] = useState<"copy" | "delete">();
     const [error, setError] = useState<string>();
+    const locked = isSelectionLocked([elementId], layout);
     useEffect(() => {
         if (action === undefined || (action === "delete" && isSelectionLocked([elementId], layout))) return;
         const controller = new AbortController();
@@ -39,6 +42,11 @@ export function ElementActionsPanel({ scene, layout, elementId, onSceneChange, o
         <div className="selection-heading-row">
             <h2 id="element-actions-heading">{activityName(scene, elementId) ?? label}</h2>
             <div className="element-actions" role="group" aria-label="Element actions" aria-busy={action !== undefined}>
+                <button type="button" className="element-action" disabled={action !== undefined}
+                    aria-label="Lock element" aria-pressed={locked} data-tooltip={locked ? "Unlock element" : "Lock element"}
+                    onClick={() => onLayoutChange(setLayerLocks(layout, [elementId], !locked))}>
+                    <LockIcon locked={locked} size={16} />
+                </button>
                 <button type="button" className="element-action" disabled={action !== undefined || scene.elements.length >= 40}
                     aria-label={action === "copy" ? "Duplicating element…" : "Duplicate element"} data-tooltip="Duplicate element"
                     onClick={() => { setError(undefined); setAction("copy"); }}>
@@ -47,7 +55,7 @@ export function ElementActionsPanel({ scene, layout, elementId, onSceneChange, o
                         <rect x="8" y="8" width="12" height="12" rx="2" /><path d="M16 8V4H4v12h4" />
                     </svg>
                 </button>
-                <button type="button" className="element-action element-action-danger" disabled={action !== undefined || isSelectionLocked([elementId], layout)}
+                <button type="button" className="element-action element-action-danger" disabled={action !== undefined || locked}
                     aria-label={action === "delete" ? "Deleting element…" : "Delete element"} data-tooltip="Delete element"
                     onClick={() => { setError(undefined); setAction("delete"); }}>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
@@ -57,7 +65,7 @@ export function ElementActionsPanel({ scene, layout, elementId, onSceneChange, o
                 </button>
             </div>
         </div>
-        <LayerPanel layout={layout} scene={scene} elementId={elementId} disabled={action !== undefined || isSelectionLocked([elementId], layout)} onSceneChange={onSceneChange} />
+        <LayerPanel layout={layout} scene={scene} elementId={elementId} disabled={action !== undefined || locked} onSceneChange={onSceneChange} />
         {error && <p className="typography-status" role="alert">{error}</p>}
     </section>;
 }

@@ -398,7 +398,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     <details className="inspector-group" open={selectionOpen} onToggle={(event) => setSelectionOpen(event.currentTarget.open)}>
                         <summary data-tooltip={selectedGridAreas?.length ? "Shift-click neighbouring areas to combine them. Shift-click again to remove an area." : undefined}>{selectedIds.length > 1 ? selectedGroup ? "Selected group" : "Selected elements" : selectedGridLines.length ? "Selected grid lines" : selectedGridAreas?.length ? "Selected area" : "Selected element"}</summary>
                         <div className="inspector-group-content">
-                            {selectedIds.length > 0 && <LayoutPanel key={`layout:${selectedIds.join("|")}`} scene={scene} layout={layout} ids={selectedIds} onDocumentChange={setDocument} />}
+                            {selectedIds.length > 1 && <LayoutPanel key={`layout:${selectedIds.join("|")}`} scene={scene} layout={layout} ids={selectedIds} onDocumentChange={setDocument} />}
                             {selectedIds.length > 1 && <BatchPresetsPanel key={selectedIds.join("|")} scene={scene} ids={selectedIds} onSceneChange={setScene} />}
                             {selectedIds.length > 1 && <BatchBoxPanel layout={layout} key={`box-${selectedIds.join("|")}`} scene={scene} ids={selectedIds} onSceneChange={setScene} />}
                             {!!selectedGridAreas?.length && <GridAreaPanel layout={layout} scene={scene} area={areaCollection.area} areas={selectedGridAreas}
@@ -406,7 +406,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             {selectedGridLines.length > 0 && <GridLinePanel key={selectedGridLines.join("|")} size={size} inset={inset} grid={grid}
                                 selectedIds={selectedGridLines} onChange={setGrid} onSelect={setSelectedGridLines} onDelete={() => setSelectedGridLineId(undefined)} />}
                             {selected && <ElementActionsPanel layout={layout} key={`actions-${selected.id}`} scene={scene} elementId={selected.id}
-                                onSceneChange={setScene} onSelect={setSelectedId} label={elementLabel(scene, selected.id)} />}
+                                onLayoutChange={setLayout} onSceneChange={setScene} onSelect={setSelectedId} label={elementLabel(scene, selected.id)} />}
                             {selected && <ActivitySettingsPanel layout={layout} scene={scene} elementId={selected.id} onSceneChange={setScene} onSelect={setSelectedId} />}
                             {selected && <ElementBoxPanel layout={selectedMovementLayout} key={selected.id}
                                 scene={scene} elementId={selected.id} onSceneChange={setScene} />}
