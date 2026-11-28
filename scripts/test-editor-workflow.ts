@@ -104,6 +104,7 @@ try {
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
         await waitFor("!document.querySelector('.file-action-notice')");
         await click(row('steps'));
+        await click('#inspector-tab-group');
         await fill('.group-create input', 'Activity');
         await textButton('Create group');
         await click(row('time'));
@@ -169,7 +170,10 @@ try {
         }
         for (const selection of ['none', 'member', 'group']) {
             if (selection !== 'none') await click(row('label'));
-            if (selection === 'group') await textButton('Select group');
+            if (selection === 'group') {
+                await click('#inspector-tab-group');
+                await textButton('Select group');
+            }
             const count = { none: 0, member: 1, group: 2 }[selection];
             assert.equal(await evaluate("document.querySelectorAll('.element-choice[aria-pressed=true]').length"), count);
             const file = await download('.prg', async () => {

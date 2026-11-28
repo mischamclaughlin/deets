@@ -15,22 +15,6 @@
     border-bottom: 1px solid var(--border);
 }
 .watch-sidebar .layers-pane-header h2 { margin: 0; font-size: 13px; }
-.layers-tabs { display: flex; gap: 2px; padding: 2px; border-radius: var(--control-radius); background: var(--overlay); }
-.layers-tabs button {
-    min-height: 25px;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    padding: 0 7px;
-    background: transparent;
-    color: var(--muted);
-    font-size: 11px;
-}
-.watch-sidebar .layers-tabs button[aria-selected="true"] {
-    border-color: var(--border);
-    background: var(--control-selected);
-    color: var(--accent-text);
-    font-weight: 600;
-}
 .layers-search-bar { padding: 6px var(--sidebar-inset); border-bottom: 1px solid var(--border); }
 .layers-search {
     display: flex;
@@ -124,5 +108,4 @@
 @media (max-width: 520px) {
     .element-sidebar { height: 65dvh; }
     .layers-pane-header, .layers-search-bar { padding-inline: 8px; }
-    .layers-tabs button { padding-inline: 5px; }
 }

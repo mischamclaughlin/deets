@@ -1,4 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { SidebarTabs } from "./SidebarTabs.tsx";
 import { layerSearchTerms } from "./layer-search.ts";
 import "./LayersSection.css";
 
@@ -62,7 +63,6 @@ export function LayersSection({ view, onViewChange, elements, guides, collapsed,
         try { localStorage.setItem(heightPreference, String(next)); } catch { /* Resizing works without storage. */ }
     }
 
-    const viewIndex = views.indexOf(view);
     function changeQuery(next: string) {
         if (!search.length && layerSearchTerms(next).length) setCollapsed({});
         setQuery(next);
@@ -76,25 +76,8 @@ export function LayersSection({ view, onViewChange, elements, guides, collapsed,
         <section className="layers-pane" ref={pane} id={id + "-layers"} aria-labelledby={id + "-title"} style={{ height }}>
             <header className="layers-pane-header">
                 <h2 id={id + "-title"}>Layers</h2>
-                <div className="layers-tabs" role="tablist" aria-label="Layer filters"
-                    onKeyDown={(event) => {
-                        let next: number;
-                        switch (event.key) {
-                            case "ArrowLeft": next = (viewIndex + views.length - 1) % views.length; break;
-                            case "ArrowRight": next = (viewIndex + 1) % views.length; break;
-                            case "Home": next = 0; break;
-                            case "End": next = views.length - 1; break;
-                            default: return;
-                        }
-                        event.preventDefault();
-                        onViewChange(views[next]);
-                        event.currentTarget.querySelectorAll<HTMLButtonElement>("[role=tab]")[next]?.focus();
-                    }}>
-                    {views.map((name, index) => <button key={name} type="button" role="tab"
-                        id={id + "-tab-" + index} aria-controls={id + "-list"}
-                        aria-selected={view === name} tabIndex={view === name ? 0 : -1}
-                        onClick={() => onViewChange(name)}>{name}</button>)}
-                </div>
+                <SidebarTabs id={id} label="Layer filters" active={view} onChange={onViewChange}
+                    tabs={views.map((name) => ({ value: name, text: name, panel: id + "-list" }))} />
             </header>
             <div className="layers-search-bar">
                 <div className="layers-search">
@@ -119,7 +102,7 @@ export function LayersSection({ view, onViewChange, elements, guides, collapsed,
                     </button>}
                 </div>
             </div>
-            <div ref={scroll} className="layers-scroll" role="tabpanel" id={id + "-list"} aria-labelledby={id + "-tab-" + viewIndex}>
+            <div ref={scroll} className="layers-scroll" role="tabpanel" id={id + "-list"} aria-labelledby={id + "-tab-" + view}>
                 <LayerListGroup label="Elements" hidden={view === "Grid"} collapsed={!!collapsed.Elements}
                     onToggle={() => toggleGroup("Elements")}>{elements(search)}</LayerListGroup>
                 <LayerListGroup label="Grid" hidden={view === "Elements"} collapsed={!!collapsed.Grid}

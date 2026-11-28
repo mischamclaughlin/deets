@@ -12,6 +12,7 @@ import { refreshFonts } from "./api.ts";
 import { addGridLine, gridLines, type LinearGridAxis } from "./grid.ts";
 import { guidePosition } from "./grid-details.ts";
 import { GuideLayers } from "./GuideLayers.tsx";
+import { SidebarTabs } from "./SidebarTabs.tsx";
 import { LayersSection, type CollapsedLayers, type LayersView } from "./LayersSection.tsx";
 import { moveSceneElement } from "./snapping.ts";
 import { DividerPanel } from "./DividerPanel.tsx";
@@ -110,11 +111,10 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const [settingsOpen, setSettingsOpen] = useState<Partial<Record<SettingsGroupId, boolean>>>({ grid: false });
     const [layersView, setLayersView] = useState<LayersView>("All");
     const [collapsedLayers, setCollapsedLayers] = useState<CollapsedLayers>({});
-    const [groupOpen, setGroupOpen] = useState(true);
+    const [inspectorView, setInspectorView] = useState<"selection" | "group">("selection");
     const [groupArrangementOptions, setGroupArrangementOptions] = useState<Required<GroupArrangementOptions>>({
         spacing: 'gaps', keepLinkedParts: true, expandToFit: false,
     });
-    const [selectionOpen, setSelectionOpen] = useState(true);
     const [showCircumference, setShowCircumference] = useState(true);
     const [showGuideLines, setShowGuideLines] = useState(false);
     const [outlineMode, setOutlineMode] = useState<"all" | "selected" | "off">("selected");
@@ -142,6 +142,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         setGridAreaSelection(undefined);
     }, []);
     const setSelectedGridLineId = useCallback((id: string | undefined, additive = false) => {
+        if (id) setInspectorView("selection");
         setGridAreaSelection(undefined);
         setSelectedGridLines((current) => id === undefined ? [] : additive
             ? current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
@@ -160,6 +161,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         setGrid(added.grid);
         setLayersView((view) => view === "Elements" ? "Grid" : view);
         setCollapsedLayers((current) => current.Grid ? { ...current, Grid: false } : current);
+        setInspectorView("selection");
         setGridSelectionEnabled(true);
         setSelection([]);
         setGridAreaSelection(undefined);
@@ -183,10 +185,13 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const areaCollection = useMemo(() => mergeGridAreas(size, inset, selectedGridAreas ?? []), [size, inset, selectedGridAreas]);
     function selectGridArea(area: GridArea, additive = false) {
         const areas = toggleGridArea(selectedGridAreas ?? [], area, additive);
+        if (areas.length) setInspectorView("selection");
         setSelectedId(undefined);
         setGridAreaSelection(areas.length ? { areas, grid, device: scene.device, inset } : undefined);
     }
     const selectedGridLines = gridSelectionEnabled && grid.visible ? selectedGridLineIds.filter((id) => guideIds.has(id)) : [];
+    const selectionTab = selectedGridLines.length ? "Selected grid lines" : selectedGridAreas?.length ? "Selected area"
+        : selectedIds.length === 1 ? "Selected element" : "Selected elements";
     const draftRecovery = useDraftRecovery({
         document, savedDesignId, savedRevision, dirty: hasUnsavedChanges, ready: fontsReady && !fontError, revision, open: page === "drafts",
         onRestore: (recovered) => {
@@ -399,50 +404,55 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             selectedIds={selectedIds} onSelect={setSelectedMember} onSceneChange={setScene} />}
                         guides={(search) => <GuideLayers search={search} guides={guides} selectedIds={selectedGridLines} onSelect={selectGuideFromLayers} />} />
                 </div>
-                <header className="editor-toolbar inspector-header">Inspector</header>
-                <div className="sidebar-scroll" key={revision} inert={!fontsReady || page !== "editor"}>
-                    {selectedIds.length > 0 && <details className="inspector-group" open={groupOpen} onToggle={(event) => setGroupOpen(event.currentTarget.open)}>
-                        <summary>Group{selectedGroup && <span className="element-count">{selectedGroup.elementIds.length}</span>}</summary>
-                        <div className="inspector-group-content">
-                            <GroupPanel key={selectedGroup?.id ?? `selection:${selectedIds.join("|")}`} scene={scene} layout={layout} ids={selectedIds} onDocumentChange={setDocument}
-                                options={groupArrangementOptions} onOptionsChange={setGroupArrangementOptions}
-                                onSelect={(ids) => { setSelection(ids); setSelectedGridLines([]); setGridAreaSelection(undefined); }} />
-                        </div>
-                    </details>}
-                    <details className="inspector-group" open={selectionOpen} onToggle={(event) => setSelectionOpen(event.currentTarget.open)}>
-                        <summary data-tooltip={selectedGridAreas?.length ? "Shift-click neighbouring areas to combine them. Shift-click again to remove an area." : undefined}>{selectedIds.length > 1 ? selectedGroup ? "Selected group" : "Selected elements" : selectedGridLines.length ? "Selected grid lines" : selectedGridAreas?.length ? "Selected area" : "Selected element"}</summary>
-                        <div className="inspector-group-content">
-                            {selectedIds.length > 1 && <LayoutPanel key={`layout:${selectedIds.join("|")}`} scene={scene} layout={layout} ids={selectedIds} onDocumentChange={setDocument} />}
-                            {selectedIds.length > 1 && <BatchPresetsPanel key={selectedIds.join("|")} scene={scene} ids={selectedIds} onSceneChange={setScene} />}
-                            {selectedIds.length > 1 && <BatchBoxPanel layout={layout} key={`box-${selectedIds.join("|")}`} scene={scene} ids={selectedIds} onSceneChange={setScene} />}
-                            {!!selectedGridAreas?.length && <GridAreaPanel layout={layout} scene={scene} area={areaCollection.area} areas={selectedGridAreas}
-                                selectionError={areaCollection.error} onSceneChange={setScene} onSelect={setSelectedId} />}
-                            {selectedGridLines.length > 0 && <GridLinePanel key={selectedGridLines.join("|")} size={size} inset={inset} grid={grid}
-                                selectedIds={selectedGridLines} onChange={setGrid} onSelect={setSelectedGridLines} onDelete={() => setSelectedGridLineId(undefined)} />}
-                            {selected && <ElementActionsPanel layout={layout} key={`actions-${selected.id}`} scene={scene} elementId={selected.id}
-                                onLayoutChange={setLayout} onSceneChange={setScene} onSelect={setSelectedId} label={elementLabel(scene, selected.id)} />}
-                            {selected && <ActivitySettingsPanel layout={layout} scene={scene} elementId={selected.id} onSceneChange={setScene} onSelect={setSelectedId} />}
-                            {selected && <ElementBoxPanel layout={selectedMovementLayout} key={selected.id}
-                                scene={scene} elementId={selected.id} onSceneChange={setScene} />}
-                            {selected?.source === "label" && <TextLabelPanel key={`text-${selected.id}`} scene={scene} elementId={selected.id} onSceneChange={setScene} />}
-                            {selected && isEditableTextSource(selected.source) && (
-                                <>
-                                    {selected?.source === "divider"
-                                        ? <DividerPanel key={`divider-${selectedId}`} scene={scene} elementId={selectedId!} onSceneChange={setScene} />
-                                        : isDateSource(selected.source)
-                                            ? <DateDisplayPanel key={`date-${selectedId}`} scene={scene} elementId={selectedId!} onSceneChange={setScene} />
-                                            : isClockSource(selected.source)
-                                                ? <ClockDisplayPanel key={`display-${selectedId}`} scene={scene} elementId={selectedId!} onSceneChange={setScene} />
-                                                : null}
-                                    {selected?.source !== "secondsRing" && <TypographyPanel key={`typography-${selectedId}-${inheritsFont(selected)}-${selected?.typography?.family ?? scene.fontFamily}-${selected?.textPresetId ?? "custom"}`} scene={scene} elementId={selectedId!} onSceneChange={setScene} uploads={uploads} onUpload={rememberFont} />}
-                                </>
-                            )}
-                            {selected && <ElementColourPanel key={`colours-${selected.id}`} scene={scene} elementId={selected.id} onSceneChange={setScene} />}
-                            {selectedIds.length === 0 && selectedGridLines.length === 0 && !selectedGridAreas?.length && <div className="selection-empty"><h2 className="help-tooltip-label">No selection
-                                <HelpTooltip label="About selecting an element" text="Select an element on the canvas or in the Layers list to adjust its appearance and position." />
-                            </h2></div>}
-                        </div>
-                    </details>
+                <header className="editor-toolbar inspector-header">
+                    Inspector
+                    <div inert={!fontsReady}>
+                        <SidebarTabs id="inspector" label="Inspector view" active={inspectorView} onChange={setInspectorView} tabs={[
+                            { value: "selection", text: selectionTab, panel: "inspector-selection", tooltip: selectedGridAreas?.length
+                                ? "Shift-click neighbouring areas to combine them. Shift-click again to remove an area." : undefined },
+                            { value: "group", text: "Group", panel: "inspector-group" },
+                        ]} />
+                    </div>
+                </header>
+                <div className="sidebar-scroll" key={`group-${revision}`} role="tabpanel" id="inspector-group"
+                    aria-labelledby="inspector-tab-group" hidden={inspectorView !== "group"} inert={!fontsReady || page !== "editor"}>
+                    {selectedIds.length > 0
+                        ? <GroupPanel key={selectedGroup?.id ?? `selection:${selectedIds.join("|")}`} scene={scene} layout={layout} ids={selectedIds} onDocumentChange={setDocument}
+                            options={groupArrangementOptions} onOptionsChange={setGroupArrangementOptions}
+                            onSelect={(ids) => { setSelection(ids); setSelectedGridLines([]); setGridAreaSelection(undefined); }} />
+                        : <div className="selection-empty"><h2>No elements selected</h2></div>}
+                </div>
+                <div className="sidebar-scroll" key={`selection-${revision}`} role="tabpanel" id="inspector-selection"
+                    aria-labelledby="inspector-tab-selection" hidden={inspectorView !== "selection"} inert={!fontsReady || page !== "editor"}>
+                    {selectedIds.length > 1 && <LayoutPanel key={`layout:${selectedIds.join("|")}`} scene={scene} layout={layout} ids={selectedIds} onDocumentChange={setDocument} />}
+                    {selectedIds.length > 1 && <BatchPresetsPanel key={selectedIds.join("|")} scene={scene} ids={selectedIds} onSceneChange={setScene} />}
+                    {selectedIds.length > 1 && <BatchBoxPanel layout={layout} key={`box-${selectedIds.join("|")}`} scene={scene} ids={selectedIds} onSceneChange={setScene} />}
+                    {!!selectedGridAreas?.length && <GridAreaPanel layout={layout} scene={scene} area={areaCollection.area} areas={selectedGridAreas}
+                        selectionError={areaCollection.error} onSceneChange={setScene} onSelect={setSelectedId} />}
+                    {selectedGridLines.length > 0 && <GridLinePanel key={selectedGridLines.join("|")} size={size} inset={inset} grid={grid}
+                        selectedIds={selectedGridLines} onChange={setGrid} onSelect={setSelectedGridLines} onDelete={() => setSelectedGridLineId(undefined)} />}
+                    {selected && <ElementActionsPanel layout={layout} key={`actions-${selected.id}`} scene={scene} elementId={selected.id}
+                        onLayoutChange={setLayout} onSceneChange={setScene} onSelect={setSelectedId} label={elementLabel(scene, selected.id)} />}
+                    {selected && <ActivitySettingsPanel layout={layout} scene={scene} elementId={selected.id} onSceneChange={setScene} onSelect={setSelectedId} />}
+                    {selected && <ElementBoxPanel layout={selectedMovementLayout} key={selected.id}
+                        scene={scene} elementId={selected.id} onSceneChange={setScene} />}
+                    {selected?.source === "label" && <TextLabelPanel key={`text-${selected.id}`} scene={scene} elementId={selected.id} onSceneChange={setScene} />}
+                    {selected && isEditableTextSource(selected.source) && (
+                        <>
+                            {selected?.source === "divider"
+                                ? <DividerPanel key={`divider-${selectedId}`} scene={scene} elementId={selectedId!} onSceneChange={setScene} />
+                                : isDateSource(selected.source)
+                                    ? <DateDisplayPanel key={`date-${selectedId}`} scene={scene} elementId={selectedId!} onSceneChange={setScene} />
+                                    : isClockSource(selected.source)
+                                        ? <ClockDisplayPanel key={`display-${selectedId}`} scene={scene} elementId={selectedId!} onSceneChange={setScene} />
+                                        : null}
+                            {selected?.source !== "secondsRing" && <TypographyPanel key={`typography-${selectedId}-${inheritsFont(selected)}-${selected?.typography?.family ?? scene.fontFamily}-${selected?.textPresetId ?? "custom"}`} scene={scene} elementId={selectedId!} onSceneChange={setScene} uploads={uploads} onUpload={rememberFont} />}
+                        </>
+                    )}
+                    {selected && <ElementColourPanel key={`colours-${selected.id}`} scene={scene} elementId={selected.id} onSceneChange={setScene} />}
+                    {selectedIds.length === 0 && selectedGridLines.length === 0 && !selectedGridAreas?.length && <div className="selection-empty"><h2 className="help-tooltip-label">No selection
+                        <HelpTooltip label="About selecting an element" text="Select an element on the canvas or in the Layers list to adjust its appearance and position." />
+                    </h2></div>}
                 </div>
             </aside>
             <EditorTooltips editor={editor} />

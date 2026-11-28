@@ -111,16 +111,19 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
             </>}
         </div>
         <div className="watch-stage">
-            <EditZoomStage value={zoom} preview={preview} pan={pan}
-                selectedLabel={canvasProps.selectedElementId ? elementLabel(scene, canvasProps.selectedElementId) : undefined}>
-            <WatchDeviceFrame device={scene.device} active={preview} strap={strap} realSize={showRealSize} measuredWidth={measuredWidth}>
-            <WatchCanvas key={editRevision} {...canvasProps} scene={scene} night={night} previewScenario={preview ? scenario : undefined}
-                showAreas={!preview}
-                showCircumference={!preview && canvasProps.showCircumference}
-                showGuideLines={!preview && canvasProps.showGuideLines}
-                grid={preview && canvasProps.grid ? { ...canvasProps.grid, visible: false } : canvasProps.grid} />
-            </WatchDeviceFrame>
-            </EditZoomStage>
+            <div className="watch-stage-content">
+                <EditZoomStage value={zoom} preview={preview} pan={pan}
+                    selectedLabel={canvasProps.selectedElementId ? elementLabel(scene, canvasProps.selectedElementId) : undefined}>
+                    <WatchDeviceFrame device={scene.device} active={preview} strap={strap} realSize={showRealSize} measuredWidth={measuredWidth}>
+                        <WatchCanvas key={editRevision} {...canvasProps} scene={scene} night={night} previewScenario={preview ? scenario : undefined}
+                            showAreas={!preview}
+                            showCircumference={!preview && canvasProps.showCircumference}
+                            showGuideLines={!preview && canvasProps.showGuideLines}
+                            grid={preview && canvasProps.grid ? { ...canvasProps.grid, visible: false } : canvasProps.grid} />
+                    </WatchDeviceFrame>
+                </EditZoomStage>
+            </div>
+            <span className="canvas-dimensions" id="canvas-dimensions">{size} × {size} px · {usable} px usable diameter</span>
         </div>
         <footer className="workspace-footer">
             <div className="canvas-context">
@@ -154,11 +157,8 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
                     <CanvasSettingsMenu {...canvasSettings} disabled={preview} />
                 </div>
             </div>
-            <div className="canvas-info">
-                <span id="canvas-dimensions">{size} × {size} px · {usable} px usable diameter</span>
-                {showRealSize && <span className="canvas-view-note">{measuredWidth === undefined
-                    ? "Approximate real size" : "Calibrated real size"}</span>}
-            </div>
+            {showRealSize && <p className="canvas-view-note">{measuredWidth === undefined
+                ? "Approximate real size" : "Calibrated real size"}</p>}
         </footer>
     </main>;
 }
