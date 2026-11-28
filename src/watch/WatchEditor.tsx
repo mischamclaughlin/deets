@@ -313,7 +313,12 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 fileActions={<>
                     <DesignFileActions {...document} revision={revision} disabled={!fontsReady || !!fontError}
                         onImport={(document) => { draftRecovery.switchDocument(hasUnsavedChanges ? { document } : undefined); importDocument(document); clearSelection(); }} />
-                    <SendToWatch scene={scene} disabled={!fontsReady || !!fontError} />
+                    <SendToWatch scene={scene} disabled={!fontsReady || !!fontError} onChooseTarget={() => {
+                        setSidebarView("canvas");
+                        requestAnimationFrame(() => editor.current?.querySelector<HTMLSelectElement>(
+                            '#sidebar-canvas select[name="target-watch"]',
+                        )?.focus());
+                    }} />
                     <GarminExportButton {...document} disabled={!fontsReady || !!fontError} />
                 </>}
                 onToggleSnapping={() => setSnapEnabled((enabled) => !enabled)}

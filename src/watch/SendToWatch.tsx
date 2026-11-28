@@ -23,8 +23,13 @@ function storedWatch(): RememberedWatch | undefined {
     } catch { /* Browser storage may be disabled. */ }
 }
 
-export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boolean }) {
+export function SendToWatch({ scene, disabled, onChooseTarget }: {
+    scene: Scene;
+    disabled: boolean;
+    onChooseTarget: () => void;
+}) {
     const dialogue = useRef<HTMLDialogElement>(null);
+    const scanButton = useRef<HTMLButtonElement>(null);
     const operation = useRef<AbortController>(null);
     const snapshot = useRef<Scene>(null);
     const title = useId();
@@ -42,6 +47,9 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
     const setup = !!supported && (!remembered || changingWatch || !!watches?.length);
 
     useEffect(() => () => operation.current?.abort(), []);
+    useEffect(() => {
+        if (changingWatch && dialogueOpen) scanButton.current?.focus();
+    }, [changingWatch, dialogueOpen]);
 
     async function run(initial: WatchActivity, execute: (signal: AbortSignal) => Promise<void>) {
         if (operation.current) return;
@@ -113,6 +121,11 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
         else open();
     }
 
+    function chooseTarget() {
+        dialogue.current?.close();
+        onChooseTarget();
+    }
+
     function scan() {
         void run({ label: 'Scanning for nearby epix Pro watches…', kind: 'scan' }, async (signal) => {
             setSelected('');
@@ -155,7 +168,7 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
         <dialog ref={dialogue} className="design-name-dialog wireless-dialog" aria-labelledby={title}
             onClose={() => setDialogueOpen(false)}>
             <header className="wireless-dialog-header">
-                <h2 id={title}>Send to watch</h2>
+                <h2 id={title}>{changingWatch && setup ? "Change watch" : "Send to watch"}</h2>
                 <button type="button" aria-label="Close" onClick={() => dialogue.current?.close()}>×</button>
             </header>
             {!supported && <p>Use Export Garmin for {watchNames[scene.device]}.</p>}
@@ -163,7 +176,7 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
                 <strong>{remembered.name}</strong>
                 <span>Firmware {remembered.firmware}</span>
             </div>}
-            {remembered && supported && !canSend && !setup && <p>Select the matching watch size in the editor.</p>}
+            {remembered && supported && !canSend && !setup && <p>The saved watch differs from this design’s target model.</p>}
             {setup && <>
                 <p>On the watch, hold <strong>MENU → Connectivity → Phone → Pair Phone</strong>.</p>
                 <p className="wireless-detail">Pairing with the Mac may replace your Garmin Connect pairing.</p>
@@ -183,14 +196,16 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
             <div className="design-name-actions wireless-dialog-actions">
                 {setup && remembered && <button type="button" disabled={!!busy}
                     onClick={() => { setChangingWatch(false); setWatches(undefined); setSelected(''); }}>Back</button>}
-                {setup && <button type="button" className={watches?.length ? undefined : 'design-primary'}
+                {setup && <button ref={scanButton} type="button" className={watches?.length ? undefined : 'design-primary'}
                     disabled={!!busy} onClick={scan}>{watches ? 'Scan again' : 'Scan for watch'}</button>}
                 {setup && !!watches?.length && <button type="button" className="design-primary"
                     disabled={!!busy || disabled || !candidate}
                     onClick={() => { if (snapshot.current && candidate) send(snapshot.current, candidate, true); }}>
                     Pair and send
                 </button>}
-                {!setup && remembered && <>
+                {!setup && !canSend && <button type="button" className={!supported ? 'design-primary' : undefined}
+                    disabled={disabled || busy} onClick={chooseTarget}>Choose target watch</button>}
+                {!setup && supported && remembered && <>
                     <button type="button" disabled={!!busy} onClick={() => {
                         setChangingWatch(true);
                         setResult(undefined);

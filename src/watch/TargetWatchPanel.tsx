@@ -36,7 +36,7 @@ export function TargetWatchPanel({ document, onChange }: {
     }
     return <section aria-label="Target watch" aria-busy={busy}>
         <label className="font-choice">Target watch
-            <select value={document.scene.device} disabled={busy} onChange={(event) => void change(event.target.value as Device)}>
+            <select name="target-watch" value={document.scene.device} disabled={busy} onChange={(event) => void change(event.target.value as Device)}>
                 {(Object.keys(devices) as Device[]).map((device) => <option key={device} value={device}>{watchNames[device]} · {devices[device]} px</option>)}
             </select>
         </label>
