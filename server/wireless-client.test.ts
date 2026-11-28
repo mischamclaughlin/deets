@@ -57,3 +57,65 @@ test('receiving all transfer bytes without a result is an interrupted send', asy
         : events('{"phase":"transferring","bytes":5,"total":5}\n'));
     await assert.rejects(sendWirelessDesign(scene, watch, true, () => undefined), /before reporting a transfer result/);
 });
+
+test('cancelling during native mapping prevents a late wireless send', async (context) => {
+    const controller = new AbortController();
+    const fetch = context.mock.method(globalThis, 'fetch', async () => {
+        controller.abort();
+        return Response.json({ scene, mapping: 'validated-token' });
+    });
+    await assert.rejects(
+        sendWirelessDesign(scene, watch, true, () => assert.fail('Unexpected transfer event'), controller.signal),
+        { name: 'AbortError' },
+    );
+    assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('cancelling a wireless send closes its reader and ignores buffered completion', async (context) => {
+    const controller = new AbortController();
+    let closeResponse!: () => void;
+    const closed = new Promise<void>((resolve) => { closeResponse = resolve; });
+    const progress: WirelessEvent[] = [];
+    context.mock.method(globalThis, 'fetch', async (path: string, options: RequestInit) => {
+        assert.equal(options.signal, controller.signal);
+        if (path.endsWith('/layout')) return Response.json({ scene, mapping: 'validated-token' });
+        return new Response(new ReadableStream({
+            start(stream) {
+                stream.enqueue(new TextEncoder().encode(
+                    '{"phase":"transferring","bytes":3,"total":5}\n' +
+                    '{"phase":"complete","syncAcknowledged":true,"designName":"Deets","face":"listed"}\n',
+                ));
+            },
+            cancel: closeResponse,
+        }));
+    });
+    await assert.rejects(sendWirelessDesign(scene, watch, true, (event) => {
+        progress.push(event);
+        controller.abort();
+    }, controller.signal), { name: 'AbortError' });
+    await closed;
+    assert.deepEqual(progress, [{ phase: 'transferring', bytes: 3, total: 5 }]);
+});
+
+test('cancelling while waiting for a Bluetooth response unblocks the send', { timeout: 2000 }, async (context) => {
+    const controller = new AbortController();
+    let receiveFirstEvent!: () => void;
+    const firstEvent = new Promise<void>((resolve) => { receiveFirstEvent = resolve; });
+    let closed = false;
+    context.mock.method(globalThis, 'fetch', async (path: string) => path.endsWith('/layout')
+        ? Response.json({ scene, mapping: 'validated-token' })
+        : new Response(new ReadableStream({
+            start(stream) {
+                stream.enqueue(new TextEncoder().encode('{"phase":"connecting"}\n'));
+            },
+            cancel() { closed = true; },
+        })));
+    const rejected = assert.rejects(
+        sendWirelessDesign(scene, watch, true, receiveFirstEvent, controller.signal),
+        { name: 'AbortError' },
+    );
+    await firstEvent;
+    controller.abort();
+    await rejected;
+    assert.ok(closed);
+});

@@ -16,6 +16,8 @@ Start the editor from this worktree with `npm run dev` and use the loopback URL 
 
 **Send to watch** reconnects to the remembered watch, verifies its product and unit numbers, and sends the design captured when you clicked. You can keep editing during compilation and transfer. If the watch is unavailable or the transfer is interrupted, reconnect and retry. **Manage watch → Change watch → Forget saved watch** clears the editor’s choice. macOS and the watch manage their Bluetooth bond.
 
+**Cancel send** stops a pending connection, compile or transfer. Once the watch acknowledges the full file, Deets checks its app list. If you cancel close to the end of a transfer, check the watch-face picker before retrying.
+
 After the watch acknowledges the full transfer and sync, Deets asks for its Connect IQ watch-face list. A matching name shows that the watch lists a face with that name. Check the design on the watch to confirm which version is running. A missing name or unavailable inventory leaves installation unconfirmed. If the face is missing, reconnect the watch to Garmin Connect and check the watch-face picker again. The exported face takes its name from the design. Edited designs may appear as separate entries because the native exporter uses a new application ID when the design changes to avoid stale watch resources.
 
 ## Protocol reference and verification

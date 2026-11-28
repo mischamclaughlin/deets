@@ -214,6 +214,7 @@ export function garmin(): Plugin {
                     const controller = new AbortController();
                     const disconnect = () => controller.abort();
                     response.once("close", disconnect);
+                    if (response.destroyed) disconnect();
                     try {
                         if (wireless === "scan") {
                             if (Object.keys(payload).length) throw new RequestError(400, "Start the scan without a target.");
@@ -342,6 +343,7 @@ export function garmin(): Plugin {
                 sendApplication(response, result.application, `Deets-${result.device}.prg`);
             };
             void handle().catch((error) => {
+                if (response.destroyed) return;
                 if (!response.headersSent)
                     sendError(
                         response,

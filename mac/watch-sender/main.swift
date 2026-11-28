@@ -34,6 +34,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     private var deadline: DispatchWorkItem?
     private var writes: [Data] = []
     private var writing = false
+    private var stopping = false
     private var awaitingProgram = false
     private var bytesTransferred = false
     private var syncAcknowledged = false
@@ -56,7 +57,19 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds, execute: task)
     }
 
+    func stop() {
+        guard !stopping else { return }
+        stopping = true
+        deadline?.cancel()
+        central.stopScan()
+        writes.removeAll()
+        guard let watch, watch.state != .disconnected else { exit(1) }
+        central.cancelPeripheralConnection(watch)
+        timeout(after: 2, "")
+    }
+
     private func fail(_ error: String) {
+        if stopping { exit(1) }
         if bytesTransferred {
             finishTransfer()
         }
@@ -74,6 +87,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     }
 
     func centralManagerDidUpdateState(_ manager: CBCentralManager) {
+        guard !stopping else { return }
         switch manager.state {
         case .poweredOn:
             guard watch == nil, !manager.isScanning else { return }
@@ -104,7 +118,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
 
     func centralManager(_ manager: CBCentralManager, didDiscover peripheral: CBPeripheral,
                         advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        guard advertisementData[CBAdvertisementDataIsConnectable] as? Bool != false else { return }
+        guard !stopping, advertisementData[CBAdvertisementDataIsConnectable] as? Bool != false else { return }
         switch operation {
         case .scan:
             let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? ""
@@ -126,6 +140,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     }
 
     func centralManager(_ manager: CBCentralManager, didConnect peripheral: CBPeripheral) {
+        guard !stopping else { return }
         timeout(after: 75, "The watch did not finish the Garmin connection. Check for a pairing code on the watch and Mac, then retry.")
         emit("phase", "connecting")
         peripheral.discoverServices([garminService])
@@ -221,12 +236,13 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     }
 
     private func enqueue(_ bytes: [UInt8]) {
+        guard !stopping else { return }
         writes.append(Data(bytes))
         writeNext()
     }
 
     private func writeNext() {
-        guard !writing else { return }
+        guard !stopping, !writing else { return }
         if writes.isEmpty, faceNames != nil { finishTransfer() }
         guard !writes.isEmpty, let watch, let tx else { return }
         writing = true
@@ -241,7 +257,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     }
 
     private func ready(_ identity: WatchIdentity) {
-        guard !awaitingProgram else { return }
+        guard !stopping, !awaitingProgram else { return }
         awaitingProgram = true
         timeout(after: 145, "The Bluetooth session timed out waiting for the compiled programme.")
         emit("ready", identity)
@@ -253,6 +269,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     }
 
     private func send(_ program: Data) {
+        guard !stopping else { return }
         timeout(after: 25, "The watch did not start the programme transfer. Reconnect and retry.")
         do {
             try link?.sendProgram(program, fragmentSize: fragmentSize)
@@ -287,5 +304,9 @@ if case .send = operation {
         exit(1)
     }
 }
+signal(SIGTERM, SIG_IGN)
 private let sender = Sender(operation: operation)
-withExtendedLifetime(sender) { RunLoop.main.run() }
+private let stopSignal = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+stopSignal.setEventHandler { sender.stop() }
+stopSignal.resume()
+withExtendedLifetime((sender, stopSignal)) { RunLoop.main.run() }

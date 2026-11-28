@@ -13,6 +13,7 @@ interface WatchActivity {
     label: string;
     kind: 'scan' | 'send';
     percent?: number;
+    cancelling?: boolean;
 }
 
 function storedWatch(): RememberedWatch | undefined {
@@ -41,9 +42,11 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
     const [result, setResult] = useState<Extract<WirelessEvent, { phase: 'complete' }>>();
     const [changingWatch, setChangingWatch] = useState(false);
     const [error, setError] = useState('');
+    const [cancelled, setCancelled] = useState('');
     const supported = bluetoothProducts[scene.device];
     const canSend = !!remembered && !!supported?.includes(remembered.product);
     const busy = activity !== undefined;
+    const canCancel = activity?.kind === 'send' && !activity.cancelling && activity.percent !== 100;
     const setup = !!supported && (!remembered || changingWatch || !!watches?.length);
 
     useEffect(() => () => operation.current?.abort(), []);
@@ -56,6 +59,7 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
         const controller = new AbortController();
         operation.current = controller;
         setActivity(initial);
+        setCancelled('');
         setError('');
         setResult(undefined);
         try {
@@ -94,6 +98,9 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
                 break;
             case 'connected':
                 remember(event.watch);
+                setChangingWatch(false);
+                setWatches(undefined);
+                setSelected('');
                 break;
             case 'compiling':
                 setActivity({ label: 'Compiling design…', kind: 'send' });
@@ -106,12 +113,19 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
                 break;
             case 'complete':
                 setResult(event);
-                setChangingWatch(false);
-                setWatches(undefined);
-                setSelected('');
                 break;
             }
         }, signal));
+    }
+
+    function cancelSend() {
+        const controller = operation.current;
+        if (!canCancel || !controller || controller.signal.aborted) return;
+        setActivity({ ...activity, label: 'Cancelling send…', cancelling: true });
+        setCancelled(activity.percent === undefined
+            ? 'Send cancelled.'
+            : 'Send cancelled. Check the watch-face picker before retrying.');
+        controller.abort();
     }
 
     function clickSend() {
@@ -147,13 +161,14 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
             style={{ '--progress': `${activity.percent ?? 0}%` } as CSSProperties}>
             <span />
         </div>
+        {canCancel && <button type="button" className="wireless-cancel" onClick={cancelSend}>Cancel send</button>}
     </div>;
 
-    const feedback = (activity || summary || error) && <FileActionFeedback inline={dialogueOpen} error={!!error}
-        dismiss={activity ? undefined : () => { setResult(undefined); setError(''); }}>
+    const feedback = (activity || summary || error || cancelled) && <FileActionFeedback inline={dialogueOpen} error={!!error}
+        dismiss={activity ? undefined : () => { setResult(undefined); setError(''); setCancelled(''); }}>
         {activity?.kind === 'send' && progress}
         {activity?.kind === 'scan' && <p role="status">{activity.label}</p>}
-        {!activity && summary && <p role="status">{summary}</p>}
+        {!activity && (summary || cancelled) && <p role="status">{summary || cancelled}</p>}
         {error && <p role="alert">{error}</p>}
     </FileActionFeedback>;
 
@@ -166,7 +181,11 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
             aria-haspopup="dialog" aria-expanded={dialogueOpen} data-tooltip="Manage watch">⋯</button>}
         {!dialogueOpen && feedback}
         <dialog ref={dialogue} className="design-name-dialog wireless-dialog" aria-labelledby={title}
-            onClose={() => setDialogueOpen(false)}>
+            onCancel={(event) => {
+                if (!canCancel) return;
+                event.preventDefault();
+                cancelSend();
+            }} onClose={() => setDialogueOpen(false)}>
             <header className="wireless-dialog-header">
                 <h2 id={title}>{changingWatch && setup ? "Change watch" : "Send to watch"}</h2>
                 <button type="button" aria-label="Close" onClick={() => dialogue.current?.close()}>×</button>
@@ -210,6 +229,7 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
                         setChangingWatch(true);
                         setResult(undefined);
                         setError('');
+                        setCancelled('');
                     }}>Change watch</button>
                     {canSend && <button type="button" className="design-primary" disabled={!!busy || disabled}
                         onClick={() => { if (snapshot.current) send(snapshot.current, remembered, false); }}>Send design</button>}

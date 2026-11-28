@@ -76,7 +76,9 @@ export async function sendWirelessDesign(
     report: (event: WirelessEvent) => void,
     signal?: AbortSignal,
 ): Promise<void> {
+    signal?.throwIfAborted();
     const mapped = await mapWatch(structuredClone(scene), false, signal);
+    signal?.throwIfAborted();
     const response = await fetch("/api/garmin/wireless/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -89,15 +91,20 @@ export async function sendWirelessDesign(
     }
     if (!response.body) throw new Error("The Bluetooth sender returned no result.");
     const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    const stopReading = () => { void reader.cancel().catch(() => undefined); };
+    signal?.addEventListener("abort", stopReading, { once: true });
     let pending = "";
     let finished = false;
     try {
+        signal?.throwIfAborted();
         while (true) {
             const { value, done } = await reader.read();
+            signal?.throwIfAborted();
             if (done) break;
             pending += value;
             let end = pending.indexOf("\n");
             while (end !== -1) {
+                signal?.throwIfAborted();
                 const event = JSON.parse(pending.slice(0, end)) as WirelessEvent;
                 pending = pending.slice(end + 1);
                 if (event.phase === "error") throw new Error(event.message);
@@ -107,7 +114,8 @@ export async function sendWirelessDesign(
             }
         }
     } finally {
-        await reader.cancel();
+        signal?.removeEventListener("abort", stopReading);
+        await reader.cancel().catch(() => undefined);
         reader.releaseLock();
     }
     if (!finished) throw new Error("The Bluetooth connection closed before reporting a transfer result. Retry.");

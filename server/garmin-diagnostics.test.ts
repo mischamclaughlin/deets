@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
-import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { scene } from "../src/watch/scene.ts";
 import type { WatchMapping } from "../shared/scene.ts";
 import { callBridge } from "./bridge.ts";
@@ -66,6 +67,32 @@ test("Garmin export reports missing prerequisites and compiler failures, then ac
     await expectError(snapshot, /compiler reported warnings/);
     await writeFile(compiler, "#!/bin/sh\nexit 0\n");
     await expectError(snapshot, /compiler produced no programme/);
+
+
+    if (process.platform !== "win32") {
+        const marker = join(fixture, "compile-started");
+        await writeFile(compiler, `#!/bin/sh
+printf '%s' "$PWD" > "${marker}"
+sleep 60
+`);
+        const controller = new AbortController();
+        const stopped = assert.rejects(callBridge("wireless-export", snapshot, controller.signal), { name: "AbortError" });
+        try {
+            let project: string | undefined;
+            const deadline = Date.now() + 10_000;
+            while (!project && Date.now() < deadline) {
+                project = await readFile(marker, "utf8").catch(() => undefined);
+                if (!project) await delay(20);
+            }
+            assert.ok(project, "the compiler must start before it is cancelled");
+            controller.abort();
+            await stopped;
+            await assert.rejects(stat(project), { code: "ENOENT" });
+        } finally {
+            controller.abort();
+            await stopped;
+        }
+    }
 
     // The export arguments put the output after -o. Return a recognisable fixture programme.
     await writeFile(compiler, "#!/bin/sh\nwhile [ \"$1\" != -o ]; do shift; done\nprintf 'fixture programme' > \"$2\"\n");

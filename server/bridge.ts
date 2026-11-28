@@ -8,8 +8,13 @@ export class GarminError extends Error {}
 export function callBridge<T>(
     operation: Operation,
     payload: unknown,
+    signal?: AbortSignal,
 ): Promise<T> {
     return new Promise((resolve, reject) => {
+        signal?.throwIfAborted();
+        // The compiler launches Java through a shell. On macOS, stop the
+        // entire process group so a cancelled compile cannot outlive Python.
+        const processGroup = !!signal && process.platform !== "win32";
         const child = spawn(
             process.env.DEETS_PYTHON ?? "python3",
             [
@@ -19,20 +24,37 @@ export function callBridge<T>(
             ],
             {
                 stdio: ["pipe", "pipe", "pipe"],
+                detached: processGroup,
             },
         );
         let output = "";
         let settled = false;
+        let forceStop: ReturnType<typeof setTimeout> | undefined;
+        function terminate(killSignal: NodeJS.Signals) {
+            if (processGroup && child.pid) {
+                try { process.kill(-child.pid, killSignal); }
+                catch (error) {
+                    if ((error as NodeJS.ErrnoException).code !== "ESRCH") child.kill(killSignal);
+                }
+            } else child.kill(killSignal);
+        }
+        const abort = () => {
+            terminate("SIGTERM");
+            forceStop = setTimeout(() => terminate("SIGKILL"), 1_500);
+        };
         const finish = (error?: Error, result?: T) => {
             if (settled) return;
             settled = true;
             clearTimeout(timer);
-            if (error) reject(error);
+            clearTimeout(forceStop);
+            signal?.removeEventListener("abort", abort);
+            if (signal?.aborted) reject(signal.reason);
+            else if (error) reject(error);
             else resolve(result as T);
         };
         const timer = setTimeout(
             () => {
-                child.kill("SIGKILL");
+                terminate("SIGKILL");
                 finish(
                     new GarminError(
                         "The Garmin operation exceeded its time limit.",
@@ -41,11 +63,12 @@ export function callBridge<T>(
             },
             operation === "export" || operation === "wireless-export" ? 135_000 : 20_000,
         );
+        signal?.addEventListener("abort", abort, { once: true });
         child.stdout.setEncoding("utf8");
         child.stdout.on("data", (chunk: string) => {
             output += chunk;
             if (output.length > 4_000_000) {
-                child.kill("SIGKILL");
+                terminate("SIGKILL");
                 finish(
                     new GarminError(
                         "The Garmin response exceeded its size limit.",
@@ -64,6 +87,7 @@ export function callBridge<T>(
         );
         child.once("close", (code) => {
             if (settled) return;
+            if (signal?.aborted) return finish();
             if (code !== 0)
                 return finish(
                     new GarminError(
@@ -88,9 +112,9 @@ export function callBridge<T>(
                 );
             }
         });
-        child.stdin.on("error", () =>
-            finish(new GarminError("The Garmin bridge connection closed.")),
-        );
+        child.stdin.on("error", () => {
+            if (!signal?.aborted) finish(new GarminError("The Garmin bridge connection closed."));
+        });
         child.stdin.end(JSON.stringify({ operation, payload }));
     });
 }

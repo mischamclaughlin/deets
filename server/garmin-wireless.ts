@@ -42,7 +42,12 @@ function startSender(args: string[], signal: AbortSignal) {
         child.once('close', resolve);
     });
     child.stdin.on('error', () => undefined);
-    const stop = () => { child.kill(); };
+    let stopping = false;
+    const stop = () => {
+        if (stopping) return;
+        stopping = true;
+        child.kill();
+    };
     signal.addEventListener('abort', stop, { once: true });
     const timeout = setTimeout(stop, 12 * 60_000);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
@@ -52,6 +57,7 @@ function startSender(args: string[], signal: AbortSignal) {
         exit,
         async *events() {
             for await (const line of lines) {
+                signal.throwIfAborted();
                 const message = JSON.parse(line) as { event: string; value: unknown };
                 if (message.event === 'error' && typeof message.value === 'string') {
                     throw new GarminError(message.value);
@@ -89,24 +95,32 @@ function closedSender() {
 export const wirelessActions = ['scan', 'send'] as const;
 
 export function createWirelessSender(compile: Compiler) {
-    let running = false;
+    let running: { signal: AbortSignal; drained: Promise<void> } | undefined;
     let discovered = new Map<string, NearbyWatch>();
     let scanTime = 0;
 
-    async function run<T>(operation: () => Promise<T>) {
+    async function run<T>(signal: AbortSignal, operation: () => Promise<T>) {
+        // An immediate retry may arrive while the cancelled helper is still
+        // giving up its Bluetooth connection and compile lock.
+        while (running?.signal.aborted) await running.drained;
+        signal.throwIfAborted();
         if (running) throw new GarminError('A Bluetooth watch operation is already running. Try again when it finishes.');
-        running = true;
+        let release!: () => void;
+        const drained = new Promise<void>(resolve => { release = resolve; });
+        running = { signal, drained };
         try {
             await buildSender();
+            signal.throwIfAborted();
             return await operation();
         } finally {
-            running = false;
+            running = undefined;
+            release();
         }
     }
 
     return {
         scan(signal: AbortSignal) {
-            return run(async () => {
+            return run(signal, async () => {
                 const sender = startSender(['scan'], signal);
                 try {
                     let watches: NearbyWatch[] | undefined;
@@ -141,7 +155,7 @@ export function createWirelessSender(compile: Compiler) {
             if (pair && (Date.now() - scanTime > 5 * 60_000 || discovered.get(watch.id)?.name !== watch.name)) {
                 throw new GarminError('Scan again and select your watch from the results.');
             }
-            await run(async () => {
+            await run(signal, async () => {
                 report({ phase: 'connecting' });
                 const unit = watchIdentity(watch) ? watch.unit : undefined;
                 const sender = startSender(['send', watch.id, target.join(','), pair ? 'pair' : String(unit)], signal);
@@ -160,7 +174,7 @@ export function createWirelessSender(compile: Compiler) {
                             report({ phase: 'connected', watch: { id: watch.id, name: watch.name, ...value } });
                             report({ phase: 'compiling' });
                             const result = await compile(() => callBridge<{ application: string; device: Device }>(
-                                'wireless-export', { scene: payload.scene, mapping: payload.mapping }));
+                                'wireless-export', { scene: payload.scene, mapping: payload.mapping }, signal));
                             const programme = Buffer.from(result.application, 'base64');
                             if (result.device !== device || !programme.length || programme.length > 3_000_000) {
                                 throw new GarminError('The compiler returned an invalid programme for the selected watch.');
@@ -184,6 +198,7 @@ export function createWirelessSender(compile: Compiler) {
                         }
                     }
                     if (await sender.exit !== 0 || !confirmation) throw closedSender();
+                    signal.throwIfAborted();
                     report(confirmation);
                 } finally {
                     await sender.dispose();

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -313,7 +314,13 @@ def dispatch(request):
     raise ValueError("Unknown Garmin bridge operation.")
 
 
+def _terminate(_signal, _frame):
+    # Unwind the temporary project and let subprocess.run reap its compiler.
+    raise SystemExit(1)
+
+
 if __name__ == "__main__":
+    signal.signal(signal.SIGTERM, _terminate)
     try:
         data = sys.stdin.buffer.read(65537)
         if len(data) > 65536:
