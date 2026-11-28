@@ -13,8 +13,9 @@ watch pixels or export.
 
 In **Canvas → Grid**, add independent centred horizontal or vertical guides.
 Each axis can stay straight or use curved dividers. Adding a guide preserves
-existing guides and selects the new one. Selected guides support position,
-Mirror and Stretch controls; Mirror preserves the stretch width and position.
+existing guides and selects the new one. Type an X or Y position, or a ring
+radius, in the selected guide’s inspector field and press Enter to move it.
+Mirror preserves the stretch width and position.
 With Mirror off, stretched bands have a grey interior; with it on, the two
 boundary edges remain clear. Reflected copies are available for selected guides.
 The grid also supports 0–24 extra concentric circumferences inside the content

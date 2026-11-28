@@ -43,6 +43,9 @@ test("slider calculations enforce the same bounds for pixels and percentages", (
     assert.equal(evaluateSliderExpression("(50 + 25) * 2", 50, 200), 150);
     assert.equal(evaluateSliderExpression("-8 / 2", -4, 24), -4);
     assert.equal(evaluateSliderExpression("3 / 2", 0, 10), 2);
+    assert.equal(evaluateSliderExpression("280 - .5", 0, 416, 2), 279.5);
+    assert.equal(evaluateSliderExpression("1 / 3", 0, 1, 2), .33);
+    assert.throws(() => evaluateSliderExpression("390", 26.5, 389.5, 2), /from 26.5 to 389.5/);
     assert.equal(evaluateSliderExpression("100 - 100", 0, 0), 0);
     for (const expression of ["260", "160 + 1", "12 - 1"])
         assert.throws(() => evaluateSliderExpression(expression, 12, 160), /from 12 to 160/);

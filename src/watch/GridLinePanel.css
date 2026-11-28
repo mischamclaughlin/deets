@@ -37,3 +37,4 @@
 .grid-line-detail dl > div { display: flex; justify-content: space-between; gap: 8px; }
 .grid-line-detail dt { color: var(--muted); }
 .grid-line-detail dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.grid-line-detail dd .slider-value-group { max-width: 100%; }

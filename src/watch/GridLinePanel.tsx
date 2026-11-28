@@ -1,6 +1,6 @@
 import { SliderValue } from "./SliderValue.tsx";
 import { editGridLine, gridLineGap, maxGridLineGap, setGridLineGaps, setGridLineMirrors, type GridSettings } from "./grid.ts";
-import { copyGridLines, gridLineDetails } from "./grid-details.ts";
+import { copyGridLines, editGridLineCoordinate, gridLineDetails } from "./grid-details.ts";
 import "./GridLinePanel.css";
 
 interface Props {
@@ -40,7 +40,12 @@ export function GridLinePanel({ size, inset, grid, selectedIds, onChange, onDele
             {details.map((line) => <div key={line.id} className="grid-line-detail" data-grid-id={line.id}>
                 <h3>{line.label} <span>{line.id}</span></h3>
                 <dl>
-                    <div><dt>{line.axis === 'rings' ? 'Radius' : `${line.axis === 'rows' ? 'Y' : 'X'}${line.curved ? ' at centre' : ''}`}</dt><dd>{pixels(line.coordinate)}</dd></div>
+                    <div>
+                        <dt>{line.axis === 'rings' ? 'Radius' : `${line.axis === 'rows' ? 'Y' : 'X'}${line.curved ? ' at centre' : ''}`}</dt>
+                        <dd><SliderValue label={`${line.label} ${line.id} position`} value={Number(line.coordinate.toFixed(2))}
+                            precision={2} {...line.coordinateBounds}
+                            onChange={(coordinate) => onChange(editGridLineCoordinate(size, inset, grid, line, coordinate))} /></dd>
+                    </div>
                     {line.axis === 'rings'
                         ? <><div><dt>Centre X / Y</dt><dd>{pixels(size / 2)} / {pixels(size / 2)}</dd></div>
                             <div><dt>Diameter</dt><dd>{pixels(line.coordinate * 2)}</dd></div></>
@@ -49,7 +54,7 @@ export function GridLinePanel({ size, inset, grid, selectedIds, onChange, onDele
                 </dl>
             </div>)}
         </div>
-        <p className="control-hint">Native pixels, measured from the top-left. Ring radii are measured from the watch centre.</p>
+        <p className="control-hint">Type a position in native pixels. X and Y start at the top-left. Ring radii start at the watch centre.</p>
         <p className="control-hint">Stretch a shaded band, or enable Mirror for two clear edges. Drag to move them together.</p>
         <div className="control-heading">
             <label htmlFor="grid-gap-width">Stretch</label>

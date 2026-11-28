@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultGrid, editGridLine, gridLines, type GridSettings } from '../src/watch/grid.ts';
-import { copyGridLines, gridLineDetails } from '../src/watch/grid-details.ts';
+import { copyGridLines, editGridLineCoordinate, gridLineDetails } from '../src/watch/grid-details.ts';
 
 test('copies preserve straight, curved and ring geometry and presentation independently', () => {
     const grid: GridSettings = { ...defaultGrid, visible: true, circumferences: 1, curvedRows: true,
@@ -45,6 +45,31 @@ test('details expose native coordinates, curved centre crossing, offsets and rin
     assert.equal(ring.coordinate, 96);
     assert.deepEqual(ring.edges, [91, 101]);
     assert.deepEqual(gridLineDetails(416, 16, { ...grid, visible: false }, ['rows-1']), []);
+});
+
+test('typed positions use native axes and retain guide widths, mirror flags and other guides', () => {
+    const ids = ['rows-1', 'columns-1', 'rings-1'];
+    const grid: GridSettings = { ...defaultGrid, visible: true, curvedRows: true, circumferences: 1,
+        edits: { 'rows-1': -.25, 'columns-1': .5 },
+        gaps: { 'rows-1': 20, 'rings-1': 10 }, gapMirrors: { 'rows-1': true } };
+    const [ring, row, column] = gridLineDetails(416, 16, grid, ids);
+    assert.deepEqual(row.coordinateBounds, { min: 26.5, max: 389.5 });
+    assert.deepEqual(column.coordinateBounds, { min: 16.5, max: 399.5 });
+    assert.deepEqual(ring.coordinateBounds, { min: 5.5, max: 186.5 });
+
+    const adjusted = editGridLineCoordinate(416, 16, grid, row, 279.5);
+    const [sameRing, movedRow, sameColumn] = gridLineDetails(416, 16, adjusted, ids);
+    assert.equal(movedRow.coordinate, 279.5);
+    assert.deepEqual(movedRow.edges, [269.5, 289.5]);
+    assert.equal(adjusted.gapMirrors?.['rows-1'], true);
+    assert.deepEqual(sameColumn, column);
+    assert.deepEqual(sameRing, ring);
+
+    const limits = editGridLineCoordinate(416, 16, adjusted, ring, ring.coordinateBounds.min);
+    const [movedRing] = gridLineDetails(416, 16, limits, ['rings-1']);
+    assert.equal(Number(movedRing.coordinate.toFixed(2)), 5.5);
+    assert.deepEqual(movedRing.edges.map((edge) => Number(edge.toFixed(2))), [0.5, 10.5]);
+    assert.equal(gridLineDetails(416, 16, editGridLineCoordinate(416, 16, adjusted, column, 279.25), ['columns-1'])[0].coordinate, 279.25);
 });
 
 test('mirror copies reflect straight and curved bands exactly across the native watch centre', () => {

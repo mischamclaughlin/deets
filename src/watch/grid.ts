@@ -126,6 +126,17 @@ function bounds(radius: number, line: LinePosition, gap = 0): [number, number] {
     return [(line.axis === "rings" ? 1 - limit : -limit) + half, limit - half];
 }
 
+/** Native coordinate limits, including room for both edges of a stretched guide. */
+export function gridLineCoordinateBounds(size: number, inset: number, grid: GridSettings, line: LinePosition) {
+    const radius = size / 2 - inset;
+    const origin = line.axis === "rings" ? 0 : size / 2;
+    const [minimum, maximum] = bounds(radius, line, effectiveGap(radius, grid, line));
+    return {
+        min: Number((origin + minimum * radius).toFixed(2)),
+        max: Number((origin + maximum * radius).toFixed(2)),
+    };
+}
+
 function availableGap(radius: number, line: LinePosition): number {
     const [minimum, maximum] = bounds(radius, line);
     return Math.max(0, Math.floor(2 * radius * Math.min(line.value - minimum, maximum - line.value) + 1e-9));

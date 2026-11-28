@@ -1,5 +1,5 @@
-/** Evaluate bounded arithmetic, then round once to the nearest whole native pixel. */
-export function evaluatePixelExpression(input: string): number {
+/** Evaluate bounded arithmetic and round once at the control’s precision. */
+export function evaluatePixelExpression(input: string, precision = 0): number {
     if (input.length > 128) throw new Error("Keep calculations within 128 characters.");
     const source = input.replaceAll("−", "-").replaceAll("×", "*").replaceAll("÷", "/").trim();
     if (!source) throw new Error("Enter a number or a calculation.");
@@ -69,5 +69,6 @@ export function evaluatePixelExpression(input: string): number {
     skip();
     if (position !== source.length) throw invalid();
     // Math.round uses the nearest integer, with exact halves towards +infinity.
-    return Math.round(value) || 0;
+    const scale = 10 ** precision;
+    return Math.round(value * scale) / scale || 0;
 }

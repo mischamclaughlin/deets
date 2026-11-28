@@ -3,11 +3,12 @@ import { evaluateSliderExpression } from "./slider-expression.ts";
 import "./SliderValue.css";
 
 /** The editable value beside a slider; calculations share its numeric bounds. */
-export function SliderValue({ value, min, max, unit = "px", label, disabled = false, onChange }: {
+export function SliderValue({ value, min, max, unit = "px", precision = 0, label, disabled = false, onChange }: {
     value: number | undefined;
     min: number;
     max: number;
     unit?: string;
+    precision?: number;
     label: string;
     disabled?: boolean;
     onChange: (value: number) => void;
@@ -17,7 +18,8 @@ export function SliderValue({ value, min, max, unit = "px", label, disabled = fa
     const cancelled = useRef(false);
     const errorId = useId();
     const currentDraft = draft?.base === value ? draft : undefined;
-    const text = currentDraft?.text ?? (value === undefined ? "" : String(value));
+    const savedText = value === undefined ? "" : String(value);
+    const text = currentDraft?.text ?? savedText;
     const message = currentDraft ? error : undefined;
     return <span className="slider-value-group">
         <span className="slider-value" data-invalid={!!message}>
@@ -31,8 +33,13 @@ export function SliderValue({ value, min, max, unit = "px", label, disabled = fa
                 onBlur={(event) => {
                     if (cancelled.current || disabled) { cancelled.current = false; setDraft(undefined); return; }
                     if (currentDraft === undefined || (value === undefined && !event.currentTarget.value.trim())) return;
+                    if (event.currentTarget.value === savedText) {
+                        setDraft(undefined);
+                        setError(undefined);
+                        return;
+                    }
                     try {
-                        const next = evaluateSliderExpression(event.currentTarget.value, min, max);
+                        const next = evaluateSliderExpression(event.currentTarget.value, min, max, precision);
                         if (next !== value) onChange(next);
                         setDraft(undefined);
                         setError(undefined);

@@ -1,4 +1,4 @@
-import { gridLineGap, gridLines, gridLineValues, type GridLine, type GridSettings } from './grid.ts';
+import { editGridLine, gridLineCoordinateBounds, gridLineGap, gridLines, gridLineValues, type GridLine, type GridSettings } from './grid.ts';
 
 export function guidePosition(size: number, inset: number, grid: GridSettings, line: GridLine) {
     const centre = size / 2;
@@ -20,9 +20,18 @@ export function gridLineDetails(size: number, inset: number, grid: GridSettings,
     const radius = centre - inset;
     return gridLines(size, inset, grid).filter((line) => ids.includes(line.id)).map((line) => ({
         ...guidePosition(size, inset, grid, line),
+        coordinateBounds: gridLineCoordinateBounds(size, inset, grid, line),
         edges: gridLineValues(size, inset, grid, line).map((value) => value * radius + (line.axis === 'rings' ? 0 : centre)),
         width: gridLineGap(size, inset, grid, line.id),
     }));
+}
+
+/** Move the logical centre using the inspector's native coordinate or ring radius. */
+export function editGridLineCoordinate(size: number, inset: number, grid: GridSettings,
+    line: Pick<GridLine, 'id' | 'axis'>, coordinate: number): GridSettings {
+    const centre = size / 2;
+    const origin = line.axis === 'rings' ? 0 : centre;
+    return editGridLine(size, inset, grid, line.id, (coordinate - origin) / (centre - inset));
 }
 
 /** Duplicate guide geometry, optionally reflecting rows and columns across the watch centre. */
