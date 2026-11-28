@@ -12,10 +12,11 @@ import struct
 
 from designer_metrics import METRICS_BY_SOURCE
 
-INCLUDED_FONTS = {
-    "time": Path(__file__).resolve().parent.parent / "fonts/JetBrainsMono-Regular.ttf",
-    "widget": Path(__file__).resolve().parent.parent / "fonts/JetBrainsMonoNL-Thin.ttf",
-}
+FONT_CATALOGUE = Path(__file__).resolve().parents[2] / "shared/watch-fonts.json"
+FONT_DIRECTORY = Path(__file__).resolve().parents[1] / "fonts"
+_font_catalogue = json.loads(FONT_CATALOGUE.read_text())
+INCLUDED_FONTS = {font["id"]: FONT_DIRECTORY / font["file"] for font in _font_catalogue}
+FIXED_ADVANCE_FONTS = {font["id"] for font in _font_catalogue if font.get("fixedAdvance")}
 RASTER_VERSION = "vector-native-coverage-v2"
 
 CACHE = Path(tempfile.gettempdir()) / "deets-fonts-v1"
@@ -258,11 +259,18 @@ def generate(device, value, *, divider=False, date=False, data=False, label=Fals
     atlas_width = sum(len(rows[0]) + 1 for _, rows in glyph_rows.values())
     if atlas_width > 4096:
         raise ValueError("This font is too wide; reduce size or width.")
+    # Keep equal advances after cropping the bearings off the rasterised glyphs.
+    # The original families retain their historic spacing for saved designs.
+    cell_width = (max(len(rows[0]) for _, rows in glyph_rows.values())
+                  if value["family"] in FIXED_ADVANCE_FONTS else None)
     pixels = bytearray(atlas_width * value["size"] * 4)
     glyphs, cursor = {}, 0
     for char, (offset, rows) in glyph_rows.items():
         width, height = len(rows[0]), len(rows)
-        glyphs[str(ord(char))] = {"x": cursor, "y": offset, "width": width, "height": height, "xoffset": 0, "yoffset": offset, "xadvance": max(1, width + value["letterSpacing"])}
+        advance_width = cell_width if cell_width is not None else width
+        glyphs[str(ord(char))] = {"x": cursor, "y": offset, "width": width, "height": height,
+                                 "xoffset": (advance_width - width) // 2, "yoffset": offset,
+                                 "xadvance": max(1, advance_width + value["letterSpacing"])}
         for y, row in enumerate(rows):
             for x, ink in enumerate(row):
                 if ink:
@@ -270,8 +278,9 @@ def generate(device, value, *, divider=False, date=False, data=False, label=Fals
                     pixels[start:start+4] = bytes((255, 255, 255, ink))
         cursor += width + 1
     if date or data or label:
+        space_width = cell_width if cell_width is not None else round(value["size"] / 3)
         glyphs["32"] = {"x": 0, "y": 0, "width": 0, "height": 0, "xoffset": 0, "yoffset": 0,
-                        "xadvance": max(1, round(value["size"] / 3) + value["letterSpacing"])}
+                        "xadvance": max(1, space_width + value["letterSpacing"])}
     font = {"height": value["size"], "atlasWidth": atlas_width, "atlasHeight": value["size"], "glyphs": glyphs, "label": "Custom text", "inkBounds": True, "coverageBits": 4}
     image = _png_rgba(atlas_width, value["size"], pixels)
     record = {"font": font, "image": base64.b64encode(image).decode(), "typography": value, "device": device,
@@ -339,7 +348,7 @@ def _date_width(font, source):
             pen, edge = 0, 0
             for char in text:
                 glyph = font["glyphs"][str(ord(char))]
-                edge = max(edge, pen + glyph["width"])
+                edge = max(edge, pen + glyph["xoffset"] + glyph["width"])
                 pen += glyph["xadvance"]
             max_advance = max(max_advance, pen)
             max_right = max(max_right, edge)
@@ -358,7 +367,7 @@ def _clock_width(font, source, symbol=":", seconds_size="full"):
             return max(0, sum(glyph["xadvance"] for glyph in glyphs) - 1)
         pen, right = 0, 0
         for glyph in glyphs:
-            right = max(right, pen + glyph["width"])
+            right = max(right, pen + glyph["xoffset"] + glyph["width"])
             pen += glyph["xadvance"]
         return right
     if source == "timeSeconds":
@@ -376,7 +385,7 @@ def _clock_width(font, source, symbol=":", seconds_size="full"):
                 pen, edge = 0, 0
                 for char in text:
                     glyph = font["glyphs"][str(ord(char))]
-                    edge = max(edge, pen + glyph["width"])
+                    edge = max(edge, pen + glyph["xoffset"] + glyph["width"])
                     pen += glyph["xadvance"]
                 maximum_advance = max(maximum_advance, pen)
                 maximum_right = max(maximum_right, edge)
@@ -654,8 +663,8 @@ def set_date_source(scene, element_id, source):
     return _fit_clock(scene, element_id, font, **changes)
 
 
-def _replace_legacy_garmin_font(scene):
-    """Rebuild retired Roboto references before validation reads their cached masks."""
+def _prepare_bundled_fonts(scene):
+    """Restore cold-cache bundled masks and replace retired Roboto references."""
     elements = scene.get("elements") if isinstance(scene, dict) else None
     if not isinstance(elements, list) or len(elements) > 40 or not isinstance(scene.get("device"), str):
         return scene
@@ -664,17 +673,18 @@ def _replace_legacy_garmin_font(scene):
     updated = []
     for element in elements:
         value = element.get("typography") if isinstance(element, dict) else None
-        if isinstance(value, dict) and value.get("family") == "garmin":
+        family = value.get("family") if isinstance(value, dict) else None
+        if isinstance(family, str) and (family == "garmin" or family in INCLUDED_FONTS):
             source, font = element.get("source"), element.get("font")
-            if (not isinstance(source, str) or source not in TEXT_SOURCES
-                    or not isinstance(font, str) or not re.fullmatch(r"generated:[a-f0-9]{64}", font)):
-                raise ValueError("The retired Garmin font must reference a generated text font.")
-            value = {**value, "family": "time"}
-            key, _ = generate(scene.get("device"), value, divider=source == "divider",
-                              date=source in DATE_SOURCES, data=source in DATA_SOURCES, label=source == "label")
-            element = {**element, "font": key, "typography": value}
-            if source != "secondsRing":
-                element.setdefault("boxSizing", "hug")
+            if (isinstance(source, str) and source in TEXT_SOURCES and isinstance(font, str)
+                    and re.fullmatch(r"generated:[a-f0-9]{64}", font)
+                    and (family == "garmin" or not (CACHE / f"{font.split(':')[1]}.json").is_file())):
+                value = {**value, "family": "time"} if family == "garmin" else value
+                key, _ = generate(scene["device"], value, divider=source == "divider",
+                                  date=source in DATE_SOURCES, data=source in DATA_SOURCES, label=source == "label")
+                element = {**element, "font": key, "typography": value}
+                if family == "garmin" and source != "secondsRing":
+                    element.setdefault("boxSizing", "hug")
         updated.append(element)
     return {**scene, "elements": updated}
 
@@ -682,7 +692,7 @@ def _replace_legacy_garmin_font(scene):
 def refresh_fonts(scene):
     """Upgrade editable text atomically while preserving its settings and centre."""
     from designer_model import validate_scene
-    scene = validate_scene(_replace_legacy_garmin_font(scene))
+    scene = validate_scene(_prepare_bundled_fonts(scene))
     if "fontFamily" not in scene:
         scene = set_watch_font(scene, "time")
     edited, cache = copy.deepcopy(scene), {}

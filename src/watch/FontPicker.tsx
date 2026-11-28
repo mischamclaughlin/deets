@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import watchFonts from "../../shared/watch-fonts.json" with { type: "json" };
 import { uploadFont } from "./api.ts";
 
 export interface UploadedFont { id: string; name: string }
@@ -18,8 +19,7 @@ export function FontPicker({ family, onChange, uploads, onUpload, disabled = fal
         <label className="font-choice">
             Font
             <select value={family} disabled={disabled || uploading} onChange={(event) => onChange(event.target.value)}>
-                <option value="time">JetBrains Mono Regular</option>
-                <option value="widget">JetBrains Mono NL Thin</option>
+                {watchFonts.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
                 {family.startsWith("upload:") && !uploads.some((font) => font.id === family) &&
                     <option value={family}>Uploaded font</option>}
                 {uploads.map((font) => <option key={font.id} value={font.id}>{font.name}</option>)}

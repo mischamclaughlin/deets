@@ -515,7 +515,7 @@ def layout_text(text, element, font):
     if font.get("inkBounds", False):
         advance, total = 0, 0
         for glyph in glyphs:
-            total = max(total, advance + glyph["width"])
+            total = max(total, advance + glyph["xoffset"] + glyph["width"])
             advance += glyph["xadvance"]
     else:
         total = max(0, sum(glyph["xadvance"] for glyph in glyphs) - (1 if glyphs else 0))

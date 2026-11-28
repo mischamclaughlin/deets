@@ -65,7 +65,7 @@ def _expanded(descriptor, image):
         width = len(rows[0])
         result["glyphs"][str(ord(char) + HALF_CODE_OFFSET)] = {
             "x": cursor, "y": offset, "width": width, "height": len(rows),
-            "xoffset": 0, "yoffset": offset, "xadvance": max(1, original["xadvance"] // 2),
+            "xoffset": original["xoffset"] // 2, "yoffset": offset, "xadvance": max(1, original["xadvance"] // 2),
         }
         for y, row in enumerate(rows):
             for x, on in enumerate(row):

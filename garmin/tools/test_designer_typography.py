@@ -100,7 +100,7 @@ class TypographyTests(unittest.TestCase):
             self.assertTrue(paths)
             self.assertEqual(paths[0].name, "font-0.fnt")
             source = (project / "source/DesignerView.mc").read_text()
-            self.assertIn("advance + glyph[2]", source)
+            self.assertIn("advance + glyph[6] + glyph[2]", source)
 
     def test_uploaded_font_generates_bounded_local_assets(self):
         path = Path("/System/Library/Fonts/Supplemental/Arial.ttf")

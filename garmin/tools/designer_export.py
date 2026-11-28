@@ -575,7 +575,7 @@ class DesignerView extends WatchUi.WatchFace {
                     hasVerticalInk = true;
                 }
                 if (_fontInkBounds[element[1]]) {
-                    var rightEdge = advance + glyph[2];
+                    var rightEdge = advance + glyph[6] + glyph[2];
                     if (rightEdge > total) { total = rightEdge; }
                 } else {
                     total += glyph[5];

@@ -262,8 +262,9 @@ updates all inheriting clocks together, or leaves the scene intact if any cannot
 
 Select a time element to edit its native text height (12–160 pixels),
 thickness (−2 to +6 pixels), width (50–200%) and letter spacing (−4 to +24 pixels).
-Choose the included JetBrains Mono Regular or NL Thin glyphs, or upload a TTF/OTF
-font up to 5 MB. Thickness applies synthetic pixel erosion/dilation; width scales
+Choose a bundled monospace face or upload a TTF/OTF font up to 5 MB.
+IBM Plex Mono, Source Code Pro and Space Mono retain equal character advances
+in the native renderer. Thickness applies synthetic pixel erosion/dilation; width scales
 glyphs horizontally. These controls do not select variable-font weight or width
 axes. Uploaded fonts use their default face.
 
@@ -273,8 +274,7 @@ baseline. It chooses a vector point size to fit the native height, then crops an
 pads the masks without vertical bitmap resizing. The width control deliberately
 scales the resulting glyphs horizontally. Binary masks keep preview and Garmin
 output identical; enlarging the preview still exposes individual native pixels.
-The included JetBrains Mono Regular and NL Thin source fonts and their licence
-are bundled in `garmin/fonts/`. Generated assets are cached by source-font content,
+The bundled fonts and their licences are in `garmin/fonts/`. Generated assets are cached by source-font content,
 renderer version, character set, device and typography settings. The editor
 prepares its editable text on startup; CLI export uses the same preparation. Edits
 preserve the element's centre to the nearest native pixel. Text boxes fit their

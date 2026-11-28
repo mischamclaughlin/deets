@@ -101,6 +101,15 @@ watch family and retain independent typography controls.
 Deets compiles bundled and uploaded fonts to subsetted resources using the
 same native layout as the editor. Width, thickness and spacing remain editable.
 
+IBM Plex Mono, Source Code Pro and Space Mono use a uniform character advance,
+including spaces. The JetBrains Mono options keep their existing spacing.
+The upstream Regular TrueType files are bundled under SIL Open Font License 1.1
+with each licence in the corresponding directory.
+
+- IBM Plex Mono in the [Google Fonts catalogue](https://github.com/google/fonts/tree/5026800714d07231937d92eb4cceabf06e05d74e/ofl/ibmplexmono).
+- Source Code Pro in the [Adobe release tree](https://github.com/adobe-fonts/source-code-pro/tree/803b7e23ec97ae58b6232ea76519a76d428ba268/TTF).
+- Space Mono in the [Google Fonts catalogue](https://github.com/google/fonts/tree/5026800714d07231937d92eb4cceabf06e05d74e/ofl/spacemono).
+
 Rasterisation now retains 16 levels of coverage at native size, including through
 thickness edits and half-size seconds sampling. Font resources enable Garmin's
 `antialias` option. The previous renderer discarded coverage in both rasterisation
