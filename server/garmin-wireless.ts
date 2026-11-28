@@ -131,7 +131,11 @@ export function createWirelessSender(compile: Compiler) {
             }
             const watch = payload.watch;
             const pair = payload.pair;
-            const device = (payload.scene as { device?: Device }).device;
+            const { device, name } = payload.scene as { device?: Device; name?: string };
+            if (typeof name !== 'string' || !name.trim()) {
+                throw new GarminError('Give the design a name before sending.');
+            }
+            const designName = name.trim();
             const target = device && Object.hasOwn(bluetoothProducts, device) ? bluetoothProducts[device] : undefined;
             if (!target) throw new GarminError('Select a supported epix Pro target before sending.');
             if (pair && (Date.now() - scanTime > 5 * 60_000 || discovered.get(watch.id)?.name !== watch.name)) {
@@ -144,7 +148,7 @@ export function createWirelessSender(compile: Compiler) {
                 try {
                     let total = 0;
                     let bytes = 0;
-                    let confirmation: 'sync-acknowledged' | 'bytes-transferred' | undefined;
+                    let confirmation: Extract<WirelessEvent, { phase: 'complete' }> | undefined;
                     for await (const { event, value } of sender.events()) {
                         if (event === 'ready' && !total && watchIdentity(value)) {
                             if (!target.includes(value.product)) {
@@ -168,12 +172,19 @@ export function createWirelessSender(compile: Compiler) {
                         } else if (event === 'progress' && typeof value === 'number' && value > bytes && value <= total) {
                             bytes = value;
                             report({ phase: 'transferring', bytes, total });
-                        } else if (event === 'result' && total && bytes === total && (value === 'sync-acknowledged' || value === 'bytes-transferred')) {
-                            confirmation = value;
+                        } else if (event === 'phase' && value === 'checking') {
+                            report({ phase: 'checking' });
+                        } else if (event === 'result' && total && bytes === total && value && typeof value === 'object' &&
+                            'syncAcknowledged' in value && typeof value.syncAcknowledged === 'boolean') {
+                            const names = 'faceNames' in value && Array.isArray(value.faceNames) ? value.faceNames : undefined;
+                            confirmation = {
+                                phase: 'complete', syncAcknowledged: value.syncAcknowledged, designName,
+                                ...(names && { face: names.includes(designName) ? 'listed' : 'missing' }),
+                            };
                         }
                     }
                     if (await sender.exit !== 0 || !confirmation) throw closedSender();
-                    report({ phase: 'complete', syncAcknowledged: confirmation === 'sync-acknowledged' });
+                    report(confirmation);
                 } finally {
                     await sender.dispose();
                 }

@@ -10,13 +10,13 @@ Start the editor from this worktree with `npm run dev` and use the loopback URL 
 2. Click **Send to watch**. Review the pairing prompt before entering pairing mode. A new pairing may replace the existing Garmin Connect pairing. Keep the existing pairing if you are unable to re-pair your phone later.
 3. On the watch, hold **MENU** and select **Connectivity → Phone → Pair Phone**. Click **Scan for watch**. Allow macOS Bluetooth access if prompted. Select your watch and click **Pair and send**. Confirm the Bluetooth pairing code if prompted.
 4. Deets checks the reported Garmin product number, compiles the selected design and shows the acknowledged transfer progress.
-5. If the watch lists the face, hold **MENU**, select **Watch Face**, use **UP** or **DOWN** to find **Epix Canvas**, press **START** and select **Apply**. See [Garmin’s pairing instructions](https://www8.garmin.com/manuals/webhelp/GUID-E5C62F3F-DCE3-4197-8CA5-E419B2A55D12/EN-GB/GUID-4442F808-670B-4EF3-AC60-32666F173DFD.html) and [face picker instructions](https://www8.garmin.com/manuals/webhelp/GUID-E5C62F3F-DCE3-4197-8CA5-E419B2A55D12/EN-US/GUID-A4EA51C3-D0B2-48E3-807A-768C6F07D7BA.html).
+5. If the watch lists the face, hold **MENU**, select **Watch Face**, use **UP** or **DOWN** to find the design by its name, press **START** and select **Apply**. See [Garmin’s pairing instructions](https://www8.garmin.com/manuals/webhelp/GUID-E5C62F3F-DCE3-4197-8CA5-E419B2A55D12/EN-GB/GUID-4442F808-670B-4EF3-AC60-32666F173DFD.html) and [face picker instructions](https://www8.garmin.com/manuals/webhelp/GUID-E5C62F3F-DCE3-4197-8CA5-E419B2A55D12/EN-US/GUID-A4EA51C3-D0B2-48E3-807A-768C6F07D7BA.html).
 
 ## Subsequent sends
 
-**Send to watch** reconnects to the remembered watch, verifies its product and unit numbers, and sends the design captured when you clicked. You can keep editing during compilation and transfer. If the watch is unavailable or the transfer is interrupted, reconnect and retry. **Forget in Deets** clears the editor’s choice. macOS and the watch manage their Bluetooth bond.
+**Send to watch** reconnects to the remembered watch, verifies its product and unit numbers, and sends the design captured when you clicked. You can keep editing during compilation and transfer. If the watch is unavailable or the transfer is interrupted, reconnect and retry. **Manage watch → Change watch → Forget saved watch** clears the editor’s choice. macOS and the watch manage their Bluetooth bond.
 
-**Transfer acknowledged** means the watch acknowledged the final byte offset and the sync-complete event. **All bytes acknowledged** means the final offset matched, with no sync-complete acknowledgement. Neither result establishes installation or activation. Check the face on the watch. Whether a subsequent transfer replaces the active face automatically, and whether an interrupted upload leaves the old face usable, require physical testing.
+After the watch acknowledges the full transfer and sync, Deets asks for its Connect IQ watch-face list. A matching name shows that the watch lists a face with that name. Check the design on the watch to confirm which version is running. A missing name or unavailable inventory leaves installation unconfirmed. The exported face takes its name from the design. Edited designs may appear as separate entries because the native exporter uses a new application ID when the design changes to avoid stale watch resources.
 
 ## Protocol reference and verification
 
@@ -28,9 +28,9 @@ Reference revision [Gadgetbridge 2026.11.1, 0a56a2c2a2e9c1ceb0b80703bd35b5cb28e5
 
 ## Physical acceptance
 
-No physical watch or firmware has been tested. The editor’s scan endpoint launched the native helper outside the development sandbox and completed a Mac Bluetooth scan with no epix Pro candidates. Plain Multi-Link negotiation, bonding and end-to-end PRG installation are still unverified on epix Pro hardware.
+A physical epix Pro (Gen 2) 47 mm on firmware 27.18 reported the final byte offset and acknowledged sync. The owner reported no new design. The original dialogue named the wrong face, so installation and activation remain unconfirmed.
 
-- With the phone off, USB disconnected and no Epix Canvas face installed, pair from the editor and send design A. Record the watch size, firmware, pairing prompts, transfer result, face-picker entry and what runs.
+- With the phone off, USB disconnected and no face with the test design name installed, pair from the editor and send design A. Record the watch size, firmware, pairing prompts, transfer result, face-picker entry and what runs.
 - With A active, send a visibly different design B once. Record whether B appears automatically and any watch action needed.
 - Interrupt a later upload. Check whether the previously active face still works, then retry.
 - Send again after disconnecting without repeating setup. Restart the watch while disconnected and record whether the face still runs.

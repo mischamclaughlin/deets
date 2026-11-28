@@ -106,3 +106,30 @@ expectRejection({
 }, "An epix Pro of the wrong size was accepted")
 
 print("Garmin session and watch identity checks passed")
+
+func protobufChunk(_ bytes: ArraySlice<UInt8>, offset: Int, total: Int) -> GfdiMessage {
+    var payload: [UInt8] = []
+    payload.appendLittleEndian(UInt16(1))
+    payload.appendLittleEndian(UInt32(offset))
+    payload.appendLittleEndian(UInt32(total))
+    payload.appendLittleEndian(UInt32(bytes.count))
+    return GfdiMessage(5044, payload: payload + bytes)
+}
+
+var inventory = WatchFaceInventory()
+check(inventory.request.kind == 5043 &&
+      inventory.request.payload.suffix(6) == [0x1a, 4, 0x0a, 2, 0x08, 3], "Incorrect watch-face inventory request")
+// Smart > installed apps service > response > one watch face named Deets.
+let list: [UInt8] = [0x1a, 19, 0x12, 17, 0x08, 25, 0x10, 3, 0x1a, 11,
+                     0x10, 3, 0x1a, 5, 68, 101, 101, 116, 115, 0x20, 0]
+let firstChunk = try inventory.receive(protobufChunk(list.prefix(10), offset: 0, total: list.count))
+check(firstChunk?.names == nil && firstChunk?.ackData == [1, 0, 0, 0, 0, 0, 0, 0], "A partial inventory was treated as complete")
+let secondChunk = try inventory.receive(protobufChunk(list.dropFirst(10), offset: 10, total: list.count))
+check(secondChunk?.names == ["Deets"] && secondChunk?.ackData == [1, 0, 10, 0, 0, 0, 0, 0], "A chunked inventory did not preserve the watch-face name")
+
+var incompleteInventory = WatchFaceInventory()
+expectRejection({
+    _ = try incompleteInventory.receive(protobufChunk(list.dropFirst(10), offset: 10, total: list.count))
+}, "A response with missing inventory data was accepted")
+
+print("Connect IQ watch-face inventory checks passed")

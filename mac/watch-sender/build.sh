@@ -11,7 +11,8 @@ mkdir -p "$bundle/Contents/MacOS"
 cp "$source_dir/Info.plist" "$bundle/Contents/Info.plist"
 xcrun swiftc -O -module-cache-path "$build_dir/module-cache" \
     -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker "$source_dir/Info.plist" \
-    "$source_dir/Gfdi.swift" "$source_dir/GarminLink.swift" "$source_dir/PrgUpload.swift" "$source_dir/main.swift" \
+    "$source_dir/Gfdi.swift" "$source_dir/GarminLink.swift" "$source_dir/PrgUpload.swift" \
+    "$source_dir/WatchFaceInventory.swift" "$source_dir/main.swift" \
     -o "$bundle/Contents/MacOS/DeetsWatchSender"
 codesign --force --sign - "$bundle"
 mkdir -p "$app/Contents/MacOS"

@@ -16,6 +16,7 @@ final class GarminLink {
     private var preparing = false
     private var maxPacketSize = 375
     private var upload: PrgUpload?
+    private var inventory: WatchFaceInventory?
     private let pair: Bool
     private let products: Set<UInt16>
     private let unit: UInt32?
@@ -23,6 +24,7 @@ final class GarminLink {
     var onProgress: ((Int) -> Void)?
     var onTransferred: (() -> Void)?
     var onSyncComplete: (() -> Void)?
+    var onFaceNames: (([String]) -> Void)?
 
     init(client: UInt64, pair: Bool, products: Set<UInt16>, unit: UInt32? = nil, write: @escaping ([UInt8]) -> Void) {
         self.client = (0..<8).map { UInt8(truncatingIfNeeded: client >> ($0 * 8)) }
@@ -71,6 +73,12 @@ final class GarminLink {
         send(transfer.start(), fragmentSize: fragmentSize)
     }
 
+    func requestFaceInventory(fragmentSize: Int) {
+        let query = WatchFaceInventory()
+        inventory = query
+        send(query.request, fragmentSize: fragmentSize)
+    }
+
     private func receive(_ message: GfdiMessage, fragmentSize: Int) throws {
         let payload = message.payload
         switch message.kind {
@@ -106,8 +114,17 @@ final class GarminLink {
             respond(to: message, fragmentSize: fragmentSize)
             send(GfdiMessage(5050, payload: [0]), fragmentSize: fragmentSize)
             configured = true
+        case WatchFaceInventory.responseKind:
+            if var query = inventory, let reply = try query.receive(message) {
+                inventory = query
+                respond(to: message, data: reply.ackData, fragmentSize: fragmentSize)
+                if let names = reply.names {
+                    inventory = nil
+                    onFaceNames?(names)
+                }
+            }
         case 5000:
-            if var transfer = upload {
+            if var transfer = upload, !transfer.finished {
                 let before = transfer.acknowledged
                 let next = try transfer.receive(message)
                 upload = transfer

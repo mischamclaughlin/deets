@@ -18,17 +18,18 @@ function events(...parts: string[]) {
 test('send captures the clicked scene and its native mapping without editor annotations', async (context) => {
     const current = structuredClone(scene);
     const original = structuredClone(current);
-    const mapped = { ...current, edgeInset: 7 };
+    const mapped = { ...current, name: 'Running Day', edgeInset: 7 };
     const requests: { path: string; payload: unknown }[] = [];
     const progress: WirelessEvent[] = [];
     context.mock.method(globalThis, 'fetch', async (path: string, options: RequestInit) => {
         requests.push({ path, payload: JSON.parse(options.body as string) });
         if (path.endsWith('/layout')) {
             current.edgeInset = 99;
+            current.name = 'Next draft';
             return Response.json({ scene: mapped, mapping: 'validated-token' });
         }
         return events('{"phase":"compiling"}\n{"phase":"trans', 'ferring","bytes":5,"total":5}\n',
-            '{"phase":"complete","syncAcknowledged":false}\n');
+            '{"phase":"complete","syncAcknowledged":true,"designName":"Running Day","face":"listed"}\n');
     });
     await sendWirelessDesign(current, watch, true, (event) => progress.push(event));
     assert.deepEqual(requests, [
@@ -38,7 +39,7 @@ test('send captures the clicked scene and its native mapping without editor anno
     assert.deepEqual(progress, [
         { phase: 'compiling' },
         { phase: 'transferring', bytes: 5, total: 5 },
-        { phase: 'complete', syncAcknowledged: false },
+        { phase: 'complete', syncAcknowledged: true, designName: 'Running Day', face: 'listed' },
     ]);
 });
 

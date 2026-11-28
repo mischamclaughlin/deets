@@ -36,6 +36,8 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     private var writing = false
     private var awaitingProgram = false
     private var bytesTransferred = false
+    private var syncAcknowledged = false
+    private var faceNames: [String]?
     private var candidates: [UUID: Candidate] = [:]
 
     init(operation: Operation) {
@@ -56,11 +58,19 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
 
     private func fail(_ error: String) {
         if bytesTransferred {
-            emit("result", "bytes-transferred")
-            exit(0)
+            finishTransfer()
         }
         emit("error", error)
         exit(1)
+    }
+
+    private func finishTransfer() -> Never {
+        struct TransferResult: Encodable {
+            let syncAcknowledged: Bool
+            let faceNames: [String]?
+        }
+        emit("result", TransferResult(syncAcknowledged: syncAcknowledged, faceNames: faceNames))
+        exit(0)
     }
 
     func centralManagerDidUpdateState(_ manager: CBCentralManager) {
@@ -173,9 +183,19 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
             self?.bytesTransferred = true
             self?.timeout(after: 8, "")
         }
-        connection.onSyncComplete = {
-            emit("result", "sync-acknowledged")
-            exit(0)
+        connection.onSyncComplete = { [weak self] in
+            guard let self else { return }
+            syncAcknowledged = true
+            emit("phase", "checking")
+            timeout(after: 2, "") { [weak self] in
+                guard let self else { return }
+                timeout(after: 8, "")
+                link?.requestFaceInventory(fragmentSize: fragmentSize)
+            }
+        }
+        connection.onFaceNames = { [weak self] names in
+            self?.faceNames = names
+            self?.writeNext()
         }
         connection.open()
     }
@@ -206,7 +226,9 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     }
 
     private func writeNext() {
-        guard !writing, !writes.isEmpty, let watch, let tx else { return }
+        guard !writing else { return }
+        if writes.isEmpty, faceNames != nil { finishTransfer() }
+        guard !writes.isEmpty, let watch, let tx else { return }
         writing = true
         watch.writeValue(writes.removeFirst(), for: tx, type: .withResponse)
     }
