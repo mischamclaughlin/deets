@@ -36,7 +36,7 @@ MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", 
 
 
 def family_setting(family):
-    if not isinstance(family, str) or (family not in {"time", "widget", "garmin"} and not re.fullmatch(r"upload:[a-f0-9]{64}", family)):
+    if not isinstance(family, str) or (family not in INCLUDED_FONTS and not re.fullmatch(r"upload:[a-f0-9]{64}", family)):
         raise ValueError("Choose an included font or upload a TTF/OTF font.")
     return family
 
@@ -148,13 +148,7 @@ def _morph(rows, amount):
 
 
 def _source_font(family):
-    if family == "garmin":
-        # Read the installed SDK source locally; never copy it into the repository.
-        path = Path.home() / "Library/Application Support/Garmin/ConnectIQ/Fonts/RobotoCondensed-Regular.ttf"
-        if not path.is_file():
-            raise ValueError("Install the Garmin Connect IQ SDK fonts to use Garmin Roboto Condensed.")
-    else:
-        path = INCLUDED_FONTS.get(family) if family in INCLUDED_FONTS else CACHE / f"{family.split(':')[1]}.font"
+    path = INCLUDED_FONTS[family] if family in INCLUDED_FONTS else CACHE / f"{family.split(':')[1]}.font"
     if not path.is_file() or path.stat().st_size > 5 * 1024 * 1024:
         raise ValueError("This font is unavailable; restore the included font or upload it again.")
     data = path.read_bytes()
@@ -620,7 +614,7 @@ def add_date(scene):
     scene = validate_scene(scene)
     if len(scene["elements"]) >= 40:
         raise ValueError("A design can contain at most 40 elements.")
-    value = {"family": scene.get("fontFamily", "garmin"), "size": 24, "thickness": 0, "width": 100, "letterSpacing": 1}
+    value = {"family": scene.get("fontFamily", "time"), "size": 24, "thickness": 0, "width": 100, "letterSpacing": 1}
     key, record = generate(scene["device"], value, date=True)
     size = DEVICES[scene["device"]]
     width, height = _date_width(record["font"], "numericDate"), record["font"]["height"]
@@ -660,14 +654,37 @@ def set_date_source(scene, element_id, source):
     return _fit_clock(scene, element_id, font, **changes)
 
 
+def _replace_legacy_garmin_font(scene):
+    """Rebuild retired Roboto references before validation reads their cached masks."""
+    elements = scene.get("elements") if isinstance(scene, dict) else None
+    if not isinstance(elements, list) or len(elements) > 40 or not isinstance(scene.get("device"), str):
+        return scene
+    if scene.get("fontFamily") == "garmin":
+        scene = {**scene, "fontFamily": "time"}
+    updated = []
+    for element in elements:
+        value = element.get("typography") if isinstance(element, dict) else None
+        if isinstance(value, dict) and value.get("family") == "garmin":
+            source, font = element.get("source"), element.get("font")
+            if (not isinstance(source, str) or source not in TEXT_SOURCES
+                    or not isinstance(font, str) or not re.fullmatch(r"generated:[a-f0-9]{64}", font)):
+                raise ValueError("The retired Garmin font must reference a generated text font.")
+            value = {**value, "family": "time"}
+            key, _ = generate(scene.get("device"), value, divider=source == "divider",
+                              date=source in DATE_SOURCES, data=source in DATA_SOURCES, label=source == "label")
+            element = {**element, "font": key, "typography": value}
+            if source != "secondsRing":
+                element.setdefault("boxSizing", "hug")
+        updated.append(element)
+    return {**scene, "elements": updated}
+
+
 def refresh_fonts(scene):
     """Upgrade editable text atomically while preserving its settings and centre."""
     from designer_model import validate_scene
-    scene = validate_scene(scene)
-    # Older scenes without an explicit family used the previous application default.
-    # Explicit choices (including uploads) remain intact during this migration.
+    scene = validate_scene(_replace_legacy_garmin_font(scene))
     if "fontFamily" not in scene:
-        scene = set_watch_font(scene, "garmin")
+        scene = set_watch_font(scene, "time")
     edited, cache = copy.deepcopy(scene), {}
     for element in scene["elements"]:
         if element["source"] in TEXT_SOURCES and (element["source"] not in DATA_SOURCES or "typography" in element or element.get("inheritFont") is True):
@@ -683,7 +700,7 @@ def add_data_text(scene, source):
     scene = validate_scene(scene)
     if len(scene["elements"]) >= 40:
         raise ValueError("A design can contain at most 40 elements.")
-    value = {"family": scene.get("fontFamily", "garmin"), "size": 24,
+    value = {"family": scene.get("fontFamily", "time"), "size": 24,
              "thickness": 0, "width": 100, "letterSpacing": 1}
     key, record = generate(scene["device"], value, data=True, label=source == "label")
     size = DEVICES[scene["device"]]

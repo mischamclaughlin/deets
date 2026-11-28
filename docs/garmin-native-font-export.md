@@ -90,21 +90,16 @@ Both audit tools refuse existing output directories. Generated projects remain
 isolated. Signing-key contents are never read; only the path goes to Garmin's
 compiler. The runtime audit reads test output and heap snapshots, not pixels.
 
-## Garmin default and edge coverage
+## Default font and edge coverage
 
-The application default is Garmin Roboto Condensed Regular, a text face exposed by
-all three supported epix Pro profiles. Garmin also uses Bionic for numeric fonts;
-there is no single family for every firmware font slot. We read Roboto Condensed
-from the locally installed Connect IQ `Fonts` directory, rather than redistributing
-the SDK source. Missing SDK fonts produce an actionable error. Explicit scene
-font choices and independent element fonts survive refresh; scenes without an
-explicit watch family adopt the new default. Newly added dates start in the current
+Deets defaults to JetBrains Mono Regular, bundled with JetBrains Mono NL Thin
+in `garmin/fonts/`. Deets replaces the retired Garmin Roboto Condensed font
+with JetBrains Mono Regular when opening an editable design. This can change
+the size of boxes that hug the text. Newly added dates start in the current
 watch family and retain independent typography controls.
 
-This is an SDK-source face compiled to a subsetted resource, rather than a direct
-firmware vector-font call. It preserves editable width, thickness, spacing and the
-shared native layout. Uploaded fonts follow the same path. Resource filtering,
-colour-independent sharing, initialisation-time loading and memory guards remain.
+Deets compiles bundled and uploaded fonts to subsetted resources using the
+same native layout as the editor. Width, thickness and spacing remain editable.
 
 Rasterisation now retains 16 levels of coverage at native size, including through
 thickness edits and half-size seconds sampling. Font resources enable Garmin's

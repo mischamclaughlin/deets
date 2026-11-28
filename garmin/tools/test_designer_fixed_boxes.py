@@ -23,7 +23,7 @@ class FixedBoxTests(unittest.TestCase):
         for height in (1, 50, 120):
             with self.subTest(height=height):
                 scene = self.scene()
-                scene['elements'][0]['height'] = height
+                scene['elements'][0].update(height=height, verticalAlign='top')
                 self.assertEqual(model.validate_scene(scene), scene)
                 ops = bridge.layout({'scene':scene})['ops']
                 self.assertTrue(ops)
