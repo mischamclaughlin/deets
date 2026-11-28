@@ -2,11 +2,11 @@
     display: inline-flex;
     align-items: baseline;
     gap: 3px;
-    padding: 3px 6px;
-    border: 1px solid #e1e9e3;
-    border-radius: 5px;
+    padding: 2px 5px;
+    border: 1px solid var(--border);
+    border-radius: var(--control-radius);
     background: var(--surface);
-    color: #315643;
+    color: var(--text);
     font-size: 11px;
     font-variant-numeric: tabular-nums;
     cursor: text;
@@ -22,14 +22,14 @@
     text-align: right;
 }
 .grid-gap-value:focus-within {
-    border-color: #315643;
-    outline: 2px solid #b8ead4;
+    border-color: var(--accent-text);
+    outline: 2px solid var(--accent-text);
     outline-offset: 2px;
 }
-.grid-line-panel .section-heading { margin-bottom: 12px; }
+.grid-line-panel .section-heading { margin-bottom: 8px; }
 .grid-line-panel .section-heading h2 { margin: 0; }
 .grid-line-panel .section-heading .guide-toggle { font-size: 11px; }
-.grid-line-detail { padding: 10px 0; border-bottom: 1px solid var(--border); }
+.grid-line-detail { padding: 8px 0; border-bottom: 1px solid var(--border); }
 .grid-line-detail h3 { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; font-size: 12px; text-transform: capitalize; }
 .grid-line-detail h3 span { color: var(--muted); font-size: 10px; font-weight: normal; text-transform: none; }
 .grid-line-detail dl { display: grid; gap: 6px; margin: 0; font-size: 11px; }

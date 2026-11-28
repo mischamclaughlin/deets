@@ -1,3 +1,4 @@
+import { matchesLayerSearch } from "./layer-search.ts";
 import type { guidePosition } from "./grid-details.ts";
 
 const guideIcon = {
@@ -11,15 +12,21 @@ const curvedGuideIcon = {
     rings: guideIcon.rings,
 };
 
-export function GuideLayers({ guides, selectedIds, onSelect }: {
+export function GuideLayers({ search, guides, selectedIds, onSelect }: {
+    search: readonly string[];
     guides: ReturnType<typeof guidePosition>[];
     selectedIds: string[];
     onSelect: (id: string, additive: boolean) => void;
 }) {
-    if (!guides.length) return <p className="layers-caption">No grid guides.</p>;
+    const rows = guides.flatMap((guide, index) => {
+        const name = `${guide.label.charAt(0).toUpperCase() + guide.label.slice(1)} ${index + 1}`;
+        const shape = guide.axis === "rings" ? "Ring" : guide.curved ? "Curved line" : "Straight line";
+        return matchesLayerSearch(search, name, shape, "Grid guide") ? [{ ...guide, name }] : [];
+    });
+    if (!rows.length) return <p className="layers-empty" role="status">{guides.length ? "No matching grid guides" : "No grid guides"}</p>;
 
     return <ul className="element-list layer-list" aria-label="Grid guides">
-        {guides.map(({ id, axis, curved, label, coordinate }, index) => {
+        {rows.map(({ id, axis, curved, name, coordinate }) => {
             const selected = selectedIds.includes(id);
             return <li key={id} className="layer-row guide-layer-row" data-selected={selected}>
                 <button type="button" className="element-choice" aria-pressed={selected}
@@ -30,7 +37,7 @@ export function GuideLayers({ guides, selectedIds, onSelect }: {
                             <path d={(curved ? curvedGuideIcon : guideIcon)[axis]} />
                         </svg>
                     </span>
-                    <span className="element-name">{label.charAt(0).toUpperCase() + label.slice(1)} {index + 1}</span>
+                    <span className="element-name">{name}</span>
                     <span className="element-format">{axis === "columns" ? "X" : axis === "rows" ? "Y" : "Radius"} {Number(coordinate.toFixed(2))} px</span>
                 </button>
             </li>;

@@ -12,7 +12,7 @@ import { refreshFonts } from "./api.ts";
 import { addGridLine, gridLines, type LinearGridAxis } from "./grid.ts";
 import { guidePosition } from "./grid-details.ts";
 import { GuideLayers } from "./GuideLayers.tsx";
-import { LayersSection, type LayersView } from "./LayersSection.tsx";
+import { LayersSection, type CollapsedLayers, type LayersView } from "./LayersSection.tsx";
 import { moveSceneElement } from "./snapping.ts";
 import { DividerPanel } from "./DividerPanel.tsx";
 import { DateDisplayPanel } from "./DateDisplayPanel.tsx";
@@ -98,6 +98,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     }, [fontsReady, savedDesignId]);
     const [sidebarView, setSidebarView] = useState<"elements" | "styles" | "canvas">("elements");
     const [layersView, setLayersView] = useState<LayersView>("All");
+    const [collapsedLayers, setCollapsedLayers] = useState<CollapsedLayers>({});
     const [groupOpen, setGroupOpen] = useState(true);
     const [groupArrangementOptions, setGroupArrangementOptions] = useState<Required<GroupArrangementOptions>>({
         spacing: 'gaps', keepLinkedParts: true, expandToFit: false,
@@ -147,6 +148,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         const added = addGridLine(grid, axis);
         setGrid(added.grid);
         setLayersView((view) => view === "Elements" ? "Grid" : view);
+        setCollapsedLayers((current) => current.Grid ? { ...current, Grid: false } : current);
         setGridSelectionEnabled(true);
         setSelection([]);
         setGridAreaSelection(undefined);
@@ -372,12 +374,12 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
             {page === "drafts" && <DraftsPage drafts={draftRecovery} ready={fontsReady && !fontError} />}
             <aside className="watch-sidebar element-sidebar" aria-label="Element settings" hidden={page !== "editor"}>
                 <div className="layers-sidebar-section" inert={!fontsReady || page !== "editor"}>
-                    <LayersSection view={layersView} onViewChange={setLayersView} elementCount={scene.elements.length} guideCount={guides.length}
-                        elements={<ElementsPanel key={revision} scene={scene} layout={layout} onLayoutChange={setLayout} selectedId={selectedId}
+                    <LayersSection view={layersView} onViewChange={setLayersView} collapsed={collapsedLayers} setCollapsed={setCollapsedLayers}
+                        elements={(search) => <ElementsPanel key={revision} search={search} scene={scene} layout={layout} onLayoutChange={setLayout} selectedId={selectedId}
                             selectedIds={selectedIds} onSelect={setSelectedMember} onSceneChange={setScene} />}
-                        guides={<GuideLayers guides={guides} selectedIds={selectedGridLines} onSelect={selectGuideFromLayers} />} />
+                        guides={(search) => <GuideLayers search={search} guides={guides} selectedIds={selectedGridLines} onSelect={selectGuideFromLayers} />} />
                 </div>
-                <header className="editor-toolbar inspector-header"><span className="inspector-dot" aria-hidden="true" />Inspector<span className="inspector-tag">Element</span></header>
+                <header className="editor-toolbar inspector-header">Inspector</header>
                 <div className="sidebar-scroll" key={revision} inert={!fontsReady || page !== "editor"}>
                     {selectedIds.length > 0 && <details className="inspector-group" open={groupOpen} onToggle={(event) => setGroupOpen(event.currentTarget.open)}>
                         <summary>Group{selectedGroup && <span className="element-count">{selectedGroup.elementIds.length}</span>}</summary>

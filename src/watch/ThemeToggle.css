@@ -1,8 +1,8 @@
 :is(.watch-sidebar, .saved-designs-page) .theme-toggle {
     position: relative;
     flex-shrink: 0;
-    width: 36px;
-    height: 36px;
+    width: var(--control-height);
+    height: var(--control-height);
     margin-left: auto;
     padding: 0;
     border: 1px solid var(--border);
@@ -13,9 +13,10 @@
 }
 .theme-toggle svg {
     position: absolute;
-    inset: 8px;
-    width: 18px;
-    height: 18px;
+    inset: 0;
+    width: 15px;
+    height: 15px;
+    margin: auto;
     transition: opacity 260ms ease, transform 360ms cubic-bezier(.2, .8, .2, 1);
 }
 .theme-toggle-sun { opacity: 1; transform: rotate(0) scale(1); }

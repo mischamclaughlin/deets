@@ -1,5 +1,5 @@
-.grid-area-actions { display: grid; gap: 6px; margin-top: 10px; }
-.grid-area-actions button { min-height: 32px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text); font: inherit; font-size: 11px; }
+.grid-area-actions { display: grid; gap: 5px; margin-top: 8px; }
+.grid-area-actions button { min-height: var(--control-height); padding: 4px 7px; border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--panel); color: var(--text); font: inherit; font-size: 11px; }
 .grid-area-actions button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 
-.grid-area-selection-status { margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--overlay); color: var(--muted); font-size: 11px; line-height: 1.5; }
+.grid-area-selection-status { margin: 8px 0; padding: 5px 7px; border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--overlay); color: var(--muted); font-size: 11px; line-height: 1.5; }

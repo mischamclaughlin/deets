@@ -17,8 +17,10 @@ export function DraftsPage({ drafts, ready }: {
                 {recovery.drafts.map((draft) => {
                     const name = draft.document.scene.name;
                     return <li key={draft.id} className="saved-design-card">
-                        <h3>{name}</h3>
-                        <time dateTime={draft.updatedAt}>{new Date(draft.updatedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                        <div>
+                            <h3>{name}</h3>
+                            <time className="saved-design-card-meta" dateTime={draft.updatedAt}>{new Date(draft.updatedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                        </div>
                         <div className="saved-design-card-actions">
                             <button type="button" className="design-primary" disabled={!ready || busy}
                                 aria-label={`Restore draft ${name}`} onClick={() => void restore(draft)}>Restore draft</button>

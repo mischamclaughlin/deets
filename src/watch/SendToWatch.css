@@ -1,20 +1,19 @@
-.wireless-sync { position: relative; display: flex; align-items: center; gap: 6px; }
-.wireless-sync .wireless-send { width: auto; padding-inline: 10px; font: inherit; font-size: 12px; white-space: nowrap; }
-.wireless-sync .wireless-settings { width: 28px; }
-.design-name-dialog.wireless-dialog { padding: 20px; font-size: 13px; }
-.wireless-dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
-.watch-editor .wireless-dialog .wireless-dialog-header h2 { margin: 0; font-size: 18px; }
-.wireless-dialog .wireless-dialog-header button { width: 28px; min-height: 28px; padding: 0; font-size: 17px; }
+.wireless-sync { position: relative; display: flex; align-items: center; gap: 4px; }
+.wireless-sync .wireless-send { width: auto; padding-inline: 7px; font: inherit; font-size: 11px; white-space: nowrap; }
+.design-name-dialog.wireless-dialog { padding: var(--panel-inset); font-size: 12px; }
+.wireless-dialog-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; padding-bottom: 5px; border-bottom: 1px solid var(--border); }
+.watch-editor .wireless-dialog .wireless-dialog-header h2 { margin: 0; font-size: 14px; }
+.wireless-dialog .wireless-dialog-header button { width: var(--control-height); min-height: var(--control-height); padding: 0; font-size: 17px; }
 .wireless-dialog p { margin: 0 0 8px; line-height: 1.45; }
 .wireless-dialog .wireless-detail { color: var(--muted); font-size: 12px; }
 .wireless-dialog [role="alert"] { color: var(--danger); }
 .wireless-dialog fieldset { min-width: 0; margin: 12px 0 0; padding: 0; border: 0; }
 .wireless-dialog legend { padding: 0; margin-bottom: 6px; color: var(--muted); font-size: 12px; }
 .wireless-dialog fieldset label, .wireless-watch {
-    display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 8px 10px;
-    border: 1px solid var(--border); border-radius: 8px; color: var(--text); font-size: 12px;
+    display: flex; align-items: center; gap: 6px; margin: 0 0 4px; padding: 6px 8px;
+    border: 1px solid var(--border); border-radius: var(--control-radius); color: var(--text); font-size: 12px;
 }
-.wireless-dialog fieldset label:has(:checked) { border-color: var(--accent); }
+.wireless-dialog fieldset label:has(:checked) { border-color: var(--accent-text); background: var(--control-selected); }
 .wireless-dialog fieldset input[type="radio"] { flex: none; width: auto; margin: 0; padding: 0; accent-color: var(--accent); }
 .wireless-watch { justify-content: space-between; flex-wrap: wrap; }
 .wireless-watch span { color: var(--muted); }
@@ -24,9 +23,9 @@
 .wireless-progress button.wireless-cancel {
     appearance: none;
     display: flex; align-items: center; width: fit-content;
-    min-height: 30px; margin-block-start: 8px; margin-inline-start: auto;
+    min-height: var(--control-height); margin-block-start: 8px; margin-inline-start: auto;
     padding: 4px 10px;
-    border: 1px solid var(--border-strong); border-radius: 7px;
+    border: 1px solid var(--border-strong); border-radius: var(--control-radius);
     background: var(--surface); color: var(--text);
     font: inherit; font-size: 12px; font-weight: 500; white-space: nowrap;
     cursor: pointer;

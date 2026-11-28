@@ -1,15 +1,15 @@
-.design-file-actions { display: flex; gap: 8px; }
-.design-file-actions button { display: grid; place-items: center; flex: 0 0 36px; width: 36px; height: 36px; border: 1px solid var(--border); border-radius: 8px; padding: 0; background: var(--panel); color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
+.design-file-actions { display: flex; gap: 4px; }
+.design-file-actions button { display: grid; place-items: center; flex: 0 0 var(--control-height); width: var(--control-height); height: var(--control-height); border: 1px solid var(--border); border-radius: var(--control-radius); padding: 0; background: var(--panel); color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
 .design-file-actions button:not([aria-current="page"]):hover:not(:disabled) { background: var(--overlay); border-color: var(--border-strong); }
-.design-file-actions button[aria-current="page"] { background: var(--accent-soft); border-color: var(--accent-text); color: var(--accent-text); }
+.design-file-actions button[aria-current="page"] { background: var(--control-selected); border-color: var(--accent-text); color: var(--accent-text); }
 .design-file-actions button:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .design-file-actions button:disabled { opacity: .5; cursor: default; }
-.design-name-dialog { width: min(420px, calc(100vw - 40px)); box-sizing: border-box; padding: 26px; border: 1px solid var(--border); border-radius: 14px; background: var(--panel); color: var(--text); }
+.design-name-dialog { width: min(420px, calc(100vw - 40px)); box-sizing: border-box; padding: 16px; border: 1px solid var(--border-strong); border-radius: calc(var(--control-radius) + 2px); background: var(--panel); color: var(--text); }
 .design-name-dialog::backdrop { background: color-mix(in srgb, var(--surface) 50%, transparent); backdrop-filter: blur(3px); }
-.watch-editor .design-name-dialog h2 { margin: 0 0 9px; font-size: 21px; font-weight: 600; }
+.watch-editor .design-name-dialog h2 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
 .design-name-dialog p { line-height: 1.6; }
 .design-name-dialog label { display: block; margin-bottom: 8px; color: var(--muted); font-size: 11px; }
-.design-name-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 22px; }
+.design-name-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-top: var(--section-gap); }
 
 #new-design-description { color: var(--muted); font-size: 12px; }
 

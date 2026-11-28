@@ -10,44 +10,89 @@
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
-    gap: 8px 20px;
-    padding: 12px var(--sidebar-inset);
+    gap: 6px var(--section-gap);
+    padding: 6px var(--panel-inset);
     border: 0;
     border-bottom: 1px solid var(--border);
 }
-.watch-sidebar.design-navigation .sidebar-header { min-height: 40px; padding: 0; border: 0; }
-.watch-sidebar.design-navigation .collection-back { margin-inline-start: auto; min-height: 36px; }
+.watch-sidebar.design-navigation .sidebar-header { min-height: var(--control-height); padding: 0; border: 0; }
+.watch-sidebar.design-navigation .collection-back { margin-inline-start: auto; }
 .saved-designs-page { grid-area: 2 / 1; min-width: 0; min-height: 0; overflow: auto; background: var(--surface); color: var(--text); }
-.saved-designs-content { max-width: 1120px; margin: auto; padding: 44px 32px; }
-.saved-designs-intro { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 26px; }
-.saved-designs-intro h1 { margin: 0; font-size: 28px; font-weight: 650; letter-spacing: -.7px; }
-.saved-designs-count { flex-shrink: 0; border: 1px solid var(--border); border-radius: 8px; padding: 7px 10px; color: var(--muted); font-size: 11px; }
-.saved-designs-search { display: grid; gap: 7px; max-width: 340px; margin-bottom: 24px; color: var(--muted); font-size: 11px; }
-.saved-designs-search input, .design-name-dialog input { box-sizing: border-box; width: 100%; min-width: 0; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; background: var(--panel); color: var(--text); font: inherit; font-size: 12px; }
+.saved-designs-content { max-width: 950px; margin: auto; padding: var(--section-gap) var(--panel-inset); }
+.saved-designs-intro {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 5px var(--section-gap);
+    min-height: var(--control-height);
+    margin-bottom: var(--section-gap);
+}
+.saved-designs-intro h1 { margin: 0; font-size: 17px; font-weight: 650; }
+.saved-designs-count { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.saved-designs-search { display: grid; gap: 4px; max-width: 320px; margin-bottom: var(--section-gap); color: var(--muted); font-size: 11px; }
+.saved-designs-search input, .design-name-dialog input {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: var(--control-height);
+    border: 1px solid var(--border);
+    border-radius: var(--control-radius);
+    padding: 3px 7px;
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    font-size: 12px;
+}
 .saved-designs-search input::placeholder { color: var(--muted); }
-.saved-designs-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 16px; padding: 0; margin: 0; list-style: none; }
-.saved-design-card { min-width: 0; border: 1px solid var(--border); border-radius: 14px; padding: 20px; background: var(--panel); }
-.saved-design-card-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 28px; }
-.saved-design-device { color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
-.saved-design-card-mark, .saved-design-empty-mark { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--border); border-radius: 50%; background: var(--overlay); color: var(--accent-text); font-size: 19px; font-weight: 650; }
-.saved-design-card h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
-.saved-design-card > p, .saved-design-card time { display: block; margin: 0 0 8px; color: var(--muted); font-size: 11px; line-height: 1.5; }
-.saved-design-card time { font-size: 10px; }
-.saved-design-card-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
-.saved-designs-page button, .design-name-dialog button, .collection-back { min-height: 33px; padding: 7px 12px; border: 1px solid var(--border); border-radius: 7px; background: var(--panel); color: var(--text); font: inherit; font-size: 11px; cursor: pointer; }
-.saved-designs-page button:hover:enabled, .design-name-dialog button:hover:enabled { background: var(--overlay); border-color: var(--border-strong); }
-.saved-designs-page button.design-primary { color: var(--accent-text); background: var(--accent-soft); }
-.saved-designs-page button.design-primary:hover:enabled { border-color: var(--accent-text); background: var(--accent-soft); }
+.saved-designs-grid { display: grid; padding: 0; margin: 0; border-block-start: 1px solid var(--border); list-style: none; }
+.saved-design-card {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 6px var(--section-gap);
+    min-width: 0;
+    padding: 8px 7px;
+    border-block-end: 1px solid var(--border);
+}
+.saved-design-card:focus-within, .saved-design-card:hover { background: var(--panel); }
+.saved-design-card h3 { margin: 0; font-size: 13px; font-weight: 600; overflow-wrap: anywhere; }
+.saved-design-card-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 10px;
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 11px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+}
+.saved-design-card-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.saved-designs-page button, .design-name-dialog button, .collection-back {
+    min-height: var(--control-height);
+    padding: 3px 8px;
+    border: 1px solid var(--border);
+    border-radius: var(--control-radius);
+    background: var(--panel);
+    color: var(--text);
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+}
+.saved-designs-page button:hover:enabled, .design-name-dialog button:hover:enabled { background: var(--hover); border-color: var(--border-strong); }
+.saved-designs-page button.design-primary { color: var(--accent-text); background: var(--control-selected); }
+.saved-designs-page button.design-primary:hover:enabled { border-color: var(--accent-text); background: var(--control-selected); }
 .design-name-dialog button.design-primary { color: var(--on-accent); background: var(--accent); border-color: var(--accent); }
 .design-name-dialog button.design-primary:hover:enabled { background: var(--accent-hover); border-color: var(--accent); }
 .saved-designs-page button.design-danger { color: var(--danger); }
 .saved-designs-page button:disabled, .design-name-dialog button:disabled { opacity: .5; cursor: default; }
-.saved-designs-page button:focus-visible, .saved-designs-page input:focus-visible, .design-name-dialog button:focus-visible, .design-name-dialog input:focus-visible { outline: 2px solid var(--accent-text); outline-offset: 3px; }
-.saved-designs-empty { display: grid; justify-items: center; padding: 60px 20px; border: 1px dashed var(--border); border-radius: 14px; text-align: center; }
-.saved-design-empty-mark { width: 48px; height: 48px; font-size: 25px; }
-.saved-designs-empty h3 { margin: 18px 0 6px; font-size: 17px; font-weight: 600; }
-.saved-design-delete-confirm p { margin: 16px 0 0; color: var(--danger); font-size: 11px; }
-.saved-designs-feedback { padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--overlay); color: var(--accent-text); font-size: 12px; }
+.saved-designs-page :is(button, input):focus-visible, .design-name-dialog :is(button, input):focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
+.saved-designs-empty { display: grid; justify-items: start; gap: 7px; padding: var(--section-gap) 7px; border-block-start: 1px solid var(--border); }
+.saved-designs-empty h3 { margin: 0; font-size: 13px; font-weight: 550; }
+.saved-design-delete-confirm p { margin: 0 0 4px; color: var(--danger); font-size: 11px; }
+.saved-designs-feedback { padding: 7px; border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--overlay); color: var(--accent-text); font-size: 12px; }
 .saved-designs-feedback[role="alert"] { color: var(--danger); }
-.saved-designs-feedback p { margin: 0 0 10px; }
-@media (max-width: 600px) { .saved-designs-content { padding: 28px 16px; } }
+.saved-designs-feedback p { margin: 0 0 6px; }
+@media (max-width: 460px) {
+    .saved-design-card { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,25 +1,30 @@
-.text-alignment-control { margin-bottom: 1rem; }
-.text-alignment-control > span { font-size: 0.8rem; }
+.text-alignment-control { margin-bottom: 8px; }
+.text-alignment-control > span { color: var(--muted); font-size: 11px; }
 .text-alignment-options {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 0.35rem;
-    margin-top: 0.4rem;
+    gap: 2px;
+    margin-top: 4px;
+    padding: 2px;
+    border-radius: calc(var(--control-radius) + 1px);
+    background: var(--overlay);
 }
 .text-alignment-options button {
     min-width: 0;
-    padding: 0.5rem 0.3rem;
-    border: 1px solid var(--border);
-    border-radius: 4px;
+    min-height: var(--control-height);
+    padding: 4px 3px;
+    border: 1px solid transparent;
+    border-radius: var(--control-radius);
     background: transparent;
     color: inherit;
     font: inherit;
-    font-size: 0.75rem;
+    font-size: 11px;
     cursor: pointer;
 }
 .text-alignment-options button[aria-pressed="true"] {
-    background: var(--overlay);
-    border-color: var(--accent-text);
+    background: var(--panel);
+    border-color: var(--border);
+    color: var(--accent-text);
 }
 .text-alignment-options button:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 .text-alignment-controls .text-alignment-control + .text-alignment-control { margin-top: 8px; }

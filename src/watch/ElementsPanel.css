@@ -1,9 +1,3 @@
-.inspector-group + .inspector-group { margin-top: 20px; padding-top: 12px; border-top: 1px solid var(--border); }
-.inspector-group > summary { display: flex; align-items: center; gap: 10px; min-height: 36px; list-style: none; color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; border-radius: 6px; }
-.inspector-group > summary::-webkit-details-marker { display: none; }
-.inspector-group > summary::after { content: ""; width: 7px; height: 7px; margin: 0 4px 0 auto; border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted); transform: rotate(-45deg); }
-.inspector-group[open] > summary::after { transform: rotate(45deg); }
-.inspector-group-content { padding-top: 14px; }
 .layers-caption { display: flex; align-items: center; min-height: 24px; margin: 0 4px 3px; color: var(--muted); font-size: 11px; }
 .layers-caption label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
 .layers-caption input { margin: 0; accent-color: var(--accent-text); }
@@ -20,7 +14,7 @@
     transition: border-color 120ms ease, background-color 120ms ease, box-shadow 180ms ease;
 }
 .layer-list .layer-row + .layer-row { margin-top: 0; }
-.layer-list .layer-row[data-selected="true"] { border-color: var(--border-strong); background: var(--accent-soft); }
+.layer-list .layer-row[data-selected="true"] { border-color: var(--border-strong); background: var(--control-selected); }
 /* Temporary offsets animate only during a gesture. Once DOM order is committed,
    clearing those offsets must be immediate to avoid a second movement. */
 .layer-list[data-drag-active="true"] { isolation: isolate; }

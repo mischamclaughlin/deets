@@ -5,7 +5,8 @@ import { elementName as elementLabel } from "./element-name.ts";
 import { isClockSource, isDateSource, type Scene } from "../../shared/scene.ts";
 import { dateModes } from "./date.ts";
 import { clockModes } from "./clock.ts";
-import { frontToBack, moveLayer, type LayerAction } from "./layers.ts";
+import { frontToBack, placeLayer } from "./layers.ts";
+import { matchesLayerSearch } from "./layer-search.ts";
 import { useLayerChange } from "./useLayerChange.ts";
 import { useLayerDrag } from "./useLayerDrag.ts";
 import "./ElementsPanel.css";
@@ -34,6 +35,7 @@ function layerIcon(source: string): ElementIconKind {
 }
 
 interface Props {
+    search: readonly string[];
     scene: Scene;
     layout?: EditorLayout;
     onLayoutChange?: (layout: EditorLayout) => void;
@@ -43,13 +45,25 @@ interface Props {
     onSceneChange: (scene: Scene) => void;
 }
 
-export function ElementsPanel({ scene, layout, onLayoutChange, selectedId, selectedIds, onSelect, onSceneChange }: Props) {
+export function ElementsPanel({ search, scene, layout, onLayoutChange, selectedId, selectedIds, onSelect, onSceneChange }: Props) {
     const { apply, busy, message, error } = useLayerChange(scene, onSceneChange, layout);
-    const { list, preview, start } = useLayerDrag(scene, busy, apply);
+    const { list, preview, start } = useLayerDrag(scene, busy, apply, search);
     const [multiple, setMultiple] = useState(false);
+    const rows = frontToBack(scene).flatMap((element) => {
+        const name = elementLabel(scene, element.id);
+        const group = layout?.groups.find((item) => item.elementIds.includes(element.id));
+        const icon = layerIcon(element.source);
+        const type = layerTypeLabels[icon];
+        const format = element.source === "secondsRing" ? "SS · Ring"
+            : clockModes.find((mode) => mode.source === element.source)?.label
+                ?? dateModes.find((mode) => mode.source === element.source)?.label
+                ?? (element.source === "divider" ? element.dividerSymbol ?? ":" : undefined);
+        return matchesLayerSearch(search, name, type, format, element.text, group?.name, icon === "value" ? "Data" : undefined)
+            ? [{ element, name, group, icon, type, format }] : [];
+    });
     return (
         <section className="elements-panel" aria-label="Element layers">
-            {scene.elements.length > 0 && <div className="layers-caption">
+            {rows.length > 0 && <div className="layers-caption">
                 <label data-tooltip="Shift-click also adds or removes elements from the selection.">
                     <input type="checkbox" checked={multiple} onChange={(event) => setMultiple(event.target.checked)} />Select multiple
                 </label>
@@ -57,50 +71,48 @@ export function ElementsPanel({ scene, layout, onLayoutChange, selectedId, selec
             {scene.elements.length === 0 && <div className="help-tooltip-label">No elements
                 <HelpTooltip label="About adding elements" text="Add an element from the library to get started." />
             </div>}
+            {scene.elements.length > 0 && rows.length === 0 && <p className="layers-empty" role="status">No matching elements</p>}
             <ul ref={list} className="element-list layer-list" aria-label="Elements, front at top" aria-busy={busy}
                 data-drag-active={Boolean(preview)}>
-                {frontToBack(scene).map((element) => {
-                    const label = elementLabel(scene, element.id);
+                {rows.map(({ element, name, group, icon, type, format }, index) => {
                     const locked = isSelectionLocked([element.id], layout);
-                    const group = layout?.groups.find((item) => item.elementIds.includes(element.id));
-                    const icon = layerIcon(element.source);
-                    const description = group ? `${layerTypeLabels[icon]} layer · Group: ${group.name}` : `${layerTypeLabels[icon]} layer`;
+                    const description = group ? `${type} layer · Group: ${group.name}` : `${type} layer`;
                     return <li key={element.id} className="layer-row" data-selected={(selectedIds?.includes(element.id) ?? selectedId === element.id)}
                         data-layer-id={element.id} data-dragging={preview?.id === element.id}
                         data-settling={preview?.settling} aria-disabled={busy || Boolean(preview?.settling)}
                         style={preview ? { transform: `translateY(${preview.id === element.id ? preview.offset : preview.shifts.get(element.id) ?? 0}px)` } : undefined}
                         onDragStart={(event) => event.preventDefault()}>
                         <button type="button" className="layer-handle" disabled={busy || locked} aria-disabled={busy || locked || Boolean(preview)}
-                            aria-label={`Reorder ${label}`} aria-keyshortcuts="ArrowUp ArrowDown Home End"
+                            aria-label={`Reorder ${name}`} aria-keyshortcuts="ArrowUp ArrowDown Home End"
                             data-tooltip="Drag to reorder, or use arrow keys"
                             onPointerDown={(event) => start(event, element.id)}
                             onKeyDown={(event) => {
-                                const action: LayerAction | undefined = ({ ArrowUp: "forward", ArrowDown: "backward", Home: "front", End: "back" } as const)[event.key as "ArrowUp" | "ArrowDown" | "Home" | "End"];
-                                if (!action || locked) return;
+                                let destination: number;
+                                switch (event.key) {
+                                    case "ArrowUp": destination = index - 1; break;
+                                    case "ArrowDown": destination = index + 1; break;
+                                    case "Home": destination = 0; break;
+                                    case "End": destination = rows.length - 1; break;
+                                    default: return;
+                                }
                                 event.preventDefault();
-                                if (preview) return;
-                                void apply(moveLayer(scene, element.id, action));
+                                const target = rows[destination];
+                                if (!locked && !preview && target) {
+                                    void apply(placeLayer(scene, element.id, target.element.id, destination < index ? "before" : "after"));
+                                }
                             }}>
                             <svg viewBox="0 0 12 18" aria-hidden="true">{[4, 9, 14].flatMap((y) => [4, 8].map((x) => <circle key={`${x}-${y}`} cx={x} cy={y} r="1" />))}</svg>
                         </button>
                         <button type="button" className="element-choice" disabled={busy || Boolean(preview?.settling)} aria-pressed={(selectedIds?.includes(element.id) ?? selectedId === element.id)}
-                            aria-description={description} data-tooltip={`${label} · ${description}`}
+                            aria-description={description} data-tooltip={`${name} · ${description}`}
                             onClick={(event) => onSelect(element.id, multiple || event.shiftKey)}>
                             <span className="element-symbol" aria-hidden="true"><ElementIcon kind={icon} /></span>
-                            <span className="element-name">{label}</span>
-                            {isClockSource(element.source) && (
-                                <span className="element-format">{element.source === "secondsRing" ? "SS · Ring" : clockModes.find((mode) => mode.source === element.source)?.label}</span>
-                            )}
-                            {isDateSource(element.source) && (
-                                <span className="element-format">{dateModes.find((mode) => mode.source === element.source)?.label}</span>
-                            )}
-                            {element.source === "divider" && (
-                                <span className="element-format" data-tooltip="Divider symbol">{element.dividerSymbol ?? ":"}</span>
-                            )}
+                            <span className="element-name">{name}</span>
+                            {format && <span className="element-format">{format}</span>}
                             {group && <span className="layer-group-name" aria-hidden="true">{group.name}</span>}
                         </button>
                         {onLayoutChange && <button type="button" className="layer-lock" disabled={busy}
-                            aria-label={`Lock ${label}`} aria-pressed={locked} data-tooltip={locked ? "Unlock element" : "Lock element"}
+                            aria-label={`Lock ${name}`} aria-pressed={locked} data-tooltip={locked ? "Unlock element" : "Lock element"}
                             onClick={() => onLayoutChange(setLayerLocks(layout, [element.id], !locked))}>
                             <LockIcon locked={locked} size={14} />
                         </button>}

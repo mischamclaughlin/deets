@@ -1,13 +1,13 @@
-.workspace-file-actions { position: relative; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin-inline-start: auto; }
+.workspace-file-actions { position: relative; display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 4px; margin-inline-start: auto; }
 .workspace-file-button {
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 36px;
-    height: 36px;
+    width: var(--control-height);
+    height: var(--control-height);
     padding: 0;
-    border: 1px solid var(--workspace-border);
-    border-radius: 7px;
+    border: 1px solid var(--border);
+    border-radius: var(--control-radius);
     background: var(--workspace-surface);
     color: var(--workspace-text);
     cursor: pointer;
@@ -29,10 +29,10 @@
     gap: 8px;
     padding: 8px 10px;
     border: 1px solid var(--workspace-border);
-    border-radius: 8px;
+    border-radius: var(--control-radius);
     background: var(--workspace-surface);
     color: var(--workspace-text);
-    box-shadow: 0 4px 16px #211f1c33;
+    box-shadow: 0 3px 10px #211f1c26;
     font-size: 12px;
     line-height: 1.45;
     overflow-wrap: anywhere;

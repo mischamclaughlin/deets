@@ -69,10 +69,14 @@ export function SavedDesignsPage({ onBack, onOpen }: {
                 const scene = design.document.scene;
                 const guideCount = gridLines(devices[scene.device], scene.edgeInset ?? 0, { ...design.document.grid, visible: true }).length;
                 return <li key={design.id} className="saved-design-card" aria-busy={opening === design.id}>
-                    <div className="saved-design-card-top"><span className="saved-design-device">{devices[scene.device]} × {devices[scene.device]} px</span><span className="saved-design-card-mark" aria-hidden="true">d.</span></div>
-                    <h3>{design.name}</h3>
-                    <p>{scene.elements.length} {scene.elements.length === 1 ? 'element' : 'elements'} · {guideCount} {guideCount === 1 ? 'guide' : 'guides'}</p>
-                    <time dateTime={design.updatedAt}>Saved {new Date(design.updatedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                    <div>
+                        <h3>{design.name}</h3>
+                        <div className="saved-design-card-meta">
+                            <span>{devices[scene.device]} × {devices[scene.device]} px</span>
+                            <span>{scene.elements.length} {scene.elements.length === 1 ? 'element' : 'elements'} · {guideCount} {guideCount === 1 ? 'guide' : 'guides'}</span>
+                            <time dateTime={design.updatedAt}>Saved {new Date(design.updatedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</time>
+                        </div>
+                    </div>
                     {confirmDelete === design.id ? <div className="saved-design-delete-confirm"><p>Delete this saved design?</p><div className="saved-design-card-actions">
                         <button type="button" className="design-danger" disabled={!!opening} onClick={() => remove(design)}>Delete</button>
                         <button type="button" onClick={() => setConfirmDelete(undefined)}>Keep design</button></div></div>
@@ -80,7 +84,7 @@ export function SavedDesignsPage({ onBack, onOpen }: {
                             <button type="button" disabled={!!opening} onClick={() => setConfirmDelete(design.id)} aria-label={`Delete ${design.name}`}>Delete</button></div>}
                 </li>;
             })}
-        </ul> : !library.error && <div className="saved-designs-empty"><span className="saved-design-empty-mark" aria-hidden="true">d.</span>
+        </ul> : !library.error && <div className="saved-designs-empty">
             <h3>{query.trim() ? 'No matching designs' : 'No saved designs'}</h3>
             <button type="button" data-tooltip={query.trim() ? 'Clear the search to try another name.' : 'Choose Save design in the editor to start your collection.'}
                 onClick={query.trim() ? () => setQuery('') : onBack}>{query.trim() ? 'Clear search' : 'Back to editor'}</button></div>}

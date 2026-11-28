@@ -22,6 +22,11 @@
 }
 
 .watch-editor {
+    --control-height: 28px;
+    --control-radius: 5px;
+    --section-gap: 12px;
+    --panel-inset: 12px;
+    --control-selected: var(--accent-soft);
     --hover: color-mix(in srgb, var(--panel) 80%, var(--border));
     --accent-soft: color-mix(in oklab, var(--accent) 12%, var(--panel));
     --accent-hover: color-mix(in oklab, var(--accent) 85%, var(--on-accent));
@@ -42,15 +47,8 @@
     --accent-text: color-mix(in srgb, var(--accent) 58%, var(--muted));
 }
 .watch-sidebar, .element-picker { color: var(--text); color-scheme: inherit; }
-.watch-background-panel { margin-bottom: 18px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
 .watch-editor[data-theme="dark"] .compact-library-image { filter: brightness(0) invert(1); opacity: .65; }
-.sidebar-switcher, .element-count { background: var(--overlay); }
-.sidebar-switcher button, .element-count { color: var(--muted); }
-.sidebar-switcher button[aria-pressed="true"] {
-    color: var(--accent-text);
-    background: var(--accent-soft);
-    box-shadow: 0 1px 4px #211f1c14;
-}
+.element-count { background: var(--overlay); color: var(--muted); }
 .sidebar-scroll { scrollbar-color: var(--border-strong) transparent; }
 .selection-empty h2 { color: var(--text); }
 .add-element, .font-upload, .element-action, .element-box-actions button, .snap-button {
@@ -67,7 +65,6 @@
     background: var(--accent-soft);
     box-shadow: inset 3px 0 0 var(--accent-text);
 }
-.inspector-dot { background: var(--accent-text); }
 .element-action[aria-pressed="true"] { color: var(--accent-text); border-color: var(--accent-text); background: var(--accent-soft); }
 .element-action-danger, .preset-delete { color: var(--danger); }
 .control-heading, .guide-toggle, .font-choice, .grid-counts label, .colour-control,
@@ -89,44 +86,12 @@
 }
 .document-group { background: var(--panel); }
 .document-group > summary, .colour-channel-heading { color: var(--text); }
-.document-group > summary::after { color: var(--accent-text); }
 .snap-button[aria-pressed="true"] { color: var(--accent-text); border-color: var(--accent-text); background: var(--accent-soft); }
-.clock-modes button, .watch-sidebar .text-alignment-options button { color: var(--muted); }
-.clock-modes button[aria-pressed="true"], .watch-sidebar .text-alignment-options button[aria-pressed="true"] {
-    color: var(--accent-text);
-    background: var(--accent-soft);
-    border-color: var(--accent-text);
-    box-shadow: 0 1px 3px #211f1c0a;
-}
 .colour-inputs input[type="color"], .colour-channel .font-choice select,
 .colour-channel .colour-inputs input[type="text"] { background: var(--panel); }
 .watch-sidebar input[aria-invalid="true"], .watch-sidebar .element-box-fields input[aria-invalid="true"] {
     border-color: var(--danger);
 }
-
-/* The element library inherits the sidebar palette, including its native dialog. */
-.element-picker { border-color: var(--border); background: var(--panel); box-shadow: 0 30px 110px #211f1c66; }
-.element-picker::backdrop { background: #211f1cb5; }
-.picker-filters button, .picker-capacity, .picker-empty, .compact-library-group h3,
-.activity-add-options label, .activity-options-hint { color: var(--muted); }
-.picker-close, .picker-search, .picker-card { border-color: var(--border); background: var(--panel); color: var(--text); }
-.picker-search input, .picker-empty h3 { color: var(--text); }
-.picker-search input::placeholder { color: var(--muted); }
-.picker-search:focus-within { border-color: var(--accent-text); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
-.picker-controls, .picker-footer { border-color: var(--border); }
-.picker-filters button[aria-pressed="true"], .picker-empty button, .activity-add-button,
-.library-browse-button { border-color: var(--border); background: var(--accent-soft); color: var(--accent-text); }
-.picker-card-plus { border-color: var(--border); background: var(--surface); color: var(--accent-text); }
-.picker-footer { background: var(--surface); }
-.picker-feedback { background: var(--accent-soft); color: var(--accent-text); }
-.element-preview { background: #282520; }
-.preview-placeholder { color: #ede4d6; }
-.compact-library-row { color: var(--text); }
-.compact-library-item.is-expanded { border-color: var(--border); background: var(--surface); }
-.compact-library-item.is-expanded .compact-library-row { color: var(--accent-text); }
-.activity-add-options input { accent-color: var(--accent-text); }
-.element-picker button:focus-visible, .library-browse-button:focus-visible,
-.compact-library-row:focus-visible { outline-color: var(--accent-text); }
 
 /* Both application themes stay outside the watch's native rendering. */
 .watch-workspace {
@@ -141,44 +106,19 @@
     color-scheme: inherit;
     background: var(--workspace-base);
 }
-.selection-position, .workspace-snap span,
-.canvas-info, .canvas-view-note { color: var(--workspace-subtle); }
-.context-dot { background: var(--accent-text); }
-.workspace-segment { border-color: var(--workspace-border); background: var(--surface); }
-.workspace-segment button { color: var(--workspace-subtle); }
-.workspace-segment button[aria-pressed="true"] {
-    color: var(--workspace-accent);
-    background: var(--accent-soft);
-    box-shadow: inset 0 0 0 1px var(--workspace-accent);
-}
 .watch-stage::before {
     border-color: color-mix(in srgb, var(--accent-text) 20%, transparent);
     background-image: radial-gradient(color-mix(in srgb, var(--accent-text) 25%, transparent) 0.7px, transparent 0.7px);
 }
-.watch-device-message, .canvas-selection { color: var(--workspace-text); }
-.workspace-snap { border-color: var(--workspace-border); background: var(--workspace-surface); color: var(--workspace-text); }
-.workspace-snap[aria-pressed="true"],
-.preview-controls > .workspace-snap[aria-expanded="true"] { border-color: var(--workspace-accent); background: var(--accent-soft); color: var(--workspace-accent); }
-.workspace-snap[aria-pressed="true"] span { color: inherit; }
-.canvas-guide-button { color: var(--workspace-accent); }
-.watch-workspace button:focus-visible { outline-color: var(--workspace-accent); }
 .garmin-export-button { border-color: var(--accent); background: var(--accent); color: var(--on-accent); }
 
 @media (hover: hover) {
-    .watch-sidebar button:where(:not([aria-pressed="true"], [aria-current="page"], .design-primary)):not(:disabled):hover { border-color: var(--border-strong); background: var(--overlay); color: var(--accent-text); }
+    .watch-sidebar button:where(:not([aria-pressed="true"], [aria-selected="true"], [aria-current="page"], .design-primary)):not(:disabled):hover { border-color: var(--border-strong); background: var(--overlay); color: var(--accent-text); }
     .watch-sidebar .element-action-danger:not(:disabled):hover {
         border-color: var(--danger);
         color: var(--danger);
         background: color-mix(in srgb, var(--danger) 12%, var(--panel));
     }
-    .document-group > summary:hover, .picker-close:hover, .picker-filters button:not([aria-pressed="true"]):hover { background: var(--hover); }
-    .picker-filters button:not([aria-pressed="true"]):hover { color: var(--accent-text); }
-    .picker-card:hover:enabled { border-color: var(--accent-text); box-shadow: 0 3px 12px #211f1c10; }
-    .picker-card:hover:enabled .picker-card-plus { background: var(--accent-soft); color: var(--accent-text); }
-    .library-browse-button:hover, .activity-add-button:hover:enabled { border-color: var(--accent-text); background: var(--accent-soft); }
-    .compact-library-row:hover:enabled { background: var(--overlay); color: var(--accent-text); }
-    .workspace-segment button:not([aria-pressed="true"], [aria-disabled="true"]):hover { background: var(--workspace-overlay); color: var(--workspace-text); }
-    .workspace-snap:not(:disabled):hover { border-color: var(--workspace-accent); }
     .garmin-export-button:not(:disabled):hover { background: var(--accent-hover); border-color: var(--accent); }
 }
 

@@ -1,37 +1,43 @@
-import { useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
+import { layerSearchTerms } from "./layer-search.ts";
 import "./LayersSection.css";
 
 const views = ["All", "Elements", "Grid"] as const;
 export type LayersView = typeof views[number];
+type LayerCategory = Exclude<LayersView, "All">;
+export type CollapsedLayers = Partial<Record<LayerCategory, boolean>>;
 
 const heightPreference = "deets.layers-height";
 const defaultHeight = 248;
-const minimumHeight = 120;
+const minimumHeight = 152;
 const inspectorSpace = 130;
 
 function readHeight() {
     try {
         const saved = Number(localStorage.getItem(heightPreference));
-        return Number.isFinite(saved) && saved >= minimumHeight ? saved : defaultHeight;
+        return Number.isFinite(saved) && saved > 0 ? saved : defaultHeight;
     } catch {
         return defaultHeight;
     }
 }
 
-export function LayersSection({ view, onViewChange, elements, guides, elementCount, guideCount }: {
+export function LayersSection({ view, onViewChange, elements, guides, collapsed, setCollapsed }: {
     view: LayersView;
     onViewChange: (view: LayersView) => void;
-    elements: ReactNode;
-    guides: ReactNode;
-    elementCount: number;
-    guideCount: number;
+    elements: (search: readonly string[]) => ReactNode;
+    guides: (search: readonly string[]) => ReactNode;
+    collapsed: CollapsedLayers;
+    setCollapsed: Dispatch<SetStateAction<CollapsedLayers>>;
 }) {
     const id = useId();
     const pane = useRef<HTMLElement>(null);
     const scroll = useRef<HTMLDivElement>(null);
+    const searchInput = useRef<HTMLInputElement>(null);
     const drag = useRef<{ pointerId: number; y: number; height: number; requestedHeight: number } | null>(null);
     const [requestedHeight, setRequestedHeight] = useState(readHeight);
     const [availableHeight, setAvailableHeight] = useState(defaultHeight + inspectorSpace);
+    const [query, setQuery] = useState("");
+    const search = useMemo(() => layerSearchTerms(query), [query]);
 
     useLayoutEffect(() => {
         const sidebar = pane.current?.closest<HTMLElement>(".element-sidebar");
@@ -47,7 +53,7 @@ export function LayersSection({ view, onViewChange, elements, guides, elementCou
 
     useLayoutEffect(() => {
         if (scroll.current) scroll.current.scrollTop = 0;
-    }, [view]);
+    }, [view, search]);
 
     const max = Math.max(minimumHeight, availableHeight - inspectorSpace);
     const clamp = (height: number) => Math.min(max, Math.max(minimumHeight, Math.round(height)));
@@ -57,7 +63,14 @@ export function LayersSection({ view, onViewChange, elements, guides, elementCou
     }
 
     const viewIndex = views.indexOf(view);
-    const showCategories = view === "All" && elementCount > 0 && guideCount > 0;
+    function changeQuery(next: string) {
+        if (!search.length && layerSearchTerms(next).length) setCollapsed({});
+        setQuery(next);
+    }
+
+    function toggleGroup(category: LayerCategory) {
+        setCollapsed((current) => ({ ...current, [category]: !current[category] }));
+    }
 
     return <>
         <section className="layers-pane" ref={pane} id={id + "-layers"} aria-labelledby={id + "-title"} style={{ height }}>
@@ -83,16 +96,34 @@ export function LayersSection({ view, onViewChange, elements, guides, elementCou
                         onClick={() => onViewChange(name)}>{name}</button>)}
                 </div>
             </header>
+            <div className="layers-search-bar">
+                <div className="layers-search">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                        strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+                        <circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 5 5" />
+                    </svg>
+                    <input ref={searchInput} type="search" aria-label="Search layers by name or type" placeholder="Search layers"
+                        value={query} onChange={(event) => changeQuery(event.currentTarget.value)}
+                        onKeyDown={(event) => {
+                            if (event.key !== "Escape" || !query) return;
+                            event.preventDefault();
+                            event.stopPropagation();
+                            changeQuery("");
+                        }} />
+                    {query && <button type="button" aria-label="Clear layer search" onClick={() => {
+                        changeQuery("");
+                        searchInput.current?.focus();
+                    }}>
+                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+                    </button>}
+                </div>
+            </div>
             <div ref={scroll} className="layers-scroll" role="tabpanel" id={id + "-list"} aria-labelledby={id + "-tab-" + viewIndex}>
-                <div hidden={view === "Grid" || (view === "All" && !elementCount)}>
-                    {showCategories && <h3>Elements</h3>}
-                    {elements}
-                </div>
-                <div hidden={view === "Elements" || (view === "All" && !guideCount)}>
-                    {showCategories && <h3>Grid</h3>}
-                    {guides}
-                </div>
-                {view === "All" && !elementCount && !guideCount && <p className="layers-empty">No layers</p>}
+                <LayerListGroup label="Elements" hidden={view === "Grid"} collapsed={!!collapsed.Elements}
+                    onToggle={() => toggleGroup("Elements")}>{elements(search)}</LayerListGroup>
+                <LayerListGroup label="Grid" hidden={view === "Elements"} collapsed={!!collapsed.Grid}
+                    onToggle={() => toggleGroup("Grid")}>{guides(search)}</LayerListGroup>
             </div>
         </section>
         <div className="layers-divider" role="separator" aria-label="Resize Layers section" aria-orientation="horizontal"
@@ -148,4 +179,22 @@ export function LayersSection({ view, onViewChange, elements, guides, elementCou
                 saveHeight(next);
             }} />
     </>;
+}
+
+function LayerListGroup({ label, hidden, collapsed, onToggle, children }: {
+    label: LayerCategory;
+    hidden: boolean;
+    collapsed: boolean;
+    onToggle: () => void;
+    children: ReactNode;
+}) {
+    const content = useId();
+    return <div className="layers-group" hidden={hidden}>
+        <h3><button type="button" aria-expanded={!collapsed} aria-controls={content} onClick={onToggle}>
+            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
+                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 4 4 4-4 4" /></svg>
+            {label}
+        </button></h3>
+        <div id={content} hidden={collapsed}>{children}</div>
+    </div>;
 }
