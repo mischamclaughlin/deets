@@ -13,7 +13,7 @@ export function GuideLayers({ guides, selectedIds, onSelect, open, onToggle }: {
     onToggle: (open: boolean) => void;
     onSelect: (id: string, additive: boolean) => void;
 }) {
-    return <details className="inspector-group guide-layers" open={open} onToggle={(event) => onToggle(event.currentTarget.open)}>
+    return <details className="inspector-group layer-list-group guide-layers" open={open} onToggle={(event) => onToggle(event.currentTarget.open)}>
         <summary>Guides <span className="element-count">{guides.length}</span></summary>
         {guides.length ? <ul className="element-list">
             {guides.map(({ id, axis, label, coordinate }, index) => <li key={id}>

@@ -37,7 +37,7 @@
     .layer-list .layer-row, .layer-list[data-drag-active="true"] .layer-row, .layer-list .layer-row[data-dragging="true"][data-settling="false"] { transition: none; }
 }
 
-.elements-panel + .guide-layers { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
-.guide-layers > summary { gap: 8px; min-height: 30px; font-size: 11px; }
-.guide-layers[open] > summary { margin-bottom: 8px; }
+.layer-list-group + .layer-list-group { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.layer-list-group > summary { gap: 8px; min-height: 30px; font-size: 11px; }
+.layer-list-group[open] > summary { margin-bottom: 8px; }
 .guide-layers .element-choice { min-height: 34px; }

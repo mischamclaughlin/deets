@@ -96,6 +96,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     }, [fontsReady, savedDesignId]);
     const [sidebarView, setSidebarView] = useState<"elements" | "styles" | "canvas">("elements");
     const [layersOpen, setLayersOpen] = useState(true);
+    const [elementLayersOpen, setElementLayersOpen] = useState(true);
     const [guidesOpen, setGuidesOpen] = useState(true);
     const [groupOpen, setGroupOpen] = useState(true);
     const [groupArrangementOptions, setGroupArrangementOptions] = useState<Required<GroupArrangementOptions>>({
@@ -375,7 +376,12 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     <details className="inspector-group" open={layersOpen} onToggle={(event) => setLayersOpen(event.currentTarget.open)}>
                         <summary>Layers<span className="element-count">{scene.elements.length + guides.length}</span></summary>
                         <div className="inspector-group-content">
-                            <ElementsPanel scene={scene} layout={layout} onLayoutChange={setLayout} selectedId={selectedId} selectedIds={selectedIds} onSelect={setSelectedMember} onSceneChange={setScene} />
+                            <details className="inspector-group layer-list-group element-layers" open={elementLayersOpen}
+                                onToggle={(event) => setElementLayersOpen(event.currentTarget.open)}>
+                                <summary>Element layers <span className="element-count">{scene.elements.length}</span></summary>
+                                <ElementsPanel scene={scene} layout={layout} onLayoutChange={setLayout} selectedId={selectedId}
+                                    selectedIds={selectedIds} onSelect={setSelectedMember} onSceneChange={setScene} />
+                            </details>
                             <GuideLayers guides={guides} selectedIds={selectedGridLines} onSelect={selectGuideFromLayers}
                                 open={guidesOpen} onToggle={setGuidesOpen} />
                         </div>
