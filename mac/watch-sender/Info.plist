@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleIdentifier</key><string>com.deets.watch-sender</string>
+    <key>CFBundleName</key><string>Deets Watch Sender</string>
+    <key>CFBundleExecutable</key><string>DeetsWatchSender</string>
+    <key>CFBundlePackageType</key><string>APPL</string>
+    <key>CFBundleVersion</key><string>1</string>
+    <key>LSBackgroundOnly</key><true/>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Deets uses Bluetooth to send your compiled watch face to the Garmin watch you choose.</string>
+</dict>
+</plist>

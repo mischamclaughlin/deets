@@ -27,6 +27,7 @@ dist-ssr
 # Secrets
 .env
 .deets-relay/
+.deets-bluetooth/
 # Local Python environment, bytecode and generated Garmin programs
 .venv/
 __pycache__/

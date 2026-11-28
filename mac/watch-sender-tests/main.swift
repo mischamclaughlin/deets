@@ -1,0 +1,108 @@
+import Foundation
+
+func check(_ condition: Bool, _ description: String) {
+    guard condition else {
+        FileHandle.standardError.write(Data((description + "\n").utf8))
+        exit(1)
+    }
+}
+
+func expectRejection(_ work: () throws -> Void, _ description: String) {
+    do {
+        try work()
+        check(false, description)
+    } catch is ProtocolFailure {
+        return
+    } catch {
+        check(false, "Unexpected error: \(error)")
+    }
+}
+
+func ack(_ kind: UInt16, data: [UInt8] = []) -> GfdiMessage {
+    var payload: [UInt8] = []
+    payload.appendLittleEndian(kind)
+    return GfdiMessage(5000, payload: payload + [0] + data)
+}
+
+func offset(_ bytes: Int) -> [UInt8] {
+    var payload: [UInt8] = [0]
+    payload.appendLittleEndian(UInt32(bytes))
+    return payload
+}
+
+// The published Garmin protocol supplies this complete sequenced GFDI frame.
+let fixture: [UInt8] = [0x09, 0, 0x08, 0x98, 0x28, 0x01, 0x10, 0xd7, 0xf5]
+let decoded = try GfdiMessage(decoding: fixture)
+check(decoded.kind == 5008 && decoded.sequence == 24 && decoded.encode() == fixture, "GFDI fixture did not round-trip")
+
+let long = GfdiMessage(5004, payload: Array(repeating: 1, count: 254) + [0, 2, 0])
+let encoded = GfdiFraming.frame(long)
+check(encoded.first == 0 && encoded.last == 0, "COBS is missing Garmin frame delimiters")
+var framing = GfdiFraming()
+let partial = try framing.receive(encoded.prefix(100))
+check(partial.isEmpty, "A truncated COBS fragment generated a message")
+let combined = try framing.receive(encoded.dropFirst(100) + GfdiFraming.frame(decoded))
+check(combined == [long, decoded], "Fragmented COBS messages did not round-trip")
+
+let program = Data((0..<140).map { UInt8($0) })
+var upload = try PrgUpload(program: program, packetSize: 64)
+let createFile = upload.start()
+check(createFile.kind == 5005 && createFile.payload.littleEndian32(at: 0) == program.count &&
+      Array(createFile.payload[4..<6]) == [255, 17], "The PRG did not request the correct file kind")
+let createAck = ack(5005, data: [0, 27, 0, 255, 17, 0, 0])
+let uploadRequest = try upload.receive(createAck)
+check(uploadRequest?.kind == 5003 && uploadRequest?.payload.littleEndian16(at: 0) == 27, "The wrong upload slot was requested")
+let uploadAck = ack(5003, data: [0, 0, 0, 0, 0, 140, 0, 0, 0, 0, 0])
+var next = try upload.receive(uploadAck)
+var reconstruction = Data()
+while let chunk = next, chunk.kind == 5004 {
+    check(chunk.payload.littleEndian32(at: 3) == reconstruction.count, "The next chunk used the wrong offset")
+    reconstruction.append(contentsOf: chunk.payload.dropFirst(7))
+    check(GfdiMessage.crc(reconstruction) == chunk.payload.littleEndian16(at: 1), "Chunk CRC did not cover the entire prefix")
+    next = try upload.receive(ack(5004, data: offset(reconstruction.count)))
+}
+check(reconstruction == program && upload.transferred && !upload.finished && next?.kind == 5030,
+      "All bytes must be acknowledged before communicating sync completion")
+_ = try upload.receive(ack(5030))
+check(upload.finished, "The final sync acknowledgement was not recorded")
+
+var rejected = try PrgUpload(program: program, packetSize: 64)
+expectRejection({ _ = try rejected.receive(ack(5005, data: [3])) }, "Unsupported PRG was accepted")
+_ = try rejected.receive(createAck)
+_ = try rejected.receive(uploadAck)
+expectRejection({ _ = try rejected.receive(ack(5004, data: offset(program.count))) }, "An oversized acknowledged offset marked an incomplete upload as complete")
+check(!rejected.transferred, "An interrupted send reported all bytes transferred")
+
+print("Garmin framing and PRG upload checks passed")
+
+// Exercise the session handshake with the same packets handed to Core Bluetooth.
+let client: [UInt8] = [1, 1, 1, 1, 1, 1, 1, 1]
+let channel: UInt8 = 7
+var writes: [[UInt8]] = []
+let link = GarminLink(client: 0x0101010101010101, pair: true, products: [4313]) { writes.append($0) }
+var identity: WatchIdentity?
+link.onReady = { identity = $0 }
+link.open()
+check(writes == [[0, 5] + client + [0, 0, 0]], "The host did not reset its own session")
+try link.receive([0, 6] + client, fragmentSize: 64)
+check(writes.last == [0, 0] + client + [1, 0, 0], "The host did not request plain GFDI")
+try link.receive([0, 1] + client + [1, 0, 0, channel, 0], fragmentSize: 64)
+var product: [UInt8] = []
+product.appendLittleEndian(UInt16(150))
+product.appendLittleEndian(UInt16(4313))
+product.appendLittleEndian(UInt32(35124))
+product.appendLittleEndian(UInt16(2316))
+product.appendLittleEndian(UInt16(375))
+try link.receive([channel] + GfdiFraming.frame(GfdiMessage(5024, payload: product)), fragmentSize: 64)
+try link.receive([channel] + GfdiFraming.frame(GfdiMessage(5050, payload: [0])), fragmentSize: 64)
+check(identity == nil, "The host signalled readiness before the watch acknowledged file capabilities")
+try link.receive([channel] + GfdiFraming.frame(ack(5031, data: [0])), fragmentSize: 64)
+check(identity == WatchIdentity(product: 4313, unit: 35124, firmware: "23.16"), "The watch identity changed during the handshake")
+
+let wrongWatch = GarminLink(client: 0x0101010101010101, pair: true, products: [4312]) { _ in }
+try wrongWatch.receive([0, 1] + client + [1, 0, 0, channel, 0], fragmentSize: 64)
+expectRejection({
+    try wrongWatch.receive([channel] + GfdiFraming.frame(GfdiMessage(5024, payload: product)), fragmentSize: 64)
+}, "An epix Pro of the wrong size was accepted")
+
+print("Garmin session and watch identity checks passed")
