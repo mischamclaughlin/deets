@@ -1,6 +1,7 @@
 [
   { "id": "time", "label": "JetBrains Mono Regular", "file": "JetBrainsMono-Regular.ttf" },
   { "id": "widget", "label": "JetBrains Mono NL Thin", "file": "JetBrainsMonoNL-Thin.ttf" },
+  { "id": "courier-prime-sans", "label": "Courier Prime Sans", "file": "courier-prime-sans/CourierPrimeSans-Regular.ttf", "fixedAdvance": true },
   { "id": "ibm-plex-mono", "label": "IBM Plex Mono", "file": "ibm-plex-mono/IBMPlexMono-Regular.ttf", "fixedAdvance": true },
   { "id": "source-code-pro", "label": "Source Code Pro", "file": "source-code-pro/SourceCodePro-Regular.ttf", "fixedAdvance": true },
   { "id": "space-mono", "label": "Space Mono", "file": "space-mono/SpaceMono-Regular.ttf", "fixedAdvance": true }

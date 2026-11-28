@@ -15,8 +15,8 @@ npm run dev
 
 Open [http://127.0.0.1:5173](http://127.0.0.1:5173). In **Canvas → Target watch**,
 choose a Garmin epix Pro (Gen 2) in 42, 47 or 51 mm, or the Forerunner 165 Music.
-JetBrains Mono, IBM Plex Mono, Source Code Pro and Space Mono are included
-in the repository.
+JetBrains Mono, Courier Prime Sans, IBM Plex Mono, Source Code Pro and Space Mono
+are included in the repository.
 
 ## Save and export
 

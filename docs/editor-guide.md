@@ -263,8 +263,9 @@ updates all inheriting clocks together, or leaves the scene intact if any cannot
 Select a time element to edit its native text height (12–160 pixels),
 thickness (−2 to +6 pixels), width (50–200%) and letter spacing (−4 to +24 pixels).
 Choose a bundled monospace face or upload a TTF/OTF font up to 5 MB.
-IBM Plex Mono, Source Code Pro and Space Mono retain equal character advances
-in the native renderer. Thickness applies synthetic pixel erosion/dilation; width scales
+Courier Prime Sans, IBM Plex Mono, Source Code Pro and Space Mono retain equal
+character advances in the native renderer. Courier Prime Sans has a plain zero.
+Thickness applies synthetic pixel erosion/dilation; width scales
 glyphs horizontally. These controls do not select variable-font weight or width
 axes. Uploaded fonts use their default face.
 
