@@ -117,36 +117,46 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 .typography-status { margin: 8px 0; padding: 6px 8px; border-radius: var(--control-radius); background: var(--control-selected); color: var(--accent-text); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
 .typography-status[role="alert"] { background: color-mix(in srgb, var(--danger) 12%, var(--panel)); color: var(--danger); }
 .document-group { margin: 0; min-width: 0; }
-.document-group + .document-group, .selection-heading + .document-group { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); }
-.document-group > summary {
+.document-group + .document-group, .selection-heading + .document-group { border-top: 1px solid var(--border); }
+.sidebar-disclosure {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 6px;
+    width: 100%;
     min-height: var(--control-height);
-    padding: 3px 8px;
+    padding: 3px 5px;
+    border: 0;
     border-radius: var(--control-radius);
-    background: var(--overlay);
-    list-style: none;
-    color: var(--text);
-    font-size: 12px;
+    background: transparent;
+    color: var(--muted);
+    text-align: left;
+    font-size: 11px;
     font-weight: 600;
     cursor: pointer;
+    list-style: none;
 }
-.document-group > summary::-webkit-details-marker { display: none; }
-.document-group > summary::before {
+.sidebar-disclosure::-webkit-details-marker { display: none; }
+.sidebar-disclosure::before {
     content: "";
-    width: 6px;
-    height: 6px;
-    flex: 0 0 6px;
-    margin-right: 3px;
-    border-right: 1.5px solid var(--muted);
-    border-bottom: 1.5px solid var(--muted);
+    width: 5px;
+    height: 5px;
+    flex: 0 0 5px;
+    margin-inline: 2px 3px;
+    border-right: 1.5px solid currentColor;
+    border-bottom: 1.5px solid currentColor;
     transform: rotate(-45deg);
 }
-.document-group[open] > summary::before { transform: translateY(-1px) rotate(45deg); }
-.document-group > summary:hover { background: var(--hover); }
+.document-group[open] > .sidebar-disclosure, .sidebar-disclosure[aria-expanded="true"] { color: var(--text); }
+.document-group[open] > .sidebar-disclosure::before, .sidebar-disclosure[aria-expanded="true"]::before {
+    transform: translateY(-1px) rotate(45deg);
+}
+.watch-sidebar .sidebar-disclosure:focus-visible { outline-offset: -2px; }
+@media (hover: hover) {
+    .watch-sidebar .sidebar-disclosure:hover { background: var(--overlay); color: var(--accent-text); }
+}
 .document-group-meta { margin-inline-start: auto; color: var(--muted); font-size: 10px; font-weight: 400; font-variant-numeric: tabular-nums; }
-.document-group-content { padding-top: var(--section-gap); }
+.document-group-content { padding: 4px 5px 8px; }
+.document-group-content .typography-control + .typography-control { margin-top: 8px; }
 .grid-counts { display: flex; gap: 8px; margin: var(--section-gap) 0; }
 .grid-counts label { flex: 1; min-width: 0; font-size: 11px; color: var(--muted); }
 .circumference-controls { flex-direction: column; gap: 0; padding-top: var(--section-gap); border-top: 1px solid var(--border); }
@@ -187,9 +197,9 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 .watch-areas.editable .area > rect { cursor: grab; }
 .watch-areas.editable .area:active > rect { cursor: grabbing; }
 .area > .ring-hit-area { fill: none; stroke: transparent; stroke-width: 24; pointer-events: stroke; cursor: pointer; }
-.colour-channel { margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--surface); }
-.colour-channel-heading { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; color: var(--text); font-size: 11px; font-weight: 600; }
-.colour-channel .font-choice select, .colour-channel .colour-inputs input[type="text"] { background: var(--panel); }
+.colour-channel { margin-top: 6px; padding-block: 6px 2px; }
+.colour-channel + .colour-channel { border-top: 1px solid var(--border); }
+.colour-channel-heading { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; color: var(--text); font-size: 11px; font-weight: 600; }
 .preset-delete { color: var(--danger); background: transparent; }
 .watch-status { gap: 12px; align-content: center; inset: 20%; color: #c8ded2; }
 .watch-status[role="status"]::before { content: ""; width: 22px; height: 22px; border: 2px solid #48705b; border-top-color: #b7ebcf; border-radius: 50%; animation: watch-loading 1s linear infinite; }

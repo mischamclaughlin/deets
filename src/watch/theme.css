@@ -55,7 +55,7 @@
     background: var(--panel);
     color: var(--text);
 }
-.library-grid .add-element, .colour-channel { background: var(--surface); }
+.library-grid .add-element { background: var(--surface); }
 .library-symbol, .element-symbol, .compact-library-symbol { color: var(--accent-text); }
 .library-plus, .compact-library-action { color: var(--muted); }
 .element-choice { color: var(--text); }
@@ -84,11 +84,8 @@
     background: color-mix(in srgb, var(--danger) 12%, var(--panel));
     color: var(--danger);
 }
-.document-group { background: var(--panel); }
-.document-group > summary, .colour-channel-heading { color: var(--text); }
 .snap-button[aria-pressed="true"] { color: var(--accent-text); border-color: var(--accent-text); background: var(--accent-soft); }
-.colour-inputs input[type="color"], .colour-channel .font-choice select,
-.colour-channel .colour-inputs input[type="text"] { background: var(--panel); }
+.colour-inputs input[type="color"] { background: var(--panel); }
 .watch-sidebar input[aria-invalid="true"], .watch-sidebar .element-box-fields input[aria-invalid="true"] {
     border-color: var(--danger);
 }

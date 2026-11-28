@@ -173,9 +173,7 @@ function LayerListGroup({ label, hidden, collapsed, onToggle, children }: {
 }) {
     const content = useId();
     return <div className="layers-group" hidden={hidden}>
-        <h3><button type="button" aria-expanded={!collapsed} aria-controls={content} onClick={onToggle}>
-            <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
-                strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 4 4 4-4 4" /></svg>
+        <h3><button type="button" className="sidebar-disclosure" aria-expanded={!collapsed} aria-controls={content} onClick={onToggle}>
             {label}
         </button></h3>
         <div id={content} hidden={collapsed}>{children}</div>

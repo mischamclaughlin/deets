@@ -16,7 +16,7 @@ export function SettingsGroup({ title, children, meta, tooltip, contentClassName
             if (open === undefined) setExpanded(event.currentTarget.open);
             onToggle?.(event);
         }}>
-        <summary data-tooltip={tooltip}>{title}{meta && <span className="document-group-meta">{meta}</span>}</summary>
+        <summary className="sidebar-disclosure" data-tooltip={tooltip}>{title}{meta && <span className="document-group-meta">{meta}</span>}</summary>
         <div className={contentClassName ? `document-group-content ${contentClassName}` : "document-group-content"}>{children}</div>
     </details>;
 }
