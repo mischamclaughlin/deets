@@ -26,12 +26,11 @@ export function WatchFontPanel({ scene, onSceneChange, uploads, onUpload }: {
         });
         return () => controller.abort();
     }, [pending, scene, onSceneChange]);
-    return <section className="typography-panel" aria-labelledby="watch-font-heading">
-        <h2 id="watch-font-heading">Watch font</h2>
+    return <div className="typography-panel">
         <FontPicker family={pending ?? scene.fontFamily ?? "time"} uploads={uploads} onUpload={onUpload}
             disabled={pending !== undefined} onChange={(family) => { setError(undefined); setPending(family); }} />
         {(pending !== undefined || error) && <p className="typography-status" role={error ? "alert" : "status"}>
             {error ?? "Updating inherited fonts…"}
         </p>}
-    </section>;
+    </div>;
 }

@@ -43,8 +43,7 @@ export function TextPresetsPanel({ scene, elementId, onSceneChange }: { scene: S
         setError(undefined);
     }
 
-    return <section className="typography-panel" aria-labelledby="text-defaults-heading">
-        <h2 id="text-defaults-heading">Text presets</h2>
+    return <div className="typography-panel">
         {selected && <>
         <label className="font-choice">
             Preset
@@ -88,5 +87,5 @@ export function TextPresetsPanel({ scene, elementId, onSceneChange }: { scene: S
         }}>Delete preset</button>
         {saving && !error && <p className="typography-status" role="status">Updating preset…</p>}
         {error && <p className="typography-status" role="alert">{error}</p>}
-    </section>;
+    </div>;
 }

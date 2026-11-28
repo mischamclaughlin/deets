@@ -6,7 +6,7 @@ import { DesignFilePanel } from "./DesignFilePanel.tsx";
 import { activeSavedDesign, rememberActiveDesign } from "./saved-designs.ts";
 import { prepareDesign, serialiseDesign } from "./design-file.ts";
 import { SavedDesignsPage } from "./SavedDesignsPage.tsx";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { devices, inheritsFont, isClockSource, isDateSource, isEditableTextSource, type Scene } from "../../shared/scene.ts";
 import { refreshFonts } from "./api.ts";
 import { addGridLine, gridLines, type LinearGridAxis } from "./grid.ts";
@@ -53,6 +53,16 @@ import { TextLabelPanel } from "./TextLabelPanel.tsx";
 import { BatchPresetsPanel } from "./BatchPresetsPanel.tsx";
 import { BatchBoxPanel } from "./BatchBoxPanel.tsx";
 
+type SettingsGroupId = "font" | "textPresets" | "colourPresets" | "targetWatch" | "background" | "circumference" | "grid";
+type DisclosureState = Pick<ComponentProps<"details">, "open" | "onToggle">;
+
+function SettingsGroup({ title, children, ...disclosure }: DisclosureState & { title: string; children: ReactNode }) {
+    return <details className="document-group" {...disclosure}>
+        <summary>{title}</summary>
+        <div className="document-group-content">{children}</div>
+    </details>;
+}
+
 /** Keep scene constraints separate from browser-only guide visibility. */
 export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -97,6 +107,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         if (fontsReady) rememberActiveDesign(savedDesignId);
     }, [fontsReady, savedDesignId]);
     const [sidebarView, setSidebarView] = useState<"elements" | "styles" | "canvas">("elements");
+    const [settingsOpen, setSettingsOpen] = useState<Partial<Record<SettingsGroupId, boolean>>>({ grid: false });
     const [layersView, setLayersView] = useState<LayersView>("All");
     const [collapsedLayers, setCollapsedLayers] = useState<CollapsedLayers>({});
     const [groupOpen, setGroupOpen] = useState(true);
@@ -193,6 +204,15 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         showPage("editor");
         requestAnimationFrame(() => editor.current?.querySelector<HTMLButtonElement>(`[data-browse-${from}]`)?.focus());
     }
+    function disclosure(group: SettingsGroupId): DisclosureState {
+        return {
+            open: settingsOpen[group] ?? true,
+            onToggle: (event) => {
+                const { open } = event.currentTarget;
+                setSettingsOpen((current) => (current[group] ?? true) === open ? current : { ...current, [group]: open });
+            },
+        };
+    }
     const themeControl = <ThemeToggle theme={theme} onToggle={() => setTheme((current) => current === "light" ? "dark" : "light")} />;
 
     return (
@@ -255,55 +275,54 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                         <LibraryPanel scene={scene} onSelect={setSelectedId} onSceneChange={setScene} />
                     </div>
                     <div id="sidebar-styles" hidden={sidebarView !== "styles"}>
-                        <div className="styles-content">
+                        <SettingsGroup title="Watch font" {...disclosure("font")}>
                             <WatchFontPanel scene={scene} onSceneChange={setScene} uploads={uploads} onUpload={rememberFont} />
+                        </SettingsGroup>
+                        <SettingsGroup title="Text presets" {...disclosure("textPresets")}>
                             <TextPresetsPanel scene={scene} elementId={selectedId} onSceneChange={setScene} />
+                        </SettingsGroup>
+                        <SettingsGroup title="Colour presets" {...disclosure("colourPresets")}>
                             <ColourPresetsPanel scene={scene} elementId={selectedId} onSceneChange={setScene} />
-                        </div>
+                        </SettingsGroup>
                     </div>
-                    <div id="sidebar-canvas" className="document-panel" hidden={sidebarView !== "canvas"}>
-                        <h2>Canvas settings</h2>
-                        <TargetWatchPanel document={document} onChange={(next) => { setDocument(next); clearSelection(); }} />
-                        <WatchBackgroundPanel scene={scene} onSceneChange={setScene} />
-                        <div className="canvas-settings-content">
-                            <details className="document-group" open>
-                                <summary>Circumference</summary>
-                                <div className="document-group-content">
-                                    <div className="control-heading">
-                                        <label htmlFor="edge-inset">Edge clearance</label>
-                                        <SliderValue label="Edge clearance" value={inset} min={0} max={size / 2 - 1}
-                                            onChange={(value) => setScene((current) => ({ ...current, edgeInset: value }))} />
-                                    </div>
-                                    <input
-                                        id="edge-inset"
-                                        type="range"
-                                        min={0}
-                                        max={size / 2 - 1}
-                                        step={1}
-                                        value={inset}
-                                        onChange={(event) => setScene((current) => ({
-                                            ...current,
-                                            edgeInset: Number(event.target.value),
-                                        }))}
-                                        aria-describedby="canvas-dimensions"
-                                    />
-                                    <label className="guide-toggle">
-                                        <input
-                                            type="checkbox"
-                                            checked={showCircumference}
-                                            onChange={(event) => setShowCircumference(event.target.checked)}
-                                        />
-                                        Show circumference guide
-                                    </label>
-                                </div>
-                            </details>
-                            <details className="document-group">
-                                <summary>Grid</summary>
-                                <div className="document-group-content">
-                                    <GridSettingsPanel grid={grid} onChange={setGrid} canAddLine={canAddLine} onAddLine={addGuide} />
-                                </div>
-                            </details>
-                        </div>
+                    <div id="sidebar-canvas" hidden={sidebarView !== "canvas"}>
+                        <SettingsGroup title="Target watch" {...disclosure("targetWatch")}>
+                            <TargetWatchPanel document={document} onChange={(next) => { setDocument(next); clearSelection(); }} />
+                        </SettingsGroup>
+                        <SettingsGroup title="Watch background" {...disclosure("background")}>
+                            <WatchBackgroundPanel scene={scene} onSceneChange={setScene} />
+                        </SettingsGroup>
+                        <SettingsGroup title="Circumference" {...disclosure("circumference")}>
+                            <div className="control-heading">
+                                <label htmlFor="edge-inset">Edge clearance</label>
+                                <SliderValue label="Edge clearance" value={inset} min={0} max={size / 2 - 1}
+                                    onChange={(value) => setScene((current) => ({ ...current, edgeInset: value }))} />
+                            </div>
+                            <input
+                                id="edge-inset"
+                                type="range"
+                                min={0}
+                                max={size / 2 - 1}
+                                step={1}
+                                value={inset}
+                                onChange={(event) => setScene((current) => ({
+                                    ...current,
+                                    edgeInset: Number(event.target.value),
+                                }))}
+                                aria-describedby="canvas-dimensions"
+                            />
+                            <label className="guide-toggle">
+                                <input
+                                    type="checkbox"
+                                    checked={showCircumference}
+                                    onChange={(event) => setShowCircumference(event.target.checked)}
+                                />
+                                Show circumference guide
+                            </label>
+                        </SettingsGroup>
+                        <SettingsGroup title="Grid" {...disclosure("grid")}>
+                            <GridSettingsPanel grid={grid} onChange={setGrid} canAddLine={canAddLine} onAddLine={addGuide} />
+                        </SettingsGroup>
                     </div>
                 </div>
             </aside>
@@ -317,6 +336,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                         onImport={(document) => { draftRecovery.switchDocument(hasUnsavedChanges ? { document } : undefined); importDocument(document); clearSelection(); }} />
                     <SendToWatch scene={scene} disabled={!fontsReady || !!fontError} onChooseTarget={() => {
                         setSidebarView("canvas");
+                        setSettingsOpen((current) => ({ ...current, targetWatch: true }));
                         requestAnimationFrame(() => editor.current?.querySelector<HTMLSelectElement>(
                             '#sidebar-canvas select[name="target-watch"]',
                         )?.focus());

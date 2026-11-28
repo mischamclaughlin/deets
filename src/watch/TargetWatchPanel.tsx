@@ -35,7 +35,7 @@ export function TargetWatchPanel({ document, onChange }: {
             if (request.current === controller) { request.current = undefined; setBusy(false); }
         }
     }
-    return <section aria-label="Target watch" aria-busy={busy}>
+    return <div aria-busy={busy}>
         <div className="font-choice">
             <div className="help-tooltip-label"><label htmlFor="target-watch">Target watch</label>
                 <HelpTooltip label="About changing the target watch" text="Repositions elements proportionally. Text size and fixed boxes stay unchanged." />
@@ -46,5 +46,5 @@ export function TargetWatchPanel({ document, onChange }: {
         </div>
         {busy && <p className="typography-status" role="status">Preparing target watch…</p>}
         {error && <p className="typography-status" role="alert">{error}</p>}
-    </section>;
+    </div>;
 }

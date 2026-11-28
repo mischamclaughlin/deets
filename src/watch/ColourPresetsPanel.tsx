@@ -51,8 +51,7 @@ export function ColourPresetsPanel({ scene, elementId, onSceneChange }: {
         updatePresets(presets.map((preset) => preset.id === selected?.id ? { ...preset, ...changes } : preset));
     }
 
-    return <section aria-labelledby="colour-presets-heading">
-        <h2 id="colour-presets-heading">Colour presets</h2>
+    return <>
         {selected && <>
             <label className="font-choice">Preset
                 <select value={selected.id} disabled={applying} onChange={(event) => setSelectedId(event.target.value)}>
@@ -94,5 +93,5 @@ export function ColourPresetsPanel({ scene, elementId, onSceneChange }: {
             {applying ? "Applying colour preset…" : "Updating colour preset…"}
         </p>}
         {error && <p className="typography-status" role="alert">{error}</p>}
-    </section>;
+    </>;
 }

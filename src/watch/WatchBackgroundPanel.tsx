@@ -8,15 +8,13 @@ export function WatchBackgroundPanel({ scene, onSceneChange }: {
     onSceneChange: (scene: Scene) => void;
 }) {
     const nightBackground = scene.nightBackground ?? 0;
-    return <section className="watch-background-panel" aria-labelledby="watch-background-heading">
-        <h2 id="watch-background-heading"><span className="help-tooltip-label">Watch background
-            <HelpTooltip label="About watch backgrounds" text="Dark colours can look black at low watch brightness. Try a lighter shade or raise the watch brightness. Night applies in low-power mode. A non-black Night background may blank Garmin’s always-on display." />
-        </span></h2>
+    return <div className="watch-background-panel">
         <ColourInput label="Day background colour" value={scene.background}
+            help={<HelpTooltip label="About watch backgrounds" text="Dark colours can look black at low watch brightness. Try a lighter shade or raise the watch brightness. Night applies in low-power mode. A non-black Night background may blank Garmin’s always-on display." />}
             onChange={(background) => onSceneChange({ ...scene, background })} />
         <ColourInput label="Night background colour" value={nightBackground}
             onChange={(colour) => {
                 if (colour !== nightBackground) onSceneChange({ ...scene, nightBackground: colour });
             }} />
-    </section>;
+    </div>;
 }

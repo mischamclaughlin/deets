@@ -35,7 +35,7 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 .sidebar-switcher button[aria-pressed="true"] { border-color: var(--border); color: var(--accent-text); background: var(--panel); font-weight: 600; }
 .sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; padding: var(--section-gap) var(--sidebar-inset); }
 .watch-sidebar h2 { margin: 0 0 8px; font-size: 12px; font-weight: 650; line-height: 1.4; }
-.watch-sidebar section + section, .styles-content > section + section {
+.watch-sidebar section + section {
     margin-top: var(--section-gap);
     padding-top: var(--section-gap);
     border-top: 1px solid var(--border);
