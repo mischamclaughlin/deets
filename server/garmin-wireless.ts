@@ -160,7 +160,7 @@ export function createWirelessSender(compile: Compiler) {
                             report({ phase: 'connected', watch: { id: watch.id, name: watch.name, ...value } });
                             report({ phase: 'compiling' });
                             const result = await compile(() => callBridge<{ application: string; device: Device }>(
-                                'export', { scene: payload.scene, mapping: payload.mapping }));
+                                'wireless-export', { scene: payload.scene, mapping: payload.mapping }));
                             const programme = Buffer.from(result.application, 'base64');
                             if (result.device !== device || !programme.length || programme.length > 3_000_000) {
                                 throw new GarminError('The compiler returned an invalid programme for the selected watch.');

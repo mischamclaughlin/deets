@@ -181,7 +181,7 @@
     .picker-card:hover:enabled .picker-card-plus { background: var(--accent-soft); color: var(--accent-text); }
     .library-browse-button:hover, .activity-add-button:hover:enabled { border-color: var(--accent-text); background: var(--accent-soft); }
     .compact-library-row:hover:enabled { background: var(--overlay); color: var(--accent-text); }
-    .workspace-segment button:not([aria-pressed="true"]):hover { background: var(--workspace-overlay); color: var(--workspace-text); }
+    .workspace-segment button:not([aria-pressed="true"], [aria-disabled="true"]):hover { background: var(--workspace-overlay); color: var(--workspace-text); }
     .workspace-snap:not(:disabled):hover { border-color: var(--workspace-accent); }
     .garmin-export-button:not(:disabled):hover { background: var(--accent-hover); border-color: var(--accent); }
 }

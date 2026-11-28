@@ -21,9 +21,35 @@
 .wireless-result { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border); }
 .wireless-result p { margin: 4px 0 0; }
 .wireless-dialog .wireless-dialog-actions { margin-top: 14px; }
-.wireless-sync .garmin-export-feedback {
+.wireless-sync .wireless-feedback {
     background: var(--workspace-surface);
     border-color: var(--workspace-border);
     color: var(--workspace-text);
 }
 .wireless-sync .garmin-export-feedback [role="alert"] { color: var(--danger); }
+
+.wireless-sync .wireless-feedback:has(.wireless-progress) { display: block; }
+.wireless-feedback .wireless-progress { padding: 10px 12px; }
+.wireless-progress-label {
+    display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+    font-size: 12px; line-height: 1.4;
+}
+.wireless-progress-label span[aria-hidden] { color: var(--muted); font-variant-numeric: tabular-nums; }
+.wireless-progress-track {
+    height: 6px; overflow: hidden; margin-top: 7px; border-radius: 999px; background: var(--border);
+}
+.wireless-progress-track span {
+    display: block; width: var(--progress); height: 100%; border-radius: inherit; background: var(--accent);
+    transition: width 160ms ease-out;
+}
+.wireless-progress-track[data-indeterminate="true"] span {
+    width: 33%; transition: none; animation: wireless-progress-slide 1.35s ease-in-out infinite;
+}
+@keyframes wireless-progress-slide {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(310%); }
+}
+@media (prefers-reduced-motion: reduce) {
+    .wireless-progress-track span { transition: none; }
+    .wireless-progress-track[data-indeterminate="true"] span { animation: none; }
+}

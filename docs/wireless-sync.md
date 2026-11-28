@@ -1,6 +1,6 @@
 # Send to watch over Bluetooth
 
-The experimental macOS sender transfers the same signed, device-specific Connect IQ programme used by **Export Garmin**. It targets epix Pro (Gen 2) 42 mm, 47 mm and 51 mm. It uses the local Garmin compiler, Java and developer key from Export Garmin, plus the Xcode Command Line Tools to build the native helper on first use. The helper receives the completed programme over a pipe. The sender has no network relay or watch receiver.
+The experimental macOS sender transfers a signed, device-specific release build of the same watch face produced by **Export Garmin**. Omitting debug information reduces the Bluetooth payload while preserving the embedded design. It targets epix Pro (Gen 2) 42 mm, 47 mm and 51 mm. It uses the local Garmin compiler, Java and developer key from Export Garmin, plus the Xcode Command Line Tools to build the native helper on first use. The helper receives the completed programme over a pipe. The sender has no network relay or watch receiver.
 
 ## First send
 
@@ -28,7 +28,7 @@ Reference revision [Gadgetbridge 2026.11.1, 0a56a2c2a2e9c1ceb0b80703bd35b5cb28e5
 
 ## Physical acceptance
 
-A physical epix Pro (Gen 2) 47 mm on firmware 27.18 reported the final byte offset and acknowledged sync. The owner reported no new design. The original dialogue named the wrong face, so installation and activation remain unconfirmed.
+A physical epix Pro (Gen 2) 47 mm on firmware 27.18 reported the final byte offset and acknowledged sync. The owner later confirmed that the transferred design appeared in the watch-face picker after turning the phone back on. Whether Garmin Connect triggered installation or the watch was still processing the transfer remains unconfirmed.
 
 - With the phone off, USB disconnected and no face with the test design name installed, pair from the editor and send design A. Record the watch size, firmware, pairing prompts, transfer result, face-picker entry and what runs.
 - With A active, send a visibly different design B once. Record whether B appears automatically and any watch action needed.

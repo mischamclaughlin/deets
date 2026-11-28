@@ -126,7 +126,7 @@ def compiler_config():
     return CompilerConfig(compiler, key, java)
 
 
-def compile_scene(payload):
+def compile_scene(payload, *, wireless=False):
     scene = model.validate_scene(payload.get("scene"))
     if payload.get("mapping") != mapping(scene):
         raise ValueError("The scene or font resources changed; render the canvas again before exporting.")
@@ -150,10 +150,14 @@ def compile_scene(payload):
         write_editable_document(project, scene, payload.get("grid"),
                                 **({"layout": payload["layout"]} if "layout" in payload else {}))
         output = project / "Deets.prg"
+        command = [str(compiler), "-f", "monkey.jungle", "-d", scene["device"],
+                   "-o", str(output), "-y", str(key), "-w"]
+        if wireless:
+            # Omit debug data over Bluetooth while retaining the standard optimisation level.
+            command.extend(["-r", "-O", "1"])
         try:
-            result = subprocess.run([str(compiler), "-f", "monkey.jungle", "-d", scene["device"],
-                                     "-o", str(output), "-y", str(key), "-w"], cwd=project,
-                                    env=dict(os.environ, JAVA_HOME=str(java)), capture_output=True, timeout=120)
+            result = subprocess.run(command, cwd=project, env=dict(os.environ, JAVA_HOME=str(java)),
+                                    capture_output=True, timeout=120)
         except subprocess.TimeoutExpired:
             raise CompilerError("The Garmin compiler timed out. Close any other Garmin builds and retry Export Garmin.") from None
         except OSError:
@@ -296,8 +300,8 @@ def dispatch(request):
         if set(payload) != {"scene", "elementId", "source"}:
             raise ValueError("Choose a scene, element and clock display.")
         return layout({"scene": set_clock_source(payload["scene"], payload["elementId"], payload["source"])})
-    if operation == "export":
-        return compile_scene(payload)
+    if operation in {"export", "wireless-export"}:
+        return compile_scene(payload, wireless=operation == "wireless-export")
     if operation == "health":
         missing = compiler_config().missing()
         return {"compilerAvailable": not missing, "missingPrerequisites": list(missing)}

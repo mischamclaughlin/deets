@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import type { Scene } from '../../shared/scene.ts';
 import { bluetoothProducts } from '../../shared/wireless-sync.ts';
 import type { NearbyWatch, RememberedWatch, WirelessEvent } from '../../shared/wireless-sync.ts';
@@ -7,6 +7,12 @@ import { watchNames } from './watch-names.ts';
 import './SendToWatch.css';
 
 const watchPreference = 'deets-bluetooth-watch-v1';
+
+interface WatchActivity {
+    label: string;
+    kind: 'scan' | 'send';
+    percent?: number;
+}
 
 function storedWatch(): RememberedWatch | undefined {
     try {
@@ -25,21 +31,22 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
     const [remembered, setRemembered] = useState(storedWatch);
     const [watches, setWatches] = useState<NearbyWatch[]>();
     const [selected, setSelected] = useState('');
-    const [busy, setBusy] = useState('');
+    const [activity, setActivity] = useState<WatchActivity>();
     const [result, setResult] = useState<Extract<WirelessEvent, { phase: 'complete' }>>();
     const [changingWatch, setChangingWatch] = useState(false);
     const [error, setError] = useState('');
     const supported = bluetoothProducts[scene.device];
     const canSend = !!remembered && !!supported?.includes(remembered.product);
+    const busy = activity !== undefined;
     const setup = !!supported && (!remembered || changingWatch || !!watches?.length);
 
     useEffect(() => () => operation.current?.abort(), []);
 
-    async function run(message: string, execute: (signal: AbortSignal) => Promise<void>) {
+    async function run(initial: WatchActivity, execute: (signal: AbortSignal) => Promise<void>) {
         if (operation.current) return;
         const controller = new AbortController();
         operation.current = controller;
-        setBusy(message);
+        setActivity(initial);
         setError('');
         setResult(undefined);
         try {
@@ -50,7 +57,7 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
             }
         } finally {
             operation.current = null;
-            setBusy('');
+            setActivity(undefined);
         }
     }
 
@@ -71,22 +78,22 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
     }
 
     function send(design: Scene, watch: NearbyWatch, pair: boolean) {
-        void run('Checking the selected design…', (signal) => sendWirelessDesign(design, watch, pair, (event) => {
+        void run({ label: 'Preparing design…', kind: 'send' }, (signal) => sendWirelessDesign(design, watch, pair, (event) => {
             switch (event.phase) {
             case 'connecting':
-                setBusy(pair ? 'Connecting. Confirm the pairing code if prompted.' : 'Reconnecting to the watch…');
+                setActivity({ label: pair ? 'Connecting. Confirm the pairing code if prompted.' : 'Reconnecting to watch…', kind: 'send' });
                 break;
             case 'connected':
                 remember(event.watch);
                 break;
             case 'compiling':
-                setBusy('Compiling the selected design…');
+                setActivity({ label: 'Compiling design…', kind: 'send' });
                 break;
             case 'transferring':
-                setBusy(`Sending to watch… ${Math.floor(100 * event.bytes / event.total)}%`);
+                setActivity({ label: 'Sending to watch…', kind: 'send', percent: Math.floor(100 * event.bytes / event.total) });
                 break;
             case 'checking':
-                setBusy('Checking the watch’s app list…');
+                setActivity({ label: 'Checking the watch’s app list…', kind: 'send', percent: 100 });
                 break;
             case 'complete':
                 setResult(event);
@@ -106,7 +113,7 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
     }
 
     function scan() {
-        void run('Scanning for nearby epix Pro watches…', async (signal) => {
+        void run({ label: 'Scanning for nearby epix Pro watches…', kind: 'scan' }, async (signal) => {
             setSelected('');
             setWatches(await discoverWatches(signal));
         });
@@ -118,7 +125,18 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
         : result.face === 'missing'
             ? `The watch didn’t list “${result.designName}” after transfer.`
             : `“${result.designName}” transferred. Installation unconfirmed.`);
-    const instructions = result && `On the watch, hold MENU → Watch Face. Look for “${result.designName}” and choose Apply.`;
+    const instructions = result && 'On the watch, hold MENU → Watch Face and look for the new design. Choose Apply if needed.';
+    const progress = activity?.kind === 'send' && <div className="wireless-progress">
+        <div className="wireless-progress-label">
+            <span role="status">{activity.label}</span>
+            {activity.percent !== undefined && <span aria-hidden="true">{activity.percent}%</span>}
+        </div>
+        <div className="wireless-progress-track" role="progressbar" aria-label="Send to watch"
+            aria-valuenow={activity.percent} data-indeterminate={activity.percent === undefined}
+            style={{ '--progress': `${activity.percent ?? 0}%` } as CSSProperties}>
+            <span />
+        </div>
+    </div>;
 
     return <div className="wireless-sync">
         <button type="button" className="workspace-file-button wireless-send" onClick={clickSend}
@@ -127,11 +145,13 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
         {remembered && <button type="button" className="workspace-file-button wireless-settings" disabled={!!busy}
             onClick={() => { snapshot.current = structuredClone(scene); open(); }} aria-label="Manage watch"
             aria-haspopup="dialog" aria-expanded={dialogueOpen} data-tooltip="Manage watch">⋯</button>}
-        <div className="garmin-export-feedback">
-            {!dialogueOpen && <p role="status">{busy || summary}</p>}
-            {!dialogueOpen && !busy && instructions && <p>{instructions}</p>}
-            {!dialogueOpen && error && <p role="alert">{error}</p>}
-        </div>
+        {!dialogueOpen && (activity || summary || error) && <div className="garmin-export-feedback wireless-feedback">
+            {progress}
+            {activity?.kind === 'scan' && <p role="status">{activity.label}</p>}
+            {!activity && summary && <p role="status">{summary}</p>}
+            {!activity && instructions && <p>{instructions}</p>}
+            {error && <p role="alert">{error}</p>}
+        </div>}
         <dialog ref={dialogue} className="design-name-dialog wireless-dialog" aria-labelledby={title}
             onClose={() => setDialogueOpen(false)}>
             <header className="wireless-dialog-header">
@@ -159,9 +179,10 @@ export function SendToWatch({ scene, disabled }: { scene: Scene; disabled: boole
                     </label>)}
                 </fieldset>}
             </>}
-            {(busy || summary) && <div className="wireless-result" role="status">
-                <strong>{busy || summary}</strong>
-                {!busy && summary && instructions && <p className="wireless-detail">{instructions}</p>}
+            {dialogueOpen && (activity || summary) && <div className="wireless-result">
+                {progress}
+                {!progress && <strong role="status">{activity?.label || summary}</strong>}
+                {!activity && instructions && <p className="wireless-detail">{instructions}</p>}
             </div>}
             {error && <p role="alert">{error}</p>}
             <div className="design-name-actions wireless-dialog-actions">

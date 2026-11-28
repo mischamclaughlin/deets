@@ -1,8 +1,11 @@
-export function WorkspaceIcon({ kind }: { kind: "edit" | "preview" | "sun" | "moon" | "snap" | "grid-select" | "settings" | "add-horizontal" | "add-vertical" }) {
+export function WorkspaceIcon({ kind }: { kind: "edit" | "preview" | "undo" | "redo" | "sun" | "moon" | "snap" | "grid-select" | "settings" | "add-horizontal" | "add-vertical" }) {
     return <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor"
         strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
         {kind === "edit" ? <><path d="m4 3 15 10-7 1-3 7z" /></>
             : kind === "preview" ? <><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" /><circle cx="12" cy="12" r="3" /></>
+                : kind === "undo" || kind === "redo" ? <path
+                    d="M9 5 4 10l5 5m-5-5h10a5 5 0 0 1 0 10h-3"
+                    transform={kind === "redo" ? "translate(24 0) scale(-1 1)" : undefined} />
                 : kind === "sun" ? <><circle cx="12" cy="12" r="4" /><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" /></>
                     : kind === "moon" ? <path d="M20 14A8.5 8.5 0 0 1 10 4a8.5 8.5 0 1 0 10 10Z" />
                         : kind === "settings" ? <><path d="M4 6h16M4 12h16M4 18h16" /><path d="M8 3v6m8 0v6m-6 0v6" /></>

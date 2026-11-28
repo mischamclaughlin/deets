@@ -50,26 +50,32 @@ export function WatchWorkspace({ scene, hidden, onToggleSnapping, canAddLine, on
         <div className="workspace-controls">
             <header className="editor-toolbar workspace-toolbar" aria-label="Canvas controls">
                 <div className="workspace-segment" role="group" aria-label="Canvas mode">
-                    <button type="button" aria-pressed={!preview} onClick={() => {
+                    <button type="button" aria-label="Edit" data-tooltip="Edit" aria-pressed={!preview} onClick={() => {
                         setPreview(false);
                         setPreviewPanel(undefined);
                     }}>
-                        <WorkspaceIcon kind="edit" />Edit
+                        <WorkspaceIcon kind="edit" />
                     </button>
-                    <button type="button" aria-pressed={preview} onClick={() => setPreview(true)}>
-                        <WorkspaceIcon kind="preview" />Preview
+                    <button type="button" aria-label="Preview" data-tooltip="Preview" aria-pressed={preview} onClick={() => setPreview(true)}>
+                        <WorkspaceIcon kind="preview" />
                     </button>
                 </div>
                 <div className="workspace-segment" role="group" aria-label="Edit history">
-                    <button type="button" onClick={onUndo} disabled={!canUndo} data-tooltip="Undo (⌘/Ctrl+Z)" aria-keyshortcuts="Meta+Z Control+Z">Undo</button>
-                    <button type="button" onClick={onRedo} disabled={!canRedo} data-tooltip="Redo (⌘/Ctrl+Shift+Z)" aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y">Redo</button>
-                </div>
-                <div className="workspace-segment appearance-switch" role="group" aria-label="Preview appearance">
-                    <button type="button" aria-pressed={!night} onClick={() => setNight(false)}>
-                        <WorkspaceIcon kind="sun" />Day
+                    <button type="button" onClick={canUndo ? onUndo : undefined} aria-disabled={!canUndo}
+                        aria-label="Undo" data-tooltip="Undo (⌘/Ctrl+Z)" aria-keyshortcuts="Meta+Z Control+Z">
+                        <WorkspaceIcon kind="undo" />
                     </button>
-                    <button type="button" aria-pressed={night} onClick={() => setNight(true)}>
-                        <WorkspaceIcon kind="moon" />Night
+                    <button type="button" onClick={canRedo ? onRedo : undefined} aria-disabled={!canRedo}
+                        aria-label="Redo" data-tooltip="Redo (⌘/Ctrl+Shift+Z)" aria-keyshortcuts="Meta+Shift+Z Control+Shift+Z Control+Y">
+                        <WorkspaceIcon kind="redo" />
+                    </button>
+                </div>
+                <div className="workspace-segment" role="group" aria-label="Preview appearance">
+                    <button type="button" aria-label="Day" data-tooltip="Day" aria-pressed={!night} onClick={() => setNight(false)}>
+                        <WorkspaceIcon kind="sun" />
+                    </button>
+                    <button type="button" aria-label="Night" data-tooltip="Night" aria-pressed={night} onClick={() => setNight(true)}>
+                        <WorkspaceIcon kind="moon" />
                     </button>
                 </div>
                 <div className="workspace-file-actions" role="group" aria-label="Import and export">

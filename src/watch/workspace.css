@@ -30,7 +30,9 @@
 .workspace-toolbar { flex-wrap: wrap; gap: 8px; }
 .canvas-context { border-bottom: 1px solid var(--border); }
 .workspace-segment { display: inline-flex; padding: 3px; gap: 3px; border: 1px solid #4c6159; border-radius: 9px; background: #15242280; }
-.workspace-segment button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 32px; padding: 7px 10px; border: 0; border-radius: 6px; background: transparent; color: #aec4b9; font-size: 11px; font-weight: 500; }
+.workspace-segment button { display: grid; place-items: center; inline-size: 32px; block-size: 32px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: #aec4b9; }
+.workspace-segment button[aria-disabled="true"] { opacity: 0.5; cursor: default; }
+.workspace-segment button:focus-visible { outline: 2px solid var(--workspace-accent); outline-offset: 2px; }
 .workspace-segment button[aria-pressed="true"] { color: #173d2c; background: #d3eadd; box-shadow: 0 1px 4px #0002; }
 .watch-stage { position: relative; display: grid; place-items: center; min-width: 0; min-height: 0; padding: 24px; container-type: size; isolation: isolate; }
 .watch-stage::before { position: absolute; z-index: -1; content: ""; inset: 0; border: 1px solid #708f7e1f; border-radius: 18px; background-image: radial-gradient(#a2c3b62b 0.7px, transparent 0.7px); background-size: 16px 16px; mask-image: radial-gradient(ellipse, transparent 25%, #000 85%); pointer-events: none; }
@@ -81,14 +83,12 @@
 .canvas-shortcuts kbd { min-width: 16px; padding: 0 3px; border: 1px solid #65816f70; border-radius: 4px; color: #c6dccd; font: inherit; text-align: center; }
 .watch-workspace button:focus-visible { outline: 2px solid #b7edcf; outline-offset: 4px; }
 @media (hover: hover) {
-    .workspace-segment button:not([aria-pressed="true"]):hover { background: #ffffff12; color: #edf8f2; }
+    .workspace-segment button:not([aria-pressed="true"], [aria-disabled="true"]):hover { background: #ffffff12; color: #edf8f2; }
     .workspace-snap:not(:disabled):hover { border-color: #bbd5c5; }
 }
 @media (min-width: 901px) and (max-width: 1180px) {
     .watch-workspace { gap: 18px; }
     .canvas-context { gap: 6px; }
-    .workspace-segment button { padding-inline: 7px; }
-    .appearance-switch button { gap: 4px; }
     .canvas-shortcuts { gap: 3px; }
 }
 @media (max-width: 900px) {
@@ -105,7 +105,6 @@
 }
 @media (max-width: 520px) {
     .watch-workspace { order: -1; height: 65dvh; min-height: 460px; padding-bottom: 14px; }
-    .workspace-segment button { padding-inline: 8px; }
     .selection-position { display: none; }
     .watch-stage::before { border-radius: 12px; }
 }
@@ -119,6 +118,5 @@
 @media (max-width: 340px) {
     .watch-workspace { --workspace-inset: 12px; }
     .canvas-context { flex-wrap: wrap; }
-    .workspace-segment button { padding-inline: 6px; gap: 4px; }
     .workspace-segment svg { width: 13px; height: 13px; }
 }
