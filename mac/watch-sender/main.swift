@@ -14,9 +14,13 @@ private struct Candidate: Codable {
     let name: String
 }
 
+private enum ConnectedAction: String {
+    case send, faces
+}
+
 private enum Operation {
     case scan
-    case send(UUID, Set<UInt16>, unit: UInt32?)
+    case connect(UUID, Set<UInt16>, unit: UInt32?, action: ConnectedAction)
 }
 
 private func emit<T: Encodable>(_ event: String, _ value: T) {
@@ -35,7 +39,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     private var writes: [Data] = []
     private var writing = false
     private var stopping = false
-    private var awaitingProgram = false
+    private var sessionReady = false
     private var bytesTransferred = false
     private var syncAcknowledged = false
     private var faceNames: [String]?
@@ -100,7 +104,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
                     emit("watches", candidates.values.sorted { ($0.name, $0.id.uuidString) < ($1.name, $1.id.uuidString) })
                     exit(0)
                 }
-            case let .send(id, _, _):
+            case let .connect(id, _, _, _):
                 timeout(after: 55, "The selected watch did not connect. Bring it close and retry. If it still won’t connect, temporarily turn off Bluetooth on your phone.")
                 if let peripheral = manager.retrievePeripherals(withIdentifiers: [id]).first {
                     connect(peripheral)
@@ -126,7 +130,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
                           options: [.regularExpression, .caseInsensitive]) != nil {
                 candidates[peripheral.identifier] = Candidate(id: peripheral.identifier, name: name)
             }
-        case let .send(id, _, _):
+        case let .connect(id, _, _, _):
             guard peripheral.identifier == id else { return }
             manager.stopScan()
             connect(peripheral)
@@ -183,7 +187,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         guard error == nil, characteristic.isNotifying else {
             return fail("The watch refused Bluetooth notifications. Check whether macOS requested a pairing code.")
         }
-        guard case let .send(_, products, unit) = operation else { return }
+        guard !stopping, case let .connect(_, products, unit, _) = operation else { return }
         // A stable, distinct protocol ID avoids touching Garmin Connect or Gadgetbridge channels.
         let connection = GarminLink(client: 0x7374656544656564, pair: unit == nil, products: products, unit: unit) { [weak self] bytes in
             self?.enqueue(bytes)
@@ -204,8 +208,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
             emit("phase", "checking")
             timeout(after: 2, "") { [weak self] in
                 guard let self else { return }
-                timeout(after: 8, "")
-                link?.requestFaceInventory(fragmentSize: fragmentSize)
+                readFaces(timeoutMessage: "")
             }
         }
         connection.onFaceNames = { [weak self] names in
@@ -243,7 +246,13 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
 
     private func writeNext() {
         guard !stopping, !writing else { return }
-        if writes.isEmpty, faceNames != nil { finishTransfer() }
+        if writes.isEmpty, let faceNames {
+            if case .connect(_, _, _, .faces) = operation {
+                emit("faces", faceNames)
+                exit(0)
+            }
+            finishTransfer()
+        }
         guard !writes.isEmpty, let watch, let tx else { return }
         writing = true
         watch.writeValue(writes.removeFirst(), for: tx, type: .withResponse)
@@ -256,9 +265,18 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         writeNext()
     }
 
+    private func readFaces(timeoutMessage: String) {
+        timeout(after: 8, timeoutMessage)
+        link?.requestFaceInventory(fragmentSize: fragmentSize)
+    }
+
     private func ready(_ identity: WatchIdentity) {
-        guard !stopping, !awaitingProgram else { return }
-        awaitingProgram = true
+        guard !stopping, !sessionReady, case let .connect(_, _, _, action) = operation else { return }
+        sessionReady = true
+        if action == .faces {
+            readFaces(timeoutMessage: "The watch did not return its installed face list. Reconnect and scan again.")
+            return
+        }
         timeout(after: 145, "The Bluetooth session timed out waiting for the compiled programme.")
         emit("ready", identity)
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
@@ -283,24 +301,25 @@ private let arguments = Array(CommandLine.arguments.dropFirst())
 private let operation: Operation
 if arguments == ["scan"] {
     operation = .scan
-} else if arguments.count == 4, arguments[0] == "send", let id = UUID(uuidString: arguments[1]) {
+} else if arguments.count == 4, let action = ConnectedAction(rawValue: arguments[0]),
+          let id = UUID(uuidString: arguments[1]) {
     let models = arguments[2].split(separator: ",").compactMap { UInt16($0) }
     let unit = UInt32(arguments[3])
-    guard !models.isEmpty, arguments[3] == "pair" || unit != nil else {
+    guard !models.isEmpty, unit != nil || (action == .send && arguments[3] == "pair") else {
         emit("error", "Choose a supported target and a valid watch identity.")
         exit(1)
     }
-    operation = .send(id, Set(models), unit: unit)
+    operation = .connect(id, Set(models), unit: unit, action: action)
 } else {
-    emit("error", "Choose scan or send with a valid watch identifier.")
+    emit("error", "Choose scan, send or faces with a valid watch identifier.")
     exit(1)
 }
 // Hold the lock for the entire connection, including compilation in the editor.
-if case .send = operation {
+if case .connect = operation {
     let lock = FileManager.default.temporaryDirectory.appendingPathComponent("deets-watch-transfer.lock")
     let descriptor = open(lock.path, O_WRONLY | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0o600)
     guard descriptor >= 0, flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
-        emit("error", "Another Deets watch send is running or its local lock is unavailable. Retry when it finishes.")
+        emit("error", "Another Deets watch operation is running or its local lock is unavailable. Retry when it finishes.")
         exit(1)
     }
 }

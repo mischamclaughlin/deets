@@ -1,4 +1,4 @@
-import type { NearbyWatch, WirelessEvent } from "../../shared/wireless-sync.ts";
+import type { NearbyWatch, RememberedWatch, WirelessEvent } from "../../shared/wireless-sync.ts";
 import type { PreviewScenario } from "./preview-scenario.ts";
 import type { ActivityAddOptions, ActivitySource, ClockSource, DateSource, ColourChannel, ColourPreset, DividerSymbol, Device, Scene, TextDefaults, TextPreset, Typography, WatchMapping } from "../../shared/scene.ts";
 import type { EditorLayout } from "./editor-layout.ts";
@@ -67,6 +67,14 @@ export async function exportGarmin(
 
 export const discoverWatches = (signal?: AbortSignal) =>
     post<NearbyWatch[]>("wireless/scan", {}, signal);
+
+export async function listWirelessFaces(watch: RememberedWatch, signal?: AbortSignal): Promise<string[]> {
+    const faces = await post<unknown>("wireless/faces", { watch }, signal);
+    signal?.throwIfAborted();
+    if (!Array.isArray(faces) || !faces.every((name) => typeof name === "string"))
+        throw new Error("The watch returned an invalid face list. Scan again.");
+    return faces;
+}
 
 /** Map the clicked snapshot through the same native boundary as Garmin export. */
 export async function sendWirelessDesign(

@@ -216,11 +216,16 @@ export function garmin(): Plugin {
                     response.once("close", disconnect);
                     if (response.destroyed) disconnect();
                     try {
-                        if (wireless === "scan") {
-                            if (Object.keys(payload).length) throw new RequestError(400, "Start the scan without a target.");
-                            const watches = await watchSender.scan(controller.signal);
-                            response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-                            response.end(JSON.stringify(watches));
+                        if (wireless !== "send") {
+                            if (wireless === "scan" && Object.keys(payload).length)
+                                throw new RequestError(400, "Start the scan without a target.");
+                            const result = wireless === "scan"
+                                ? await watchSender.scan(controller.signal)
+                                : await watchSender.faces(payload, controller.signal);
+                            if (!controller.signal.aborted) {
+                                response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+                                response.end(JSON.stringify(result));
+                            }
                         } else {
                             response.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
                             response.flushHeaders();

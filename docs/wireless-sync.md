@@ -20,6 +20,10 @@ Start the editor from this worktree with `npm run dev` and use the loopback URL 
 
 After the watch acknowledges the full transfer and sync, Deets asks for its Connect IQ watch-face list. A matching name shows that the watch lists a face with that name. Check the design on the watch to confirm which version is running. A missing name or unavailable inventory leaves installation unconfirmed. If the face is missing, reconnect the watch to Garmin Connect and check the watch-face picker again. The exported face takes its name from the design. Edited designs may appear as separate entries because the native exporter uses a new application ID when the design changes to avoid stale watch resources.
 
+## Installed watch faces
+
+**Manage watch → Scan designs** lists the Connect IQ watch faces reported by the remembered watch. It keeps duplicate names visible. Names alone cannot identify which version is installed, and an edited design can have a different application ID. In-place replacement via this Bluetooth upload has not been verified.
+
 ## Protocol reference and verification
 
 Reference revision [Gadgetbridge 2026.11.1, 0a56a2c2a2e9c1ceb0b80703bd35b5cb28e5647f](https://codeberg.org/Freeyourgadget/Gadgetbridge/src/tag/2026.11.1), also available as the [F-Droid source tarball](https://f-droid.org/repo/nodomain.freeyourgadget.gadgetbridge_257_src.tar.gz). Gadgetbridge is AGPLv3. Deets uses the published protocol and wire behaviour as references. The Swift sender is independently written and adds no third-party dependencies.

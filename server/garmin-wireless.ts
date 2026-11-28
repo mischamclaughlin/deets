@@ -43,11 +43,13 @@ function startSender(args: string[], signal: AbortSignal) {
     });
     child.stdin.on('error', () => undefined);
     let stopping = false;
+    let forceStop: ReturnType<typeof setTimeout> | undefined;
     const stop = () => {
-        if (stopping) return;
+        if (stopping || child.exitCode !== null || child.signalCode !== null) return;
         stopping = true;
-        child.kill();
+        if (child.kill()) forceStop = setTimeout(() => child.kill('SIGKILL'), 3_000);
     };
+    void exit.then(() => clearTimeout(forceStop));
     signal.addEventListener('abort', stop, { once: true });
     const timeout = setTimeout(stop, 12 * 60_000);
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
@@ -92,7 +94,7 @@ function closedSender() {
     return new GarminError('The Mac Bluetooth sender closed before reporting a result. Check Bluetooth access in System Settings, then retry.');
 }
 
-export const wirelessActions = ['scan', 'send'] as const;
+export const wirelessActions = ['scan', 'send', 'faces'] as const;
 
 export function createWirelessSender(compile: Compiler) {
     let running: { signal: AbortSignal; drained: Promise<void> } | undefined;
@@ -131,6 +133,29 @@ export function createWirelessSender(compile: Compiler) {
                     discovered = new Map(watches.map((watch) => [watch.id, watch]));
                     scanTime = Date.now();
                     return watches;
+                } finally {
+                    await sender.dispose();
+                }
+            });
+        },
+        async faces(payload: Record<string, unknown>, signal: AbortSignal) {
+            const { watch } = payload;
+            if (Object.keys(payload).some((key) => key !== 'watch') || !nearbyWatch(watch) ||
+                !watchIdentity(watch) || !Object.values(bluetoothProducts).some((products) => products.includes(watch.product))) {
+                throw new GarminError('Choose a remembered Bluetooth watch to scan its installed faces.');
+            }
+            return run(signal, async () => {
+                const sender = startSender(['faces', watch.id, String(watch.product), String(watch.unit)], signal);
+                try {
+                    let names: string[] | undefined;
+                    for await (const { event, value } of sender.events()) {
+                        if (event === 'faces' && Array.isArray(value) && value.every((name) => typeof name === 'string')) {
+                            names = value;
+                        }
+                    }
+                    if (await sender.exit !== 0 || !names) throw closedSender();
+                    signal.throwIfAborted();
+                    return names;
                 } finally {
                     await sender.dispose();
                 }

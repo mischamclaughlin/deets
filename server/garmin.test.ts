@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { Readable } from "node:stream";
+import { EventEmitter } from "node:events";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { randomBytes, createHash } from "node:crypto";
 import { readFile, unlink, mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
@@ -83,7 +84,7 @@ async function requestApi(path: string, chunks: Buffer[], headers: Record<string
     return new Promise<{ status: number; headers: Record<string, string>; body: Record<string, unknown> }>((resolve) => {
         let status = 200;
         let responseHeaders: Record<string, string> = {};
-        const response = {
+        const response = Object.assign(new EventEmitter(), {
             headersSent: false,
             writeHead(code: number, values: Record<string, string>) {
                 status = code;
@@ -93,10 +94,31 @@ async function requestApi(path: string, chunks: Buffer[], headers: Record<string
             end(text: string) {
                 resolve({ status, headers: responseHeaders, body: text ? JSON.parse(text) : {} });
             },
-        };
+        });
         middleware!(request, response as unknown as ServerResponse, () => resolve({ status: 404, headers: {}, body: {} }));
     });
 }
+
+test("installed-face scans require POST, the local origin and a remembered supported watch", async () => {
+    const path = "/api/garmin/wireless/faces";
+    const headers = { "content-type": "application/json" };
+    const watch = {
+        id: "01234567-1234-1234-1234-0123456789ab", name: "Test watch",
+        product: 4313, unit: 123456, firmware: "28.10",
+    };
+    const request = (payload: unknown, overrides = {}, method = "POST") =>
+        requestApi(path, [Buffer.from(JSON.stringify(payload))], { ...headers, ...overrides }, method);
+    assert.equal((await request({ watch }, { origin: "https://other.example" })).status, 403);
+    assert.equal((await request({ watch }, {}, "GET")).status, 405);
+    for (const payload of [
+        {}, { watch: { ...watch, product: 9999 } }, { watch: { ...watch, unit: 0 } },
+        { watch, pair: true }, { watch, scene: {} },
+    ]) {
+        const result = await request(payload);
+        assert.equal(result.status, 400);
+        assert.match(String(result.body.error), /remembered Bluetooth watch/);
+    }
+});
 
 test("font uploads use content-addressed local files and return filename metadata", async () => {
     const bytes = Buffer.concat([Buffer.from([0, 1, 0, 0]), randomBytes(32)]);

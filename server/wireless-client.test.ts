@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { sendWirelessDesign } from '../src/watch/api.ts';
+import { listWirelessFaces, sendWirelessDesign } from '../src/watch/api.ts';
 import type { WirelessEvent } from '../shared/wireless-sync.ts';
 import { scene } from '../src/watch/scene.ts';
 
@@ -118,4 +118,24 @@ test('cancelling while waiting for a Bluetooth response unblocks the send', { ti
     controller.abort();
     await rejected;
     assert.ok(closed);
+});
+
+
+test('scan designs sends only the remembered watch and preserves duplicate names', async (context) => {
+    const remembered = { ...watch, product: 4313, unit: 213, firmware: '27.18' };
+    const signal = new AbortController().signal;
+    context.mock.method(globalThis, 'fetch', async (path: string, options: RequestInit) => {
+        assert.equal(path, '/api/garmin/wireless/faces');
+        assert.equal(options.method, 'POST');
+        assert.deepEqual(JSON.parse(options.body as string), { watch: remembered });
+        assert.equal(options.signal, signal);
+        return Response.json(['Running Day', 'Running Day', 'Running Night']);
+    });
+    assert.deepEqual(await listWirelessFaces(remembered, signal), ['Running Day', 'Running Day', 'Running Night']);
+});
+
+test('scan designs rejects malformed inventory responses', async (context) => {
+    const remembered = { ...watch, product: 4313, unit: 213, firmware: '27.18' };
+    context.mock.method(globalThis, 'fetch', async () => Response.json(['Running Day', 2]));
+    await assert.rejects(listWirelessFaces(remembered), /invalid face list/);
 });

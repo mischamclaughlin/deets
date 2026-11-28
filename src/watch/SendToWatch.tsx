@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import type { Scene } from '../../shared/scene.ts';
 import { bluetoothProducts } from '../../shared/wireless-sync.ts';
 import type { NearbyWatch, RememberedWatch, WirelessEvent } from '../../shared/wireless-sync.ts';
-import { discoverWatches, sendWirelessDesign } from './api.ts';
+import { discoverWatches, listWirelessFaces, sendWirelessDesign } from './api.ts';
 import { watchNames } from './watch-names.ts';
 import { FileActionFeedback } from './FileActionFeedback.tsx';
 import './SendToWatch.css';
@@ -11,7 +11,7 @@ const watchPreference = 'deets-bluetooth-watch-v1';
 
 interface WatchActivity {
     label: string;
-    kind: 'scan' | 'send';
+    kind: 'scan' | 'send' | 'faces';
     percent?: number;
     cancelling?: boolean;
 }
@@ -37,6 +37,7 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
     const [dialogueOpen, setDialogueOpen] = useState(false);
     const [remembered, setRemembered] = useState(storedWatch);
     const [watches, setWatches] = useState<NearbyWatch[]>();
+    const [faces, setFaces] = useState<string[]>();
     const [selected, setSelected] = useState('');
     const [activity, setActivity] = useState<WatchActivity>();
     const [result, setResult] = useState<Extract<WirelessEvent, { phase: 'complete' }>>();
@@ -59,6 +60,7 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
         const controller = new AbortController();
         operation.current = controller;
         setActivity(initial);
+        setFaces(undefined);
         setCancelled('');
         setError('');
         setResult(undefined);
@@ -76,6 +78,7 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
 
     function remember(watch?: RememberedWatch) {
         setRemembered(watch);
+        setFaces(undefined);
         try {
             if (watch) localStorage.setItem(watchPreference, JSON.stringify(watch));
             else localStorage.removeItem(watchPreference);
@@ -84,6 +87,7 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
 
     function open() {
         setWatches(undefined);
+        setFaces(undefined);
         setSelected('');
         setChangingWatch(false);
         dialogue.current?.showModal();
@@ -147,6 +151,13 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
         });
     }
 
+    function scanFaces(watch: RememberedWatch) {
+        void run({ label: 'Scanning the watch for installed designs…', kind: 'faces' }, async (signal) => {
+            const names = await listWirelessFaces(watch, signal);
+            setFaces(names);
+        });
+    }
+
     const candidate = watches?.find((watch) => watch.id === selected);
     const summary = result && (result.face === 'listed'
         ? 'Transfer complete. Check the design in the watch-face picker.'
@@ -167,7 +178,7 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
     const feedback = (activity || summary || error || cancelled) && <FileActionFeedback inline={dialogueOpen} error={!!error}
         dismiss={activity ? undefined : () => { setResult(undefined); setError(''); setCancelled(''); }}>
         {activity?.kind === 'send' && progress}
-        {activity?.kind === 'scan' && <p role="status">{activity.label}</p>}
+        {activity && activity.kind !== 'send' && <p role="status">{activity.label}</p>}
         {!activity && (summary || cancelled) && <p role="status">{summary || cancelled}</p>}
         {error && <p role="alert">{error}</p>}
     </FileActionFeedback>;
@@ -185,7 +196,10 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
                 if (!canCancel) return;
                 event.preventDefault();
                 cancelSend();
-            }} onClose={() => setDialogueOpen(false)}>
+            }} onClose={() => {
+                if (activity?.kind === 'faces') operation.current?.abort();
+                setDialogueOpen(false);
+            }}>
             <header className="wireless-dialog-header">
                 <h2 id={title}>{changingWatch && setup ? "Change watch" : "Send to watch"}</h2>
                 <button type="button" aria-label="Close" onClick={() => dialogue.current?.close()}>×</button>
@@ -212,6 +226,14 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
                 </fieldset>}
             </>}
             {dialogueOpen && feedback}
+            {!setup && remembered && faces && <section className="wireless-faces" aria-labelledby={`${title}-faces`}>
+                <p id={`${title}-faces`} role="status">
+                    {faces.length ? `Installed watch faces (${faces.length})` : 'No installed Connect IQ watch faces found.'}
+                </p>
+                {!!faces.length && <ul aria-labelledby={`${title}-faces`}>
+                    {faces.map((name, index) => <li key={index}>{name}</li>)}
+                </ul>}
+            </section>}
             <div className="design-name-actions wireless-dialog-actions">
                 {setup && remembered && <button type="button" disabled={!!busy}
                     onClick={() => { setChangingWatch(false); setWatches(undefined); setSelected(''); }}>Back</button>}
@@ -224,9 +246,12 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
                 </button>}
                 {!setup && !canSend && <button type="button" className={!supported ? 'design-primary' : undefined}
                     disabled={disabled || busy} onClick={chooseTarget}>Choose target watch</button>}
+                {!setup && remembered && <button type="button" disabled={!!busy}
+                    onClick={() => scanFaces(remembered)}>Scan designs</button>}
                 {!setup && supported && remembered && <>
                     <button type="button" disabled={!!busy} onClick={() => {
                         setChangingWatch(true);
+                        setFaces(undefined);
                         setResult(undefined);
                         setError('');
                         setCancelled('');
