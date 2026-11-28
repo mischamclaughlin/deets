@@ -8,7 +8,7 @@ export function WatchBackgroundPanel({ scene, onSceneChange }: {
 }) {
     const nightBackground = scene.nightBackground ?? 0;
     return <section className="watch-background-panel" aria-labelledby="watch-background-heading">
-        <h2 id="watch-background-heading" tabIndex={0}
+        <h2 id="watch-background-heading" className="settings-tooltip-label" tabIndex={0}
             data-tooltip="Dark colours can look black at low watch brightness. Try a lighter shade or raise the watch brightness. Night applies in low-power mode. A non-black Night background may blank Garmin’s always-on display.">
             Watch background <span aria-hidden="true">ⓘ</span>
         </h2>

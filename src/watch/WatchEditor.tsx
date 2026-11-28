@@ -260,7 +260,6 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     </div>
                     <div id="sidebar-canvas" className="document-panel" hidden={sidebarView !== "canvas"}>
                         <h2>Canvas settings</h2>
-                        <p className="panel-intro">Fine-tune your working area and alignment guides.</p>
                         <TargetWatchPanel document={document} onChange={(next) => { setDocument(next); clearSelection(); }} />
                         <WatchBackgroundPanel scene={scene} onSceneChange={setScene} />
                         <div className="canvas-settings-content">
