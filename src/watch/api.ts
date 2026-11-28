@@ -1,4 +1,4 @@
-import type { WirelessStatus } from "../../shared/wireless-sync.ts";
+import type { NearbyWatch, WirelessEvent } from "../../shared/wireless-sync.ts";
 import type { PreviewScenario } from "./preview-scenario.ts";
 import type { ActivityAddOptions, ActivitySource, ClockSource, DateSource, ColourChannel, ColourPreset, DividerSymbol, Device, Scene, TextDefaults, TextPreset, Typography, WatchMapping } from "../../shared/scene.ts";
 import type { EditorLayout } from "./editor-layout.ts";
@@ -65,30 +65,53 @@ export async function exportGarmin(
 }
 
 
-export const getWirelessStatus = (signal?: AbortSignal) =>
-    post<WirelessStatus>("wireless/status", {}, signal);
+export const discoverWatches = (signal?: AbortSignal) =>
+    post<NearbyWatch[]>("wireless/scan", {}, signal);
 
-export async function installWirelessFace(device: Device): Promise<Blob> {
-    const response = await fetch("/api/garmin/wireless/install", {
+/** Map the clicked snapshot through the same native boundary as Garmin export. */
+export async function sendWirelessDesign(
+    scene: Scene,
+    watch: NearbyWatch,
+    pair: boolean,
+    report: (event: WirelessEvent) => void,
+    signal?: AbortSignal,
+): Promise<void> {
+    const mapped = await mapWatch(structuredClone(scene), false, signal);
+    const response = await fetch("/api/garmin/wireless/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ device }),
+        body: JSON.stringify({ scene: mapped.scene, mapping: mapped.mapping, watch, pair }),
+        signal,
     });
     if (!response.ok) {
-        const error = (await response.json()) as { error?: string };
-        throw new Error(error.error ?? "The wireless installer could not be compiled.");
+        const error = await response.json() as { error?: string };
+        throw new Error(error.error ?? "The Bluetooth send could not start.");
     }
-    return response.blob();
+    if (!response.body) throw new Error("The Bluetooth sender returned no result.");
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = "";
+    let finished = false;
+    try {
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+            pending += value;
+            let end = pending.indexOf("\n");
+            while (end !== -1) {
+                const event = JSON.parse(pending.slice(0, end)) as WirelessEvent;
+                pending = pending.slice(end + 1);
+                if (event.phase === "error") throw new Error(event.message);
+                report(event);
+                if (event.phase === "complete") finished = true;
+                end = pending.indexOf("\n");
+            }
+        }
+    } finally {
+        await reader.cancel();
+        reader.releaseLock();
+    }
+    if (!finished) throw new Error("The Bluetooth connection closed before reporting a transfer result. Retry.");
 }
-
-/** Send the native scene and proof derived from the design clicked in the toolbar. */
-export async function sendWirelessDesign(scene: Scene, pairingId: string): Promise<WirelessStatus> {
-    const mapped = await mapWatch(structuredClone(scene));
-    return post<WirelessStatus>("wireless/send", { scene: mapped.scene, mapping: mapped.mapping, pairingId });
-}
-
-export const unpairWirelessFace = (pairingId: string) =>
-    post<WirelessStatus>("wireless/unpair", { pairingId });
 
 export const setTypography = (scene: Scene, elementId: string, typography: Typography, signal?: AbortSignal) =>
     post<WatchMapping>("typography", { scene, elementId, typography }, signal);

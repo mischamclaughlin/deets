@@ -1,104 +1,183 @@
-import { randomBytes } from 'node:crypto';
-import { devices, type Device } from '../shared/scene.ts';
-import wirelessDevices from '../shared/wireless-devices.json' with { type: 'json' };
-import type { WirelessStatus, WirelessWatchStatus } from '../shared/wireless-sync.ts';
+import { execFile, spawn } from 'node:child_process';
+import { mkdir, readdir, stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import { createInterface } from 'node:readline';
+import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
+import type { Device } from '../shared/scene.ts';
+import { bluetoothProducts } from '../shared/wireless-sync.ts';
+import type { NearbyWatch, RememberedWatch, WirelessEvent } from '../shared/wireless-sync.ts';
 import { callBridge, GarminError } from './bridge.ts';
 
-const supportedDevices = wirelessDevices.filter((device): device is Device => Object.hasOwn(devices, device));
-const emptyStatus: WirelessWatchStatus = { device: null, pairingId: null, connected: false, latestRevision: 0, appliedRevision: 0, rejectedRevision: 0 };
-const pairingId = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const exec = promisify(execFile);
+const source = fileURLToPath(new URL('../mac/watch-sender/', import.meta.url));
+const buildDirectory = fileURLToPath(new URL('../.deets-bluetooth/', import.meta.url));
+const binary = join(buildDirectory, 'Deets Watch Sender.app', 'Contents', 'MacOS', 'DeetsWatchSender');
+const uuid = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i;
+const privateEnvironment = { PATH: '/usr/bin:/bin' };
 
-export const wirelessActions = ['status', 'install', 'send', 'unpair'] as const;
-export type WirelessAction = typeof wirelessActions[number];
+type Compiler = <T>(work: () => Promise<T>) => Promise<T>;
+type Report = (event: WirelessEvent) => void;
 
-interface RelayConfig { origin: string; adminPort: number; adminToken: string; }
-interface Installer { application: string; device: Device; }
-
-function relayConfig(): RelayConfig | undefined {
-    const { DEETS_WIRELESS_URL: url, DEETS_RELAY_ADMIN_TOKEN: adminToken, DEETS_RELAY_ADMIN_PORT: port = '8787' } = process.env;
-    if (!url || !adminToken) return;
-    const adminPort = Number(port);
-    if (!/^\d{1,5}$/.test(port) || adminPort < 1 || adminPort > 65535 || !/^(?:[A-Za-z0-9_-]{43}|[a-fA-F0-9]{64})$/.test(adminToken))
-        throw new GarminError('Check the local relay admin port and token in the editor environment.');
-    let origin: URL;
-    try { origin = new URL(url); }
-    catch { throw new GarminError('Set DEETS_WIRELESS_URL to the HTTPS relay origin reachable by the phone.'); }
-    const hostname = origin.hostname.replace(/\.$/, '');
-    if (origin.protocol !== 'https:' || origin.origin.length > 255 || origin.pathname !== '/' || origin.search || origin.hash ||
-        origin.username || origin.password || hostname.endsWith('.localhost') || hostname.startsWith('127.') ||
-        ['localhost', '[::1]', '0.0.0.0', '[::]'].includes(hostname))
-        throw new GarminError('Set DEETS_WIRELESS_URL to the HTTPS relay origin reachable by the phone.');
-    return { origin: origin.origin, adminPort, adminToken };
+async function buildSender() {
+    if (process.platform !== 'darwin') throw new GarminError('Bluetooth sending requires macOS.');
+    const files = await readdir(source);
+    const stamps = await Promise.all(files.map((name) => stat(join(source, name))));
+    const previous = await stat(binary).catch(() => undefined);
+    if (previous && stamps.every((file) => file.mtimeMs <= previous.mtimeMs)) return;
+    try {
+        await mkdir(buildDirectory, { recursive: true, mode: 0o700 });
+        await exec('/bin/sh', [join(source, 'build.sh'), buildDirectory], { env: privateEnvironment, timeout: 90_000 });
+    } catch {
+        throw new GarminError('The Mac Bluetooth sender could not build. Check that Xcode Command Line Tools are available, then retry.');
+    }
 }
 
-async function relayRequest(config: RelayConfig, path: string, method: string, data?: unknown): Promise<WirelessWatchStatus> {
-    let response: Response;
-    let value: unknown;
-    try {
-        response = await fetch(`http://127.0.0.1:${config.adminPort}${path}`, {
-            method,
-            headers: { Authorization: `Bearer ${config.adminToken}`, ...(data === undefined ? {} : { 'Content-Type': 'application/json' }) },
-            body: data === undefined ? undefined : JSON.stringify(data),
-            redirect: 'error',
-            signal: AbortSignal.timeout(5000),
-        });
-        value = await response.json();
-    } catch {
-        throw new GarminError('The local relay is unavailable. Check that it is running and try again.');
-    }
-    if (!response.ok) {
-        if (response.status === 401 || response.status === 403)
-            throw new GarminError('The relay refused the admin token. Check that the editor and relay use the same token.');
-        const error = (value as { error?: unknown } | null)?.error;
-        throw new GarminError(typeof error === 'string' && error.length <= 250 ? error : 'The relay rejected the request.');
-    }
-    const status = value as Partial<WirelessWatchStatus> | null;
-    if (!status || (status.device !== null && (typeof status.device !== 'string' || !Object.hasOwn(devices, status.device))) ||
-        (status.device === null ? status.pairingId !== null : typeof status.pairingId !== 'string' || !pairingId.test(status.pairingId)) ||
-        typeof status.connected !== 'boolean' || !revision(status.latestRevision) ||
-        !revision(status.appliedRevision) || status.appliedRevision > status.latestRevision ||
-        !revision(status.rejectedRevision) || status.rejectedRevision > status.latestRevision)
-        throw new GarminError('The local relay returned an invalid status.');
+function startSender(args: string[], signal: AbortSignal) {
+    signal.throwIfAborted();
+    // The helper receives the selected peripheral and the finished PRG on stdin.
+    const child = spawn(binary, args, { env: privateEnvironment, stdio: ['pipe', 'pipe', 'ignore'] });
+    const exit = new Promise<number | null>((resolve) => {
+        child.once('error', () => resolve(null));
+        child.once('close', resolve);
+    });
+    child.stdin.on('error', () => undefined);
+    const stop = () => { child.kill(); };
+    signal.addEventListener('abort', stop, { once: true });
+    const timeout = setTimeout(stop, 12 * 60_000);
+    const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
+
     return {
-        device: status.device, pairingId: status.pairingId ?? null, connected: status.connected,
-        latestRevision: status.latestRevision, appliedRevision: status.appliedRevision, rejectedRevision: status.rejectedRevision,
+        child,
+        exit,
+        async *events() {
+            for await (const line of lines) {
+                const message = JSON.parse(line) as { event: string; value: unknown };
+                if (message.event === 'error' && typeof message.value === 'string') {
+                    throw new GarminError(message.value);
+                }
+                yield message;
+            }
+        },
+        async dispose() {
+            clearTimeout(timeout);
+            signal.removeEventListener('abort', stop);
+            lines.close();
+            stop();
+            await exit;
+        },
     };
 }
 
-function revision(value: unknown): value is number {
-    return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+function nearbyWatch(value: unknown): value is NearbyWatch {
+    if (!value || typeof value !== 'object') return false;
+    const entry = value as Partial<NearbyWatch>;
+    return typeof entry.id === 'string' && uuid.test(entry.id) && typeof entry.name === 'string' && entry.name.length <= 80;
 }
 
-export async function wirelessOperation(
-    action: WirelessAction,
-    payload: Record<string, unknown>,
-    compile: (operation: () => Promise<Installer>) => Promise<Installer>,
-): Promise<WirelessStatus | Installer> {
-    const config = relayConfig();
-    const status = (watch: WirelessWatchStatus): WirelessStatus => ({
-        ...watch, configured: config !== undefined, supportedDevices,
-    });
-    if (action === 'status' && Object.keys(payload).length === 0)
-        return status(config ? await relayRequest(config, '/v1/status', 'GET') : emptyStatus);
-    if (!config) throw new GarminError('Configure the wireless relay in the editor environment first.');
-    if (action === 'install' && Object.keys(payload).length === 1 && typeof payload.device === 'string') {
-        if (!supportedDevices.includes(payload.device as Device))
-            throw new GarminError('This target lacks the graphics support required for wireless sync. Use Garmin export over USB.');
-        const existing = await relayRequest(config, '/v1/status', 'GET');
-        if (existing.pairingId) throw new GarminError('Unpair the current watch before creating another installer.');
-        const device = payload.device;
-        const watchToken = randomBytes(32).toString('base64url');
-        const installer = await compile(() => callBridge<Installer>('wireless-install', { device, relay: config.origin, watchToken }));
-        await relayRequest(config, '/v1/pair', 'PUT', { device, watchToken });
-        return installer;
+function watchIdentity(value: unknown): value is Pick<RememberedWatch, 'product' | 'unit' | 'firmware'> {
+    if (!value || typeof value !== 'object') return false;
+    const entry = value as Partial<RememberedWatch>;
+    return Number.isInteger(entry.product) && typeof entry.unit === 'number' && Number.isInteger(entry.unit) && entry.unit > 0 && entry.unit <= 0xffffffff &&
+        typeof entry.firmware === 'string' && /^\d{1,3}\.\d{2}$/.test(entry.firmware);
+}
+
+function closedSender() {
+    return new GarminError('The Mac Bluetooth sender closed before reporting a result. Check Bluetooth access in System Settings, then retry.');
+}
+
+export const wirelessActions = ['scan', 'send'] as const;
+
+export function createWirelessSender(compile: Compiler) {
+    let running = false;
+    let discovered = new Map<string, NearbyWatch>();
+    let scanTime = 0;
+
+    async function run<T>(operation: () => Promise<T>) {
+        if (running) throw new GarminError('A Bluetooth watch operation is already running. Try again when it finishes.');
+        running = true;
+        try {
+            await buildSender();
+            return await operation();
+        } finally {
+            running = false;
+        }
     }
-    if (typeof payload.pairingId !== 'string' || !pairingId.test(payload.pairingId))
-        throw new GarminError('A valid watch pairing is required.');
-    if (action === 'unpair' && Object.keys(payload).length === 1)
-        return status(await relayRequest(config, `/v1/pair?pairingId=${payload.pairingId}`, 'DELETE'));
-    if (action === 'send' && Object.keys(payload).length === 3 && 'scene' in payload && typeof payload.mapping === 'string') {
-        const { device, chunks } = await callBridge<{ device: Device; chunks: string[] }>('wireless-payload', { scene: payload.scene, mapping: payload.mapping });
-        return status(await relayRequest(config, '/v1/design', 'POST', { device, pairingId: payload.pairingId, chunks }));
-    }
-    throw new GarminError('The wireless request has unsupported or missing fields.');
+
+    return {
+        scan(signal: AbortSignal) {
+            return run(async () => {
+                const sender = startSender(['scan'], signal);
+                try {
+                    let watches: NearbyWatch[] | undefined;
+                    for await (const { event, value } of sender.events()) {
+                        if (event === 'watches' && Array.isArray(value) && value.every(nearbyWatch)) watches = value;
+                    }
+                    if (await sender.exit !== 0 || !watches) throw closedSender();
+                    discovered = new Map(watches.map((watch) => [watch.id, watch]));
+                    scanTime = Date.now();
+                    return watches;
+                } finally {
+                    await sender.dispose();
+                }
+            });
+        },
+        async send(payload: Record<string, unknown>, report: Report, signal: AbortSignal) {
+            if (Object.keys(payload).some((key) => !['scene', 'mapping', 'watch', 'pair'].includes(key)) ||
+                typeof payload.mapping !== 'string' || !/^[a-f0-9]{64}$/.test(payload.mapping) ||
+                !payload.scene || typeof payload.scene !== 'object' || !nearbyWatch(payload.watch) ||
+                typeof payload.pair !== 'boolean' || (!payload.pair && !watchIdentity(payload.watch))) {
+                throw new GarminError('Choose a mapped design and a Bluetooth watch.');
+            }
+            const watch = payload.watch;
+            const pair = payload.pair;
+            const device = (payload.scene as { device?: Device }).device;
+            const target = device && Object.hasOwn(bluetoothProducts, device) ? bluetoothProducts[device] : undefined;
+            if (!target) throw new GarminError('Select a supported epix Pro target before sending.');
+            if (pair && (Date.now() - scanTime > 5 * 60_000 || discovered.get(watch.id)?.name !== watch.name)) {
+                throw new GarminError('Scan again and select your watch from the results.');
+            }
+            await run(async () => {
+                report({ phase: 'connecting' });
+                const unit = watchIdentity(watch) ? watch.unit : undefined;
+                const sender = startSender(['send', watch.id, target.join(','), pair ? 'pair' : String(unit)], signal);
+                try {
+                    let total = 0;
+                    let bytes = 0;
+                    let confirmation: 'sync-acknowledged' | 'bytes-transferred' | undefined;
+                    for await (const { event, value } of sender.events()) {
+                        if (event === 'ready' && !total && watchIdentity(value)) {
+                            if (!target.includes(value.product)) {
+                                throw new GarminError(`The connected watch (product ${value.product}) does not match the editor target. Select the correct watch size and retry.`);
+                            }
+                            if (!pair && watchIdentity(watch) && (watch.unit !== value.unit || watch.product !== value.product)) {
+                                throw new GarminError('The connected watch does not match the remembered watch. Choose your watch again.');
+                            }
+                            report({ phase: 'connected', watch: { id: watch.id, name: watch.name, ...value } });
+                            report({ phase: 'compiling' });
+                            const result = await compile(() => callBridge<{ application: string; device: Device }>(
+                                'export', { scene: payload.scene, mapping: payload.mapping }));
+                            const programme = Buffer.from(result.application, 'base64');
+                            if (result.device !== device || !programme.length || programme.length > 3_000_000) {
+                                throw new GarminError('The compiler returned an invalid programme for the selected watch.');
+                            }
+                            signal.throwIfAborted();
+                            total = programme.length;
+                            report({ phase: 'transferring', bytes, total });
+                            sender.child.stdin.end(programme);
+                        } else if (event === 'progress' && typeof value === 'number' && value > bytes && value <= total) {
+                            bytes = value;
+                            report({ phase: 'transferring', bytes, total });
+                        } else if (event === 'result' && total && bytes === total && (value === 'sync-acknowledged' || value === 'bytes-transferred')) {
+                            confirmation = value;
+                        }
+                    }
+                    if (await sender.exit !== 0 || !confirmation) throw closedSender();
+                    report({ phase: 'complete', syncAcknowledged: confirmation === 'sync-acknowledged' });
+                } finally {
+                    await sender.dispose();
+                }
+            });
+        },
+    };
 }

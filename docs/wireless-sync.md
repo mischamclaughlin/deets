@@ -1,71 +1,36 @@
-# Send to watch
+# Send to watch over Bluetooth
 
-Deets Wireless is a reusable Garmin watch face for the epix Pro (Gen 2) 42 mm, 47 mm and 51 mm. Install the signed programme once over USB. Subsequent designs travel from the Mac to the watch through Garmin Connect on the paired phone. The Forerunner 165 Music uses the existing USB export. Its SDK profile lacks the enhanced graphics API that Deets Wireless uses to reconstruct glyph coverage.
+The experimental macOS sender transfers the same signed, device-specific Connect IQ programme used by **Export Garmin**. It targets epix Pro (Gen 2) 42 mm, 47 mm and 51 mm. It uses the local Garmin compiler, Java and developer key from Export Garmin, plus the Xcode Command Line Tools to build the native helper on first use. The helper receives the completed programme over a pipe. The sender has no network relay or watch receiver.
 
-## 1. Give the phone a trusted HTTPS route to the Mac
+## First send
 
-Use an HTTPS hostname the phone can reach, with a certificate the phone already trusts. Keep the editor on `127.0.0.1:5173` and the relay's administrative listener on `127.0.0.1:8787`. The phone uses a separate HTTPS listener that only serves watch requests.
+Start the editor from this worktree with `npm run dev` and use the loopback URL it prints.
 
-### Private connection with an existing Tailscale tailnet
+1. Select the matching target size in the editor. Turn off the phone and disconnect USB.
+2. Click **Send to watch**. Review the pairing prompt before entering pairing mode. A new pairing may replace the existing Garmin Connect pairing. Keep the existing pairing if you are unable to re-pair your phone later.
+3. On the watch, hold **MENU** and select **Connectivity → Phone → Pair Phone**. Click **Scan for watch**. Allow macOS Bluetooth access if prompted. Select your watch and click **Pair and send**. Confirm the Bluetooth pairing code if prompted.
+4. Deets checks the reported Garmin product number, compiles the selected design and shows the acknowledged transfer progress.
+5. If the watch lists the face, hold **MENU**, select **Watch Face**, use **UP** or **DOWN** to find **Epix Canvas**, press **START** and select **Apply**. See [Garmin’s pairing instructions](https://www8.garmin.com/manuals/webhelp/GUID-E5C62F3F-DCE3-4197-8CA5-E419B2A55D12/EN-GB/GUID-4442F808-670B-4EF3-AC60-32666F173DFD.html) and [face picker instructions](https://www8.garmin.com/manuals/webhelp/GUID-E5C62F3F-DCE3-4197-8CA5-E419B2A55D12/EN-US/GUID-A4EA51C3-D0B2-48E3-807A-768C6F07D7BA.html).
 
-Connect the Mac and phone to the same tailnet. Enable MagicDNS and HTTPS for the tailnet. Use Node 24 or newer. In the project worktree on the Mac, create a private state directory and a backend certificate. The backend stays on loopback and Tailscale serves the phone a trusted certificate.
+## Subsequent sends
 
-```sh
-umask 077
-mkdir -p .deets-relay
-openssl req -x509 -newkey rsa:2048 -nodes -days 365 \
-  -subj '/CN=localhost' \
-  -keyout .deets-relay/loopback.key.pem -out .deets-relay/loopback.cert.pem
-openssl rand -hex 32 > .deets-relay/admin-token
+**Send to watch** reconnects to the remembered watch, verifies its product and unit numbers, and sends the design captured when you clicked. You can keep editing during compilation and transfer. If the watch is unavailable or the transfer is interrupted, reconnect and retry. **Forget in Deets** clears the editor’s choice. macOS and the watch manage their Bluetooth bond.
 
-export DEETS_RELAY_ADMIN_TOKEN="$(cat .deets-relay/admin-token)"
-export DEETS_RELAY_STATE="$PWD/.deets-relay/state.json"
-export DEETS_RELAY_TLS_CERT="$PWD/.deets-relay/loopback.cert.pem"
-export DEETS_RELAY_TLS_KEY="$PWD/.deets-relay/loopback.key.pem"
-export DEETS_RELAY_HTTPS_HOST=127.0.0.1
-node server/wireless-relay.ts
-```
+**Transfer acknowledged** means the watch acknowledged the final byte offset and the sync-complete event. **All bytes acknowledged** means the final offset matched, with no sync-complete acknowledgement. Neither result establishes installation or activation. Check the face on the watch. Whether a subsequent transfer replaces the active face automatically, and whether an interrupted upload leaves the old face usable, require physical testing.
 
-In a second terminal, start private Serve and record the `https://…ts.net` origin it prints. Keep Serve available while you transfer designs. On the phone, open that origin with `/v1/watch` appended. An unauthorised response confirms that the phone reached the relay through trusted HTTPS. Garmin Connect will supply the credential from the installed face.
+## Protocol reference and verification
 
-```sh
-tailscale serve --https=443 https+insecure://127.0.0.1:8443
-```
+Reference revision [Gadgetbridge 2026.11.1, 0a56a2c2a2e9c1ceb0b80703bd35b5cb28e5647f](https://codeberg.org/Freeyourgadget/Gadgetbridge/src/tag/2026.11.1), also available as the [F-Droid source tarball](https://f-droid.org/repo/nodomain.freeyourgadget.gadgetbridge_257_src.tar.gz). Gadgetbridge is AGPLv3. Deets uses the published protocol and wire behaviour as references. The Swift sender is independently written and adds no third-party dependencies.
 
-The `https+insecure` target applies to the same-Mac loopback connection. The phone uses the trusted `ts.net` certificate. See [Tailscale Serve](https://tailscale.com/docs/reference/tailscale-cli/serve) and [enabling HTTPS](https://tailscale.com/docs/how-to/set-up-https-certificates).
+- Android’s installer hands a user-selected file to `GarminPrgInstallHandler` and `GarminPrgInstallItem`. `GarminSupport.installItem` reads the exact bytes, then uses `FileTransferHandler.Upload` by default. It requests a PRG slot, negotiates the upload, sends chunks with a cumulative CRC and advances on watch acknowledgements. After the final offset, it sends `SYNC_COMPLETE` and refreshes the installed app list. Neither the final offset nor the app list alone proves that this revision became active. The optional reliable file transport documents a Garmin Store signature requirement for the Store UUID/version header. The default raw transfer sends the developer programme without that header.
+- Android handles device discovery, optional OS bonding via `BluetoothDevice.createBond()`, and GATT access. `GarminEpixProCoordinator` matches the three advertised sizes by name. `CommunicatorV2` selects the Garmin Multi-Link GATT characteristics. The protocol exchanges device information, including product, unit and firmware. The Deets sender requests plain Multi-Link. Core Bluetooth leaves bonding to macOS when a protected characteristic requires it. Whether the epix Pro exposes such a pairing trigger is unverified. Product numbers come from the Garmin Connect IQ compiler profiles rather than the advertised name.
+- The default PRG upload path contains no account request or Garmin-issued credential. Gadgetbridge documents account credentials for separate features such as weather and AGPS. Firmware may still insist on its own pairing or authentication before these commands are accepted. The sender leaves those checks and programme signature verification to macOS and the watch. See [the Multi-Link and GFDI protocol reference](https://gadgetbridge.org/internals/specifics/garmin-protocol/) and [Gadgetbridge’s Garmin device notes](https://gadgetbridge.org/basics/topics/garmin/).
 
-### Direct LAN alternative
+## Physical acceptance
 
-If you already have a hostname and trusted full-chain certificate, set `DEETS_RELAY_TLS_CERT` and `DEETS_RELAY_TLS_KEY` to those files. Set `DEETS_RELAY_HTTPS_HOST` to the Mac's LAN IPv4 address, and use `https://your-hostname:8443` for the editor's relay origin. Connect the phone and Mac to the same network and configure DNS so the hostname resolves to that LAN address on the phone. Allow inbound TCP 8443 on the Mac for the LAN. The phone's browser should reach `/v1/watch` without a certificate warning. A trusted certificate can be issued for a domain you control using [Certbot's manual DNS challenge](https://eff-certbot.readthedocs.io/en/stable/using.html#manual), which requires no inbound Internet access. Keep router port forwarding off.
+No physical watch or firmware has been tested. The editor’s scan endpoint launched the native helper outside the development sandbox and completed a Mac Bluetooth scan with no epix Pro candidates. Plain Multi-Link negotiation, bonding and end-to-end PRG installation are still unverified on epix Pro hardware.
 
-## 2. Start the editor and USB-install the face
-
-In a new terminal in the same worktree, use the relay origin tested on the phone.
-
-```sh
-export DEETS_RELAY_ADMIN_TOKEN="$(cat .deets-relay/admin-token)"
-export DEETS_WIRELESS_URL='https://your-mac.your-tailnet.ts.net'
-npm run dev -- --host 127.0.0.1 --port 5173 --strictPort
-```
-
-The relay and editor both default to administrative port 8787. If that port is occupied, set `DEETS_RELAY_ADMIN_PORT` to the same unused port in both terminals. If something already serves the editor port, stop that instance or use the requested worktree's Vite URL on an available loopback port.
-
-1. Open `http://127.0.0.1:5173`, select the matching target watch, then choose **Send to watch** and **Pair and download installer**. This uses the local Garmin SDK, Java and developer signing key from **Export Garmin**. The signed `DeetsWireless-<device>.prg` contains the private credential for this installation.
-2. Connect the watch via USB and copy the downloaded `.prg` to `GARMIN/APPS` using the device's usual Garmin USB transfer method. Use an MTP client if the watch presents MTP on macOS. Disconnect USB, then select **Deets Wireless** as the active watch face.
-3. Keep the watch connected to Garmin Connect over Bluetooth and the phone connected to the relay. The browser shows pairing progress until the face first contacts the relay. Garmin schedules watch-face background events at intervals of at least five minutes, so allow one interval for the first contact.
-4. Edit your design and choose **Send to watch**. **Waiting for watch** means the relay accepted the revision. **Applied on watch** means it received confirmation for that revision after the watch rendered it and saved it locally. The confirmation normally arrives on the next scheduled poll after activation. Interrupted downloads can take additional intervals.
-
-## Offline use and recovery
-
-- With Deets Wireless active, disconnect the phone after the browser reports **Applied on watch**. The applied design remains active through loss of connectivity and a watch restart. Readings still depend on the watch's locally available data.
-- A partial download resumes at the next chunk. Sending another design replaces the queued revision. The receiver checks the revision and chunk index, then validates the complete design before activating it. If it rejects a revision, the previous design remains active and the editor reports the rejection when the watch next contacts the relay.
-- Use **Manage watch pairing** to unpair. Unpairing revokes the installed face's network credential. Pairing again creates a new signed installer to copy over USB. Keep the installed app and overwrite its programme when replacing a pairing so the watch can retain its saved design. Keep relay state across ordinary restarts. If you lose relay state or change the phone-facing origin, unpair and create a replacement installer.
-- Keep the installer and `.deets-relay` directory private. **Export Garmin** remains available for any design that exceeds the wireless budget. Wireless pairing, relay credentials and transfer state live outside design files.
-
-## Transfer limits
-
-The installed Connect IQ 9.3.0 profiles for the three supported targets declare API 5.2.0, a 64 KiB background heap and a 128 KiB watch-face heap. The relay returns at most 1,024 Base64 characters per request. A design fits in up to 16 chunks, for at most 12 KiB of decoded data and 16 KiB of encoded design text plus storage metadata. Garmin's Application.Storage API limits individual values to 32 KiB. Only a revision number crosses the background-to-foreground callback.
-
-The design budget also bounds layer count, glyph count, fill rectangles and atlas dimensions. Both the encoder and the watch check these limits. The design uses canonical native-pixel coordinates, coverage, colours and layer order. Wireless draws that coverage from a runtime bitmap atlas. Physical-watch pixel parity remains unverified. See [Garmin background services](https://developer.garmin.com/connect-iq/articles/core-topics/Backgrounding.html), [HTTPS requests](https://developer.garmin.com/connect-iq/articles/core-topics/HTTPS.html) and [storage](https://developer.garmin.com/connect-iq/api-docs/Toybox/Application/Storage.html).
-
-Run `python3 garmin/tools/verify_wireless_receiver.py epix2pro47mm` with the Connect IQ simulator running for non-visual receiver and storage checks. The final physical test uses a real phone and watch to send a design, confirm that it appears, disconnect the phone and restart the watch.
+- With the phone off, USB disconnected and no Epix Canvas face installed, pair from the editor and send design A. Record the watch size, firmware, pairing prompts, transfer result, face-picker entry and what runs.
+- With A active, send a visibly different design B once. Record whether B appears automatically and any watch action needed.
+- Interrupt a later upload. Check whether the previously active face still works, then retry.
+- Send again after disconnecting without repeating setup. Restart the watch while disconnected and record whether the face still runs.

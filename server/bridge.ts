@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export type Operation = "wireless-install" | "wireless-payload" | "device" | "label-text" | "activity-graph" | "layout" | "export" | "health" | "refresh-fonts" | "fit-box" | "typography" | "date" | "clock" | "add" | "watch-font" | "inherit-font" | "divider" | "seconds-size" | "text-defaults" | "apply-text-defaults" | "copy-element" | "delete-element" | "text-presets" | "apply-text-preset" | "colour-presets" | "element-colour" | "element-colour-preset";
+export type Operation = "device" | "label-text" | "activity-graph" | "layout" | "export" | "health" | "refresh-fonts" | "fit-box" | "typography" | "date" | "clock" | "add" | "watch-font" | "inherit-font" | "divider" | "seconds-size" | "text-defaults" | "apply-text-defaults" | "copy-element" | "delete-element" | "text-presets" | "apply-text-preset" | "colour-presets" | "element-colour" | "element-colour-preset";
 export class GarminError extends Error {}
 
 /** Python owns the proven raster/compiler boundary; no shell or key contents cross it. */
@@ -39,7 +39,7 @@ export function callBridge<T>(
                     ),
                 );
             },
-            operation === "export" || operation === "wireless-install" ? 135_000 : 20_000,
+            operation === "export" ? 135_000 : 20_000,
         );
         child.stdout.setEncoding("utf8");
         child.stdout.on("data", (chunk: string) => {

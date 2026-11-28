@@ -134,7 +134,12 @@ def compile_scene(payload):
     night = payload.get("night", False)
     if type(proof) is not bool or type(night) is not bool:
         raise ValueError("Proof and night mode must be booleans.")
-    config = require_compiler("Export Garmin")
+    config = compiler_config()
+    missing = config.missing()
+    if missing:
+        raise CompilerError(f"Garmin export needs local setup. {' '.join(missing.values())} "
+                            "If you change environment variables, restart Deets, then try Export Garmin again.")
+    compiler, key, java = config
     with tempfile.TemporaryDirectory(prefix="deets-garmin-") as temporary:
         project = Path(temporary)
         for name in ("manifest.xml", "monkey.jungle"):
@@ -144,39 +149,22 @@ def compile_scene(payload):
         prepare_scene_project(project, scene, proof=proof, preview_night=night if proof else None)
         write_editable_document(project, scene, payload.get("grid"),
                                 **({"layout": payload["layout"]} if "layout" in payload else {}))
-        application = compile_project(project, scene["device"], config, "Export Garmin")
-    return {"application": application, "device": scene["device"], "mapping": payload["mapping"]}
-
-
-def require_compiler(action):
-    config = compiler_config()
-    missing = config.missing()
-    if missing:
-        raise CompilerError(f"Garmin export needs local setup. {' '.join(missing.values())} "
-                            f"If you change environment variables, restart Deets, then try {action} again.")
-    return config
-
-
-def compile_project(project, device, config, action):
-    compiler, key, java = config
-    environment = dict(os.environ, JAVA_HOME=str(java))
-    environment.pop("DEETS_RELAY_ADMIN_TOKEN", None)
-    output = project / "Deets.prg"
-    try:
-        result = subprocess.run([str(compiler), "-f", "monkey.jungle", "-d", device,
-                                 "-o", str(output), "-y", str(key), "-w"], cwd=project,
-                                env=environment, capture_output=True, timeout=120)
-    except subprocess.TimeoutExpired:
-        raise CompilerError(f"The Garmin compiler timed out. Close any other Garmin builds and retry {action}.") from None
-    except OSError:
-        raise CompilerError("The Garmin compiler could not start. Check that the Connect IQ SDK can run on this Mac, then retry.") from None
-    if result.returncode:
-        raise CompilerError("The Garmin compiler exited with an error. Check that the selected watch is installed in the Connect IQ SDK, Java 17 runs, and the signing key is valid. Then retry.")
-    if b"WARNING:" in result.stdout.upper() or b"WARNING:" in result.stderr.upper():
-        raise CompilerError(f"The Garmin compiler reported warnings and the export was stopped. Check for updates to the Connect IQ SDK and the selected watch package, then retry {action}.")
-    if not output.is_file() or output.stat().st_size == 0:
-        raise CompilerError("The Garmin compiler produced no programme. Check the Connect IQ SDK installation and retry.")
-    return base64.b64encode(output.read_bytes()).decode()
+        output = project / "Deets.prg"
+        try:
+            result = subprocess.run([str(compiler), "-f", "monkey.jungle", "-d", scene["device"],
+                                     "-o", str(output), "-y", str(key), "-w"], cwd=project,
+                                    env=dict(os.environ, JAVA_HOME=str(java)), capture_output=True, timeout=120)
+        except subprocess.TimeoutExpired:
+            raise CompilerError("The Garmin compiler timed out. Close any other Garmin builds and retry Export Garmin.") from None
+        except OSError:
+            raise CompilerError("The Garmin compiler could not start. Check that the Connect IQ SDK can run on this Mac, then retry Export Garmin.") from None
+        if result.returncode:
+            raise CompilerError("The Garmin compiler exited with an error. Check that the selected watch is installed in the Connect IQ SDK, Java 17 runs, and the signing key is valid. Then retry Export Garmin.")
+        if b"WARNING:" in result.stdout.upper() or b"WARNING:" in result.stderr.upper():
+            raise CompilerError("The Garmin compiler reported warnings and the export was stopped. Check for updates to the Connect IQ SDK and the selected watch package, then retry Export Garmin.")
+        if not output.is_file() or output.stat().st_size == 0:
+            raise CompilerError("The Garmin compiler produced no programme. Check the Connect IQ SDK installation and retry Export Garmin.")
+        return {"application": base64.b64encode(output.read_bytes()).decode(), "device": scene["device"], "mapping": payload["mapping"]}
 
 
 def dispatch(request):
@@ -308,25 +296,6 @@ def dispatch(request):
         if set(payload) != {"scene", "elementId", "source"}:
             raise ValueError("Choose a scene, element and clock display.")
         return layout({"scene": set_clock_source(payload["scene"], payload["elementId"], payload["source"])})
-    if operation == "wireless-payload":
-        from designer_wireless import build_chunks
-        if set(payload) != {"scene", "mapping"}:
-            raise ValueError("A mapped scene is required for wireless sync.")
-        scene = model.validate_scene(payload["scene"])
-        if payload["mapping"] != mapping(scene):
-            raise ValueError("The scene or font resources changed; render the canvas again before sending.")
-        return {"device": scene["device"], "chunks": build_chunks(scene)}
-    if operation == "wireless-install":
-        from designer_wireless import prepare_watch
-        if set(payload) != {"device", "relay", "watchToken"}:
-            raise ValueError("A watch and relay pairing are required for installation.")
-        action = "Pair and download installer"
-        config = require_compiler(action)
-        with tempfile.TemporaryDirectory(prefix="deets-wireless-") as temporary:
-            project = Path(temporary)
-            prepare_watch(project, payload["device"], payload["relay"], payload["watchToken"])
-            application = compile_project(project, payload["device"], config, action)
-        return {"application": application, "device": payload["device"]}
     if operation == "export":
         return compile_scene(payload)
     if operation == "health":

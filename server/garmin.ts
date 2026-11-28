@@ -10,7 +10,7 @@ import { parseDesign } from "../src/watch/design-file.ts";
 import type { WatchMapping } from "../shared/scene.ts";
 import { callBridge, GarminError } from "./bridge.ts";
 import { devicePreview } from "./device-preview.ts";
-import { wirelessActions, wirelessOperation } from "./garmin-wireless.ts";
+import { createWirelessSender, wirelessActions } from "./garmin-wireless.ts";
 
 const MAX_BODY = 65_536;
 const MAX_FONT = 5 * 1024 * 1024;
@@ -122,6 +122,7 @@ export function garmin(): Plugin {
         try { return await operation(); }
         finally { compiling = false; }
     }
+    const watchSender = createWirelessSender(compile);
     const install = (
         server: Pick<ViteDevServer, "middlewares" | "httpServer" | "config">,
     ) => {
@@ -210,12 +211,33 @@ export function garmin(): Plugin {
                     );
                 const payload = await body(request);
                 if (wireless) {
-                    const result = await wirelessOperation(wireless, payload, compile);
-                    if ("application" in result) {
-                        sendApplication(response, result.application, `DeetsWireless-${result.device}.prg`);
-                    } else {
-                        response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
-                        response.end(JSON.stringify(result));
+                    const controller = new AbortController();
+                    const disconnect = () => controller.abort();
+                    response.once("close", disconnect);
+                    try {
+                        if (wireless === "scan") {
+                            if (Object.keys(payload).length) throw new RequestError(400, "Start the scan without a target.");
+                            const watches = await watchSender.scan(controller.signal);
+                            response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+                            response.end(JSON.stringify(watches));
+                        } else {
+                            response.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
+                            response.flushHeaders();
+                            try {
+                                await watchSender.send(payload, (event) => {
+                                    if (!controller.signal.aborted) response.write(JSON.stringify(event) + "\n");
+                                }, controller.signal);
+                            } catch (error) {
+                                if (!controller.signal.aborted) response.write(JSON.stringify({
+                                    phase: "error",
+                                    message: error instanceof GarminError ? error.message : "The Bluetooth send could not complete. Try again.",
+                                }) + "\n");
+                            } finally {
+                                response.end();
+                            }
+                        }
+                    } finally {
+                        response.off("close", disconnect);
                     }
                     return;
                 }

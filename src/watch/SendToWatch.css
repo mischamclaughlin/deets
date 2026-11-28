@@ -1,10 +1,15 @@
 .wireless-sync { position: relative; display: flex; align-items: center; gap: 6px; }
 .wireless-sync .wireless-send { width: auto; padding-inline: 10px; font: inherit; font-size: 12px; white-space: nowrap; }
 .wireless-sync .wireless-settings { width: 28px; }
-.wireless-status { margin: 0; color: var(--muted); font-size: 11px; }
-.wireless-status.rejected { color: var(--danger); }
-.wireless-status:empty { display: none; }
 .wireless-dialog { font-size: 13px; }
 .wireless-dialog p { margin: 0 0 10px; }
-.wireless-dialog code { overflow-wrap: anywhere; }
+.wireless-dialog p:empty { display: none; }
 .wireless-dialog [role="alert"] { color: var(--danger); }
+.wireless-dialog fieldset { margin: 0 0 10px; border: 1px solid var(--border); }
+.wireless-dialog label { display: block; }
+.wireless-sync .garmin-export-feedback {
+    background: var(--workspace-surface);
+    border-color: var(--workspace-border);
+    color: var(--workspace-text);
+}
+.wireless-sync .garmin-export-feedback [role="alert"] { color: var(--danger); }

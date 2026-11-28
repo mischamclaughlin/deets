@@ -704,7 +704,7 @@ test('target watch conversion validates complete scenes and preserves API bounda
 test('wireless operations retain the local admin origin checks', async () => {
     const payload = [Buffer.from('{}')];
     const headers = { 'content-type': 'application/json' };
-    for (const action of ['status', 'install', 'send', 'unpair']) {
+    for (const action of ['scan', 'send']) {
         const endpoint = `/api/garmin/wireless/${action}`;
         const wrongHost = await requestApi(endpoint, payload, { ...headers, host: 'attacker.example' });
         assert.equal(wrongHost.status, 403);
