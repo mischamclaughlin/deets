@@ -137,7 +137,7 @@ export function createWirelessSender(compile: Compiler) {
             }
             const designName = name.trim();
             const target = device && Object.hasOwn(bluetoothProducts, device) ? bluetoothProducts[device] : undefined;
-            if (!target) throw new GarminError('Select a supported epix Pro target before sending.');
+            if (!target) throw new GarminError('Select a watch model that supports Bluetooth sending.');
             if (pair && (Date.now() - scanTime > 5 * 60_000 || discovered.get(watch.id)?.name !== watch.name)) {
                 throw new GarminError('Scan again and select your watch from the results.');
             }

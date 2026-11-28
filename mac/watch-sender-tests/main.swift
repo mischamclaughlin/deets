@@ -78,32 +78,34 @@ print("Garmin framing and PRG upload checks passed")
 // Exercise the session handshake with the same packets handed to Core Bluetooth.
 let client: [UInt8] = [1, 1, 1, 1, 1, 1, 1, 1]
 let channel: UInt8 = 7
-var writes: [[UInt8]] = []
-let link = GarminLink(client: 0x0101010101010101, pair: true, products: [4313]) { writes.append($0) }
-var identity: WatchIdentity?
-link.onReady = { identity = $0 }
-link.open()
-check(writes == [[0, 5] + client + [0, 0, 0]], "The host did not reset its own session")
-try link.receive([0, 6] + client, fragmentSize: 64)
-check(writes.last == [0, 0] + client + [1, 0, 0], "The host did not request plain GFDI")
-try link.receive([0, 1] + client + [1, 0, 0, channel, 0], fragmentSize: 64)
-var product: [UInt8] = []
-product.appendLittleEndian(UInt16(150))
-product.appendLittleEndian(UInt16(4313))
-product.appendLittleEndian(UInt32(35124))
-product.appendLittleEndian(UInt16(2316))
-product.appendLittleEndian(UInt16(375))
-try link.receive([channel] + GfdiFraming.frame(GfdiMessage(5024, payload: product)), fragmentSize: 64)
-try link.receive([channel] + GfdiFraming.frame(GfdiMessage(5050, payload: [0])), fragmentSize: 64)
-check(identity == nil, "The host signalled readiness before the watch acknowledged file capabilities")
-try link.receive([channel] + GfdiFraming.frame(ack(5031, data: [0])), fragmentSize: 64)
-check(identity == WatchIdentity(product: 4313, unit: 35124, firmware: "23.16"), "The watch identity changed during the handshake")
+for productId: UInt16 in [4313, 4433] {
+    var writes: [[UInt8]] = []
+    let link = GarminLink(client: 0x0101010101010101, pair: true, products: [productId]) { writes.append($0) }
+    var identity: WatchIdentity?
+    link.onReady = { identity = $0 }
+    link.open()
+    check(writes == [[0, 5] + client + [0, 0, 0]], "The host did not reset its own session")
+    try link.receive([0, 6] + client, fragmentSize: 64)
+    check(writes.last == [0, 0] + client + [1, 0, 0], "The host did not request plain GFDI")
+    try link.receive([0, 1] + client + [1, 0, 0, channel, 0], fragmentSize: 64)
+    var product: [UInt8] = []
+    product.appendLittleEndian(UInt16(150))
+    product.appendLittleEndian(productId)
+    product.appendLittleEndian(UInt32(35124))
+    product.appendLittleEndian(UInt16(2316))
+    product.appendLittleEndian(UInt16(375))
+    try link.receive([channel] + GfdiFraming.frame(GfdiMessage(5024, payload: product)), fragmentSize: 64)
+    try link.receive([channel] + GfdiFraming.frame(GfdiMessage(5050, payload: [0])), fragmentSize: 64)
+    check(identity == nil, "The host signalled readiness before the watch acknowledged file capabilities")
+    try link.receive([channel] + GfdiFraming.frame(ack(5031, data: [0])), fragmentSize: 64)
+    check(identity == WatchIdentity(product: productId, unit: 35124, firmware: "23.16"), "The watch identity changed during the handshake")
 
-let wrongWatch = GarminLink(client: 0x0101010101010101, pair: true, products: [4312]) { _ in }
-try wrongWatch.receive([0, 1] + client + [1, 0, 0, channel, 0], fragmentSize: 64)
-expectRejection({
-    try wrongWatch.receive([channel] + GfdiFraming.frame(GfdiMessage(5024, payload: product)), fragmentSize: 64)
-}, "An epix Pro of the wrong size was accepted")
+    let wrongWatch = GarminLink(client: 0x0101010101010101, pair: true, products: [4312]) { _ in }
+    try wrongWatch.receive([0, 1] + client + [1, 0, 0, channel, 0], fragmentSize: 64)
+    expectRejection({
+        try wrongWatch.receive([channel] + GfdiFraming.frame(GfdiMessage(5024, payload: product)), fragmentSize: 64)
+    }, "A different target watch accepted the product identity")
+}
 
 print("Garmin session and watch identity checks passed")
 

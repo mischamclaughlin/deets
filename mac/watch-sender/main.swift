@@ -108,7 +108,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         switch operation {
         case .scan:
             let name = (advertisementData[CBAdvertisementDataLocalNameKey] as? String) ?? peripheral.name ?? ""
-            if name.range(of: #"^epix pro(?: \(gen 2\))?\s*[-–]?\s*(42|47|51)\s*mm$"#,
+            if name.range(of: #"^(?:epix pro(?: \(gen 2\))?\s*[-–]?\s*(42|47|51)\s*mm|forerunner 165 music)$"#,
                           options: [.regularExpression, .caseInsensitive]) != nil {
                 candidates[peripheral.identifier] = Candidate(id: peripheral.identifier, name: name)
             }

@@ -24,8 +24,8 @@ choose a Garmin epix Pro (Gen 2) in 42, 47 or 51 mm, or the Forerunner 165 Music
 - **Export Garmin** compiles the current design. Export requires Java 17, the
   Garmin Connect IQ SDK and a developer signing key. Copy the exported `.prg`
   to `GARMIN/APPS` on the matching watch.
-- **Send to watch** is the experimental direct Bluetooth workflow for epix Pro
-  (Gen 2) on macOS. See the [Bluetooth setup and test status](docs/wireless-sync.md).
+- **Send to watch** uses experimental direct Bluetooth on macOS for the
+  epix Pro (Gen 2) and Forerunner 165 Music. See the [Bluetooth setup and test status](docs/wireless-sync.md).
 - **Import design** reopens a `.deets.json` file or a Deets `.prg` with embedded
   design data.
 

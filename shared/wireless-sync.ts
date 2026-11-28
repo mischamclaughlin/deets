@@ -4,6 +4,7 @@ export const bluetoothProducts: Partial<Record<Device, readonly number[]>> = {
     epix2pro42mm: [4312],
     epix2pro47mm: [4313],
     epix2pro51mm: [4314, 4542, 4556],
+    fr165m: [4433],
 };
 
 export interface NearbyWatch {

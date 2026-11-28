@@ -155,8 +155,13 @@ def compile_scene(payload, *, wireless=False):
         if wireless:
             # Omit debug data over Bluetooth while retaining the standard optimisation level.
             command.extend(["-r", "-O", "1"])
+        # The local compiler has no UI. AWT can otherwise abort when launched
+        # from a macOS process without a registered graphical session.
+        java_options = os.environ.get("JAVA_TOOL_OPTIONS", "")
+        compiler_env = dict(os.environ, JAVA_HOME=str(java),
+                            JAVA_TOOL_OPTIONS=f"{java_options} -Djava.awt.headless=true".strip())
         try:
-            result = subprocess.run(command, cwd=project, env=dict(os.environ, JAVA_HOME=str(java)),
+            result = subprocess.run(command, cwd=project, env=compiler_env,
                                     capture_output=True, timeout=120)
         except subprocess.TimeoutExpired:
             raise CompilerError("The Garmin compiler timed out. Close any other Garmin builds and retry Export Garmin.") from None

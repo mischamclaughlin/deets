@@ -127,7 +127,7 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
     }
 
     function scan() {
-        void run({ label: 'Scanning for nearby epix Pro watches…', kind: 'scan' }, async (signal) => {
+        void run({ label: 'Scanning for nearby Garmin watches…', kind: 'scan' }, async (signal) => {
             setSelected('');
             setWatches(await discoverWatches(signal));
         });
@@ -178,7 +178,7 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
             </div>}
             {remembered && supported && !canSend && !setup && <p>The saved watch differs from this design’s target model.</p>}
             {setup && <>
-                <p>On the watch, hold <strong>MENU → Connectivity → Phone → Pair Phone</strong>.</p>
+                <p>On the watch, hold <strong>{scene.device === "fr165m" ? "UP" : "MENU"}</strong> and select <strong>Connectivity → Phone → Pair Phone</strong>.</p>
                 <p className="wireless-detail">Pairing with the Mac may replace your Garmin Connect pairing.</p>
                 {remembered && <button type="button" disabled={!!busy}
                     onClick={() => remember()}>Forget saved watch</button>}
