@@ -16,7 +16,7 @@ function events(...parts: string[]) {
 }
 
 test('send captures the clicked scene and its native mapping without editor annotations', async (context) => {
-    const current = structuredClone(scene);
+    const current = { ...structuredClone(scene), nightBackground: 0x102039 };
     const original = structuredClone(current);
     const mapped = { ...current, name: 'Running Day', edgeInset: 7 };
     const requests: { path: string; payload: unknown }[] = [];
@@ -25,6 +25,7 @@ test('send captures the clicked scene and its native mapping without editor anno
         requests.push({ path, payload: JSON.parse(options.body as string) });
         if (path.endsWith('/layout')) {
             current.edgeInset = 99;
+            current.nightBackground = 0;
             current.name = 'Next draft';
             return Response.json({ scene: mapped, mapping: 'validated-token' });
         }

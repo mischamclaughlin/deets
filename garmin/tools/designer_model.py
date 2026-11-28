@@ -236,7 +236,7 @@ def _integer(value, label, minimum, maximum):
 
 def validate_scene(payload):
     fields = {"version", "name", "device", "background", "elements"}
-    if not isinstance(payload, dict) or not fields <= set(payload) or set(payload) - fields - {"edgeInset", "fontFamily", "textDefaults", "textPresets", "defaultTextPresetId", "colourPresets"}:
+    if not isinstance(payload, dict) or not fields <= set(payload) or set(payload) - fields - {"nightBackground", "edgeInset", "fontFamily", "textDefaults", "textPresets", "defaultTextPresetId", "colourPresets"}:
         raise ValueError("Expected a version-2 watch-face scene.")
     if type(payload["version"]) is not int or payload["version"] != 2:
         raise ValueError("This scene version is unsupported.")
@@ -459,6 +459,8 @@ def validate_scene(payload):
         roles.add(role)
     scene = {"version": 2, "name": name.strip(), "device": device,
              "background": background, "elements": elements}
+    if "nightBackground" in payload:
+        scene["nightBackground"] = _integer(payload["nightBackground"], "Night background colour", 0, 0xFFFFFF)
     if edge_inset is not None:
         scene["edgeInset"] = edge_inset
     if "colourPresets" in payload:

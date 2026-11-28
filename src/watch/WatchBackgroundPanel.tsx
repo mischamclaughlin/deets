@@ -6,10 +6,15 @@ export function WatchBackgroundPanel({ scene, onSceneChange }: {
     scene: Scene;
     onSceneChange: (scene: Scene) => void;
 }) {
+    const nightBackground = scene.nightBackground ?? 0;
     return <section className="watch-background-panel" aria-labelledby="watch-background-heading">
         <h2 id="watch-background-heading">Watch background</h2>
-        <ColourInput label="Background colour" value={scene.background}
+        <ColourInput label="Day background colour" value={scene.background}
             onChange={(background) => onSceneChange({ ...scene, background })} />
-        <p className="control-hint">Applies to the watch’s day appearance. Night stays black for low-power mode.</p>
+        <ColourInput label="Night background colour" value={nightBackground}
+            onChange={(colour) => {
+                if (colour !== nightBackground) onSceneChange({ ...scene, nightBackground: colour });
+            }} />
+        <p className="control-hint">Night applies in low-power mode. Garmin may blank the always-on display with a non-black background.</p>
     </section>;
 }

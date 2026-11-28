@@ -20,12 +20,15 @@ const document = () => ({ scene: structuredClone(scene), grid: { ...defaultGrid,
 test('saved designs persist independent document snapshots across repository reads', async () => {
     const storage = new MemoryStorage();
     const original = document();
+    original.scene.nightBackground = 0x102039;
     const saved = await saveDesign(original, undefined, storage);
     assert.deepEqual(listSavedDesigns(storage).designs, [saved]);
     original.scene.name = 'Changed elsewhere';
+    original.scene.nightBackground = 0;
     saved.document.grid.edits!['rows-1'] = .5;
     const reopened = listSavedDesigns(storage).designs[0];
     assert.equal(reopened.name, 'Deets');
+    assert.equal(reopened.document.scene.nightBackground, 0x102039);
     assert.equal(reopened.document.grid.edits?.['rows-1'], .25);
     assert.equal(reopened.document.grid.gapMirrors?.['rows-1'], true);
 });

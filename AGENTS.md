@@ -89,11 +89,12 @@ without user direction.
   together. Keep straight, curved and ring bands inside the content boundary.
 - Grid shading, selection, guides and area labels are browser-only annotations;
   they must never change the native watch pixels or enter Garmin output.
-- Canvas settings include a watch background colour picker and hex input using
-  the existing colour-control design. This edits `scene.background` for the
-  watch's day appearance through the existing native mapping and export path.
-  Night/low-power background remains black. Keep this independent of app themes
-  and preserve device colour quantisation and stale-mapping rejection.
+- Canvas settings include independent Day and Night background colour pickers
+  and hex inputs. They edit `scene.background` and optional
+  `scene.nightBackground` through the native mapping and export path. Designs
+  without a Night background use black in low power. Keep both colours
+  independent of app themes and preserve device colour quantisation and
+  stale-mapping rejection.
 
 ## Documents and editor state
 

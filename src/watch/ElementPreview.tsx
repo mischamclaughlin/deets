@@ -10,7 +10,7 @@ export function ElementPreview({ scene, source, options }: { scene: Scene; sourc
     const surface = useRef<HTMLSpanElement>(null);
     const [result, setResult] = useState<{ key: string; status: "ready" | "error" }>();
     const selection = JSON.stringify(options ?? null);
-    const snapshot = JSON.stringify({ ...scene, background: 0, elements: [] });
+    const snapshot = JSON.stringify({ ...scene, background: 0, nightBackground: undefined, elements: [] });
     const key = JSON.stringify([source, selection, snapshot]);
     const status = result?.key === key ? result.status : "loading";
     useEffect(() => observeLibraryPreview(surface.current!, async (signal) => {

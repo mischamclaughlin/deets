@@ -116,6 +116,8 @@ export interface Scene {
     name: string;
     device: Device;
     background: number;
+    /** Low-power background colour. Defaults to black for older scenes. */
+    nightBackground?: number;
     /** Font family inherited by editable text elements; defaults to time. */
     fontFamily?: string;
     /** Numeric typography used by new text elements and explicit default application. */

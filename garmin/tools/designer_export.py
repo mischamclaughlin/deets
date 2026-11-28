@@ -387,7 +387,8 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
     ring_table = "{" + ", ".join(f"{width} => {_mc(positions)}" for width, positions in rings.items()) + "}"
     replacements = {
         "@ELEMENTS@": _mc(rows), "@FONTS@": _font_code(pack, used_fonts, needed_codes),
-        "@BACKGROUND@": str(scene["background"]), "@PROOF@": _mc(proof),
+        "@BACKGROUND@": str(scene["background"]), "@NIGHT_BACKGROUND@": str(scene.get("nightBackground", 0)),
+        "@PROOF@": _mc(proof),
         "@FORCED_NIGHT@": _mc(preview_night), "@SAMPLES@": "{" + proof_dictionary + "}",
         "@RING_TABLE@": ring_table,
         "@METRIC_TEXT_CASES@": text_cases(),
@@ -459,7 +460,7 @@ class DesignerView extends WatchUi.WatchFace {
 
     function onUpdate(dc) {
         var night = _forcedNight == null ? _lowPower : _forcedNight;
-        var background = night ? 0 : @BACKGROUND@;
+        var background = night ? @NIGHT_BACKGROUND@ : @BACKGROUND@;
         dc.setColor(background, background);
         dc.clear();
         var clock = System.getClockTime();

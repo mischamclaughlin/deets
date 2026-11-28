@@ -87,7 +87,7 @@ def layout(payload):
         # Preview tokens can never satisfy the live export mapping guard.
         token = "preview:" + hashlib.sha256((token + json.dumps(scenario, sort_keys=True)).encode()).hexdigest()
     return {"scene": scene, "size": model.DEVICES[scene["device"]], "mapping": token,
-            "background": device_colour(0 if night else scene["background"]), "areas": areas,
+            "background": device_colour(scene.get("nightBackground", 0) if night else scene["background"]), "areas": areas,
             "ops": [{**operation, "colour": device_colour(operation["colour"])} for operation in operations],
             "assets": {font: "data:image/png;base64," + base64.b64encode(images[font]).decode() for font in sorted(fonts)}}
 

@@ -230,10 +230,12 @@ all linked elements and copies. **Custom** detaches just that channel and keeps
 its current colour. Deleting a preset detaches its users without changing their
 colours. The seconds ring uses the chosen colour for its existing tick shades.
 
-Canvas settings provide a separate watch background picker and hex input for
-the Day appearance. Night/low-power background stays black. Supported text
-layers also offer optional opaque Day and Night backgrounds; these fill their
-native boxes behind the text and are included in Garmin output.
+Canvas settings provide independent **Day background** and **Night background**
+pickers and hex inputs. Night is used when the watch face enters low power and
+defaults to black. Garmin's AMOLED always-on limits can blank the display when
+a full-screen colour is used in low power. Supported text layers also offer
+optional opaque Day and Night backgrounds that fill their native boxes behind
+the text.
 
 ## Typography
 

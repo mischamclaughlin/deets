@@ -18,7 +18,7 @@ export function TextBackgroundControls({ scene, elementId, onSceneChange }: {
         {([false, true] as const).map((night) => {
             const label = night ? "Night" : "Day";
             const saved = night ? element.nightBackgroundColour : element.backgroundColour;
-            const colour = saved ?? (night ? 0 : scene.background);
+            const colour = saved ?? (night ? scene.nightBackground ?? 0 : scene.background);
             return <div className="colour-channel text-background-channel" key={label}>
                 <div className="text-background-heading">
                     <span className="colour-channel-heading"><WorkspaceIcon kind={night ? "moon" : "sun"} />{label}</span>
