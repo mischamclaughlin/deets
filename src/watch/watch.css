@@ -214,6 +214,10 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
     .watch-editor { height: auto; min-height: 100dvh; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 54dvh minmax(400px, 60dvh); overflow: visible; }
     .watch-sidebar { grid-row: 2; border-top: 1px solid var(--border); }
     .element-sidebar { grid-column: 2; }
+    /* The page must keep scrolling after a pane reaches its edge. */
+    .watch-editor[data-page="editor"] :is(.sidebar-dock, .sidebar-scroll, .layers-scroll, .watch-workspace) {
+        overscroll-behavior-y: auto;
+    }
 }
 @media (max-width: 520px) {
     .watch-editor { display: flex; flex-direction: column; }
