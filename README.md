@@ -2,7 +2,8 @@
 
 Deets is a local editor for Garmin watch faces. Arrange clocks, dates, live
 readings, graphs and your own icons on a native-pixel canvas, then export the
-design as a Garmin `.prg` or upload to you watch wirelessly.
+design as a Garmin `.prg` or send it to a supported watch over Bluetooth from
+macOS.
 
 ## Screenshots
 
@@ -23,10 +24,17 @@ npm ci
 npm run dev
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173). In **Canvas → Target watch**,
-choose a Garmin epix Pro (Gen 2) in 42, 47 or 51 mm, or the Forerunner 165 Music.
-JetBrains Mono, Courier Prime Sans, IBM Plex Mono, Source Code Pro and Space Mono
-are included in the repository.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). JetBrains Mono, Courier
+Prime Sans, IBM Plex Mono, Source Code Pro and Space Mono are included in the
+repository.
+
+## Supported watches
+
+Editing and Garmin export are currently limited to two watch models, with four
+targets in **Canvas → Target watch**.
+
+- Garmin epix Pro (Gen 2), in 42 mm, 47 mm and 51 mm.
+- Garmin Forerunner 165 Music.
 
 ## Save and export
 
@@ -36,8 +44,12 @@ are included in the repository.
 - **Export Garmin** compiles the current design. Export requires Java 17, the
   Garmin Connect IQ SDK and a developer signing key. Copy the exported `.prg`
   to `GARMIN/APPS` on the matching watch.
-- **Send to watch** uses experimental direct Bluetooth on macOS for the
-  epix Pro (Gen 2) and Forerunner 165 Music. See the [Bluetooth setup and test status](docs/wireless-sync.md).
+- **Send to watch** is experimental and macOS-only. A native Swift helper uses
+  Apple’s Core Bluetooth to transfer the signed `.prg`. Sending uses the same
+  Garmin toolchain as export and requires Xcode Command Line Tools to build
+  the helper on first use. Hardware testing has covered transfer on an epix
+  Pro (Gen 2) 47 mm. See the [Bluetooth setup and test status](docs/wireless-sync.md#physical-acceptance)
+  for installation observations and the remaining device checks.
 - **Import design** reopens a `.deets.json` file or a Deets `.prg` with embedded
   design data.
 
@@ -46,6 +58,11 @@ are included in the repository.
 Run `npm run build`, `npm run lint` and `npm test` to check changes. The CLI
 exports the default design in `src/watch/scene.ts` with
 `npm run export:garmin -- --out /absolute/path/Deets.prg`.
+
+The [macOS CI job](.github/workflows/ci.yml) also compiles and runs the Swift
+sender fixtures. They exercise message framing, watch identification, uploads
+and installed-face discovery using simulated watch replies, without Bluetooth
+hardware.
 
 Run `npm run test:workflow` with Chrome and the Garmin toolchain installed to
 exercise the editor toolbar, cross-tab saves, draft recovery and compiled
