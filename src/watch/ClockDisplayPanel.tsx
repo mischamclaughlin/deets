@@ -50,7 +50,7 @@ export function ClockDisplayPanel({ scene, elementId, onSceneChange }: Props) {
 
     return (
         <SettingsGroup title="Time">
-            <div className="clock-modes" role="group" aria-label="Time display">
+            <div className="clock-modes time-modes" role="group" aria-label="Time display">
                 {clockModes.map((mode) => (
                     <button key={mode.source} type="button" aria-label={mode.name} disabled={requestedSecondsSize !== undefined}
                         aria-pressed={(requested ?? selected?.source) === mode.source || (mode.source === "seconds" && (requested ?? selected?.source) === "secondsRing")}
