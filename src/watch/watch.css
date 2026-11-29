@@ -79,7 +79,7 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 #inspector-body .document-group-content { padding: 2px 4px 5px; }
 #inspector-body :is(.font-choice + .font-choice, .clock-modes + .font-choice, .font-choice + .typography-control, .typography-control + .typography-control) { margin-top: 5px; }
 #inspector-body input[type="range"] { margin-bottom: 4px; }
-#inspector-body :is(.element-box-fields, .group-settings, .group-arrangement) { gap: 5px; }
+#inspector-body :is(.element-box-fields, .group-settings) { gap: 5px; }
 #inspector-body .colour-channel { margin-top: 4px; padding-block: 4px 1px; }
 @media (pointer: coarse) { #inspector-body { --control-height: 28px; } }
 .selection-caption { margin: 0 0 8px; color: var(--muted); font-size: 11px; }

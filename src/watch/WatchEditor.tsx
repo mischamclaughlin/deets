@@ -152,6 +152,21 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
             : current.includes(id) ? current : [id]);
         setSelection([]);
     }, []);
+    function inspectGroup() {
+        setInspectorView("group");
+        requestAnimationFrame(() => {
+            const field = editor.current?.querySelector<HTMLInputElement>('#inspector-group input[type="text"]');
+            (field ?? editor.current?.querySelector<HTMLElement>('#inspector-group summary'))?.focus();
+            field?.select();
+        });
+    }
+    function inspectSelection(ids: string[]) {
+        setSelection(ids);
+        setSelectedGridLines([]);
+        setGridAreaSelection(undefined);
+        setInspectorView("selection");
+        requestAnimationFrame(() => editor.current?.querySelector<HTMLElement>('#inspector-selection h2, #inspector-selection summary')?.focus());
+    }
     function clearSelection() {
         setGridAreaSelection(undefined);
         setSelection([]);
@@ -444,7 +459,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                         grip={<SidebarPaneGrip pane="layers" {...paneGrip("layers")} />}
                         view={layersView} onViewChange={setLayersView} collapsed={collapsedLayers} setCollapsed={setCollapsedLayers}
                         elements={(search) => <ElementsPanel key={revision} search={search} scene={scene} layout={layout} onLayoutChange={setLayout} selectedId={selectedId}
-                            selectedIds={selectedIds} onSelect={setSelectedMember} onSceneChange={setScene} />}
+                            selectedIds={selectedIds} onSelect={setSelectedMember} onSelectGroup={inspectSelection} onSceneChange={setScene} />}
                         guides={(search) => <GuideLayers search={search} guides={guides} selectedIds={selectedGridLines} onSelect={selectGuideFromLayers} />} />
                 </div>,
                 paneMounts.layers,
@@ -471,15 +486,22 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     <SidebarViewSection title={selectionTab} showHeading={inspectorView === "all"} tooltip={areaSelectionTip}
                         hidden={inspectorView === "group"}>
                         <div id="inspector-selection" key={`selection-${revision}`}>
-                            {selectedIds.length > 1 && <LayoutPanel key={`layout:${selectedIds.join("|")}`} scene={scene} layout={layout} ids={selectedIds} onDocumentChange={setDocument} />}
+                            {selectedIds.length > 1 && <LayoutPanel key={`layout:${selectedIds.join("|")}`} scene={scene} layout={layout} ids={selectedIds}
+                                group={selectedGroup} options={groupArrangementOptions} onOptionsChange={setGroupArrangementOptions}
+                                onManageGroup={inspectGroup} onDocumentChange={setDocument} />}
+                            {selected && <ElementActionsPanel layout={layout} key={`actions-${selected.id}`} scene={scene} elementId={selected.id}
+                                onLayoutChange={setLayout} onSceneChange={setScene} onSelect={setSelectedId} label={elementLabel(scene, selected.id)} />}
+                            {selectedGroup && selectedIds.length < selectedGroup.elementIds.length && <div className="group-context">
+                                <span data-tooltip={selectedGroup.name}>{selectedGroup.name}</span>
+                                <button type="button" data-tooltip={`Select all ${selectedGroup.elementIds.length} group members`}
+                                    onClick={() => inspectSelection(selectedGroup.elementIds)}>Select group</button>
+                            </div>}
+                            {selectedIds.length > 1 && <BatchBoxPanel layout={layout} key={`box-${selectedIds.join("|")}`} scene={scene} ids={selectedIds} onDocumentChange={setDocument} />}
                             {selectedIds.length > 1 && <BatchPresetsPanel key={selectedIds.join("|")} scene={scene} ids={selectedIds} onSceneChange={setScene} />}
-                            {selectedIds.length > 1 && <BatchBoxPanel layout={layout} key={`box-${selectedIds.join("|")}`} scene={scene} ids={selectedIds} onSceneChange={setScene} />}
                             {!!selectedGridAreas?.length && <GridAreaPanel layout={layout} scene={scene} area={areaCollection.area} areas={selectedGridAreas}
                                 selectionError={areaCollection.error} onSceneChange={setScene} onSelect={setSelectedId} />}
                             {selectedGridLines.length > 0 && <GridLinePanel key={selectedGridLines.join("|")} size={size} inset={inset} grid={grid}
                                 selectedIds={selectedGridLines} onChange={setGrid} onSelect={setSelectedGridLines} onDelete={() => setSelectedGridLineId(undefined)} />}
-                            {selected && <ElementActionsPanel layout={layout} key={`actions-${selected.id}`} scene={scene} elementId={selected.id}
-                                onLayoutChange={setLayout} onSceneChange={setScene} onSelect={setSelectedId} label={elementLabel(scene, selected.id)} />}
                             {selected && <ActivitySettingsPanel layout={layout} scene={scene} elementId={selected.id} onSceneChange={setScene} onSelect={setSelectedId} />}
                             {selected && <ElementBoxPanel layout={selectedMovementLayout} key={selected.id}
                                 scene={scene} elementId={selected.id} onSceneChange={setScene} />}
@@ -508,10 +530,11 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     <SidebarViewSection title="Group" showHeading={inspectorView === "all"} initiallyOpen={false}
                         hidden={inspectorView === "selection"}>
                         <div id="inspector-group" key={`group-${revision}`}>
+                            {inspectorView === "group" && selectedIds.length > 0 && <button type="button" className="group-back"
+                                onClick={() => inspectSelection(selectedIds)}>‹ Back to selection</button>}
                             {selectedIds.length > 0
                                 ? <GroupPanel key={selectedGroup?.id ?? `selection:${selectedIds.join("|")}`} scene={scene} layout={layout} ids={selectedIds} onDocumentChange={setDocument}
-                                    options={groupArrangementOptions} onOptionsChange={setGroupArrangementOptions}
-                                    onSelect={(ids) => { setSelection(ids); setSelectedGridLines([]); setGridAreaSelection(undefined); }} />
+                                    group={selectedGroup} onSelect={inspectSelection} />
                                 : <div className="selection-empty"><h2>No elements selected</h2></div>}
                         </div>
                     </SidebarViewSection>

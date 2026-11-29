@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { devices, type Scene, type WatchMapping } from '../shared/scene.ts';
-import { applyBatchGeometry, changeBatchGeometry, type BoxField } from '../src/watch/batch-geometry.ts';
+import { applyBatchGeometry, batchMovement, changeBatchGeometry, type BoxField } from '../src/watch/batch-geometry.ts';
 import { scene } from '../src/watch/scene.ts';
 import { callBridge } from './bridge.ts';
 
@@ -106,4 +106,71 @@ test('batch boxes round-trip native validation on every watch and reject boundar
         const invalid = changeBatchGeometry(original, ['time-0', 'time-1'], 'x', 0);
         await assert.rejects(callBridge('layout', { scene: invalid }), /circumference/);
     }
+});
+
+test('moving together uses collective bounds, preserving offsets within complete groups and individual members', () => {
+    const original = selectedScene();
+    const [one, two, three] = original.elements;
+    original.elements.push({ ...three, id: 'four', x: 210, y: 190 });
+    const layout = { lockedIds: ['four'], groups: [
+        { id: 'first', name: 'First', elementIds: [one.id, two.id] },
+        { id: 'second', name: 'Second', elementIds: [three.id, 'four'] },
+    ] };
+    const ids = [three.id, two.id, one.id];
+    const options = { scope: 'together' as const, layout };
+    const { bounds } = batchMovement(original, ids, layout);
+    assert.deepEqual(bounds, { x: 145, y: 150, width: 90, height: 98 });
+    for (const [axis, target, offset] of [['x', 140, -5], ['y', 163, 13]] as const) {
+        const changed = changeBatchGeometry(original, ids, axis, target, options);
+        assert.deepEqual(batchMovement(changed, ids, layout).bounds, { ...bounds, [axis]: target });
+        assert.deepEqual(changed.elements, original.elements.map((element) => ids.includes(element.id)
+            ? { ...element, [axis]: element[axis] + offset } : element));
+    }
+    assert.equal(changeBatchGeometry(original, ids, 'x', 145, options), original);
+});
+
+test('collective movement includes an unselected linked partner in bounds and honours its lock', () => {
+    const original = selectedScene();
+    const [root, icon, other] = original.elements;
+    original.elements[0] = { ...root, source: 'steps', moveTogether: true };
+    original.elements[1] = { ...icon, source: 'stepsIcon', activityId: root.id, x: 100, width: 24 };
+    const selected = [root.id, other.id];
+    const next = changeBatchGeometry(original, selected, 'x', 110, { scope: 'together' });
+    assert.deepEqual(next.elements, original.elements.map((element) => ({ ...element, x: element.x + 10 })));
+    const layout = { lockedIds: [icon.id], groups: [] };
+    assert.throws(() => changeBatchGeometry(original, selected, 'x', 140, { scope: 'together', layout }), /Unlock/);
+    const each = changeBatchGeometry(original, selected, 'x', 140, { scope: 'each', layout });
+    assert.deepEqual(each.elements.map((element) => element.x), [140, 100, 140]);
+});
+
+test('invalid collective transforms reject atomically, including native circumference and late cancellation', async (context) => {
+    const original = selectedScene();
+    original.elements = original.elements.map((element) => ({ ...element, boxSizing: 'fixed' }));
+    const before = structuredClone(original);
+    const ids = ['time-0', 'time-1'];
+    const options = { scope: 'together' as const };
+    const fetch = context.mock.method(globalThis, 'fetch', async (_url: string, req: RequestInit) => {
+        try {
+            const { scene } = JSON.parse(req.body as string);
+            return Response.json(await callBridge<WatchMapping>('layout', { scene }));
+        } catch (failure) {
+            return Response.json({ error: (failure as Error).message }, { status: 400 });
+        }
+    });
+    await assert.rejects(applyBatchGeometry(original, [...ids, 'stale'], 'x', 100, undefined, options), /Select/);
+    await assert.rejects(applyBatchGeometry(original, ids, 'width', 40, undefined, options), /Each layer/);
+    const ringScene = { ...original, elements: [...original.elements, { ...original.elements[0], id: 'ring', source: 'secondsRing' as const }] };
+    await assert.rejects(applyBatchGeometry(ringScene, [...ids, 'ring'], 'y', 155, undefined, options), /seconds ring/);
+    assert.equal(fetch.mock.callCount(), 0);
+    await assert.rejects(applyBatchGeometry(original, ids, 'x', 0, undefined, options), /circumference/);
+    const moved = await applyBatchGeometry(original, ids, 'y', 160, undefined, options);
+    assert.deepEqual(moved.elements.map((element) => element.y), [160, 165, 160]);
+    assert.equal(fetch.mock.callCount(), 2);
+    const controller = new AbortController();
+    context.mock.method(globalThis, 'fetch', async () => {
+        controller.abort();
+        return Response.json({ scene: moved });
+    });
+    await assert.rejects(applyBatchGeometry(original, ids, 'y', 160, controller.signal, options), /abort/i);
+    assert.deepEqual(original, before);
 });

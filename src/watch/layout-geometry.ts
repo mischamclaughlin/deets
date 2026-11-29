@@ -71,7 +71,8 @@ function arrange(scene: Scene, ids: readonly string[], action: LayoutAction, lay
     const seen = new Set<string>();
     const units = elements.flatMap((element) => {
         if (seen.has(element.id)) return [];
-        const members = elements.filter((item) => linkedIds(element.id).includes(item.id));
+        const memberIds = linkedIds(element.id);
+        const members = elements.filter((item) => memberIds.includes(item.id));
         members.forEach((item) => seen.add(item.id));
         const x = Math.min(...members.map((item) => item.x)), y = Math.min(...members.map((item) => item.y));
         return [{ members, x, y, width: Math.max(...members.map((item) => item.x + item.width)) - x,
@@ -94,7 +95,9 @@ function arrange(scene: Scene, ids: readonly string[], action: LayoutAction, lay
         const anchor = (unit: typeof units[number]) => unit[axis] + (centres ? unit[extent] / 2 : 0);
         const ordered = [...units].sort((a, b) => anchor(a) - anchor(b));
         const clearance = options.groupSpacing ? GROUP_SPACING_GAP : 0;
-        const tooSmall = () => new Error('There is not enough room for clear spacing without overlap. Use Expand to fit.');
+        const tooSmall = () => new Error(options.groupSpacing
+            ? 'There is not enough room for clear spacing without overlap. Use Expand to fit.'
+            : 'Move the outer layers further apart to distribute the selection without overlap.');
         if (centres) {
             let start = anchor(ordered[0]);
             let step = (anchor(ordered.at(-1)!) - start) / (ordered.length - 1);

@@ -40,7 +40,7 @@ export function ElementActionsPanel({ scene, layout, elementId, onLayoutChange, 
     }, [action, scene, layout, elementId, onSceneChange, onSelect]);
     return <section className="selection-heading" aria-labelledby="element-actions-heading">
         <div className="selection-heading-row">
-            <h2 id="element-actions-heading">{activityName(scene, elementId) ?? label}</h2>
+            <h2 id="element-actions-heading" tabIndex={-1}>{activityName(scene, elementId) ?? label}</h2>
             <div className="element-actions" role="group" aria-label="Element actions" aria-busy={action !== undefined}>
                 <button type="button" className="element-action" disabled={action !== undefined}
                     aria-label="Lock element" aria-pressed={locked} data-tooltip={locked ? "Unlock element" : "Lock element"}
