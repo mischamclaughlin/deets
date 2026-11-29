@@ -21,6 +21,7 @@ FIXED_ADVANCE_FONTS = {style["id"] for style in _font_styles if style.get("fixed
 RASTER_VERSION = "vector-native-coverage-v2"
 
 CACHE = Path(tempfile.gettempdir()) / "deets-fonts-v1"
+UPLOAD_FAMILY = re.compile(r"upload:[a-f0-9]{64}")
 CODES = "0123456789:-?"
 DIVIDER_CODES = CODES + "./|"
 DIVIDER_SYMBOLS = {":", ".", "-", "/", "|"}
@@ -38,7 +39,7 @@ MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", 
 
 
 def family_setting(family):
-    if not isinstance(family, str) or (family not in INCLUDED_FONTS and not re.fullmatch(r"upload:[a-f0-9]{64}", family)):
+    if not isinstance(family, str) or (family not in INCLUDED_FONTS and not UPLOAD_FAMILY.fullmatch(family)):
         raise ValueError("Choose an included font or upload a TTF/OTF font.")
     return family
 
@@ -664,8 +665,8 @@ def set_date_source(scene, element_id, source):
     return _fit_clock(scene, element_id, font, **changes)
 
 
-def _prepare_bundled_fonts(scene):
-    """Restore cold-cache bundled masks and replace retired Roboto references."""
+def _prepare_generated_fonts(scene):
+    """Restore missing masks from local font sources and replace retired Roboto references."""
     elements = scene.get("elements") if isinstance(scene, dict) else None
     if not isinstance(elements, list) or len(elements) > 40 or not isinstance(scene.get("device"), str):
         return scene
@@ -675,7 +676,7 @@ def _prepare_bundled_fonts(scene):
     for element in elements:
         value = element.get("typography") if isinstance(element, dict) else None
         family = value.get("family") if isinstance(value, dict) else None
-        if isinstance(family, str) and (family == "garmin" or family in INCLUDED_FONTS):
+        if isinstance(family, str) and (family == "garmin" or family in INCLUDED_FONTS or UPLOAD_FAMILY.fullmatch(family)):
             source, font = element.get("source"), element.get("font")
             if (isinstance(source, str) and source in TEXT_SOURCES and isinstance(font, str)
                     and re.fullmatch(r"generated:[a-f0-9]{64}", font)
@@ -693,7 +694,7 @@ def _prepare_bundled_fonts(scene):
 def refresh_fonts(scene):
     """Upgrade editable text atomically while preserving its settings and centre."""
     from designer_model import validate_scene
-    scene = validate_scene(_prepare_bundled_fonts(scene))
+    scene = validate_scene(_prepare_generated_fonts(scene))
     if "fontFamily" not in scene:
         scene = set_watch_font(scene, "time")
     edited, cache = copy.deepcopy(scene), {}

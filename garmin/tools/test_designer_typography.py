@@ -1,6 +1,7 @@
 """Editable typography remains a shared, exact native-pixel asset."""
 import copy
 import hashlib
+import json
 from pathlib import Path
 import shutil
 import tempfile
@@ -118,3 +119,31 @@ class TypographyTests(unittest.TestCase):
             (Path(directory) / f"{identity}.font").write_bytes(b"OTTOinvalid")
             with self.assertRaisesRegex(ValueError, "invalid or has changed"):
                 typography.generate("epix2pro47mm", settings)
+
+    def test_refresh_restores_uploaded_font_after_reupload_into_empty_cache(self):
+        data = typography.INCLUDED_FONTS["time"].read_bytes()
+        digest = hashlib.sha256(data).hexdigest()
+        with tempfile.TemporaryDirectory() as directory, patch.object(typography, "CACHE", Path(directory)):
+            (Path(directory) / f"{digest}.font").write_bytes(data)
+            scene = typography.set_watch_font(self.scene(), f"upload:{digest}")
+            backup = json.dumps(scene)
+
+        request = {"operation": "refresh-fonts", "payload": {"scene": json.loads(backup)}}
+        with tempfile.TemporaryDirectory() as directory, patch.object(typography, "CACHE", Path(directory)):
+            cache = Path(directory)
+            with self.assertRaisesRegex(ValueError, "upload it again"):
+                bridge.dispatch(request)
+
+            uploaded = cache / f"{digest}.font"
+            uploaded.write_bytes(typography.INCLUDED_FONTS["widget"].read_bytes())
+            with self.assertRaisesRegex(ValueError, "invalid or has changed"):
+                bridge.dispatch(request)
+
+            uploaded.write_bytes(data)
+            self.assertEqual(list(cache.iterdir()), [uploaded])
+            restored = bridge.dispatch(request)
+
+            self.assertEqual(restored["scene"], scene)
+            font = scene["elements"][0]["font"]
+            self.assertIn(font, restored["assets"])
+            self.assertEqual(typography.load(font, scene["device"])["sourceHash"], digest)
