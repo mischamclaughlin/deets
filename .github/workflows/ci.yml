@@ -35,6 +35,17 @@ jobs:
       - run: npm run build
       - run: npm run lint
       - run: npm test
+      - name: Run Swift watch sender fixtures
+        run: |
+          xcrun swiftc \
+            -module-cache-path "$RUNNER_TEMP/watch-sender-module-cache" \
+            mac/watch-sender/Gfdi.swift \
+            mac/watch-sender/GarminLink.swift \
+            mac/watch-sender/PrgUpload.swift \
+            mac/watch-sender/WatchFaceInventory.swift \
+            mac/watch-sender-tests/main.swift \
+            -o "$RUNNER_TEMP/watch-sender-tests"
+          "$RUNNER_TEMP/watch-sender-tests"
 
   secrets:
     name: Secret scan
