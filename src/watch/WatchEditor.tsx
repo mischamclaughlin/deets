@@ -60,7 +60,8 @@ import { TextLabelPanel } from "./TextLabelPanel.tsx";
 import { BatchPresetsPanel } from "./BatchPresetsPanel.tsx";
 import { BatchBoxPanel } from "./BatchBoxPanel.tsx";
 
-type SettingsGroupId = "font" | "textPresets" | "colourPresets" | "targetWatch" | "background" | "circumference" | "grid";
+type SettingsGroupId = "font" | "textPresets" | "colourPresets" | "targetWatch" | "background" | "circumference" | "grid"
+    | "alignment" | "elementFont" | "textMetrics";
 /** Keep scene constraints separate from browser-only guide visibility. */
 export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -108,7 +109,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         attachLeft, attachRight } = useSidebarDock();
     const [documentExpanded, setDocumentExpanded] = useState(true);
     const [sidebarView, setSidebarView] = useState<"all" | "elements" | "styles" | "canvas">("all");
-    const [settingsOpen, setSettingsOpen] = useState<Partial<Record<SettingsGroupId, boolean>>>({ grid: false });
+    const [settingsOpen, setSettingsOpen] = useState<Partial<Record<SettingsGroupId, boolean>>>({ grid: false, alignment: false, elementFont: false });
     const [layersExpanded, setLayersExpanded] = useState(true);
     const [inspectorExpanded, setInspectorExpanded] = useState(true);
     const [layersView, setLayersView] = useState<LayersView>("All");
@@ -492,7 +493,10 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                                             : isClockSource(selected.source)
                                                 ? <ClockDisplayPanel key={`display-${selectedId}`} scene={scene} elementId={selectedId!} onSceneChange={setScene} />
                                                 : null}
-                                    {selected?.source !== "secondsRing" && <TypographyPanel key={`typography-${selectedId}-${inheritsFont(selected)}-${selected?.typography?.family ?? scene.fontFamily}-${selected?.textPresetId ?? "custom"}`} scene={scene} elementId={selectedId!} onSceneChange={setScene} uploads={uploads} onUpload={rememberFont} />}
+                                    {selected?.source !== "secondsRing" && <TypographyPanel
+                                        key={`typography-${selectedId}-${inheritsFont(selected)}-${selected?.typography?.family ?? scene.fontFamily}-${selected?.textPresetId ?? "custom"}`}
+                                        scene={scene} elementId={selectedId!} onSceneChange={setScene} uploads={uploads} onUpload={rememberFont}
+                                        sections={{ alignment: disclosure("alignment"), font: disclosure("elementFont"), metrics: disclosure("textMetrics") }} />}
                                 </>
                             )}
                             {selected && <ElementColourPanel key={`colours-${selected.id}`} scene={scene} elementId={selected.id} onSceneChange={setScene} />}

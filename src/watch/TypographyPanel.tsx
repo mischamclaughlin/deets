@@ -1,4 +1,4 @@
-import { SettingsGroup } from "./SettingsGroup.tsx";
+import { SettingsGroup, type DisclosureState } from "./SettingsGroup.tsx";
 import { SliderValue } from "./SliderValue.tsx";
 import { useEffect, useState } from "react";
 import { inheritsFont, type Scene, type Typography } from "../../shared/scene.ts";
@@ -14,10 +14,11 @@ interface Props {
     onSceneChange: (scene: Scene) => void;
     uploads: UploadedFont[];
     onUpload: (font: UploadedFont) => void;
+    sections: Record<"alignment" | "font" | "metrics", DisclosureState>;
 }
 
 /** Every accepted edit comes back through the native glyph and layout validator. */
-export function TypographyPanel({ scene, elementId, onSceneChange, uploads, onUpload }: Props) {
+export function TypographyPanel({ scene, elementId, onSceneChange, uploads, onUpload, sections }: Props) {
     const element = scene.elements.find((item) => item.id === elementId)!;
     const inherits = inheritsFont(element);
     const [pendingInheritance, setPendingInheritance] = useState<boolean>();
@@ -102,9 +103,11 @@ export function TypographyPanel({ scene, elementId, onSceneChange, uploads, onUp
         setError(undefined);
     }
 
-    return (
-        <SettingsGroup title="Typography" contentClassName="typography-panel">
+    return <>
+        <SettingsGroup title="Alignment" {...sections.alignment}>
             <TextAlignmentControls scene={scene} elementId={elementId} onSceneChange={onSceneChange} />
+        </SettingsGroup>
+        <SettingsGroup title="Font" {...sections.font}>
             {presets.length > 0 && <label className="font-choice">
                 Text preset
                 <select data-tooltip="Typography follows the selected preset. Choose Custom to adjust these values independently."
@@ -127,6 +130,8 @@ export function TypographyPanel({ scene, elementId, onSceneChange, uploads, onUp
             <FontPicker family={inherits ? scene.fontFamily ?? "time" : displayed.family}
                 uploads={uploads} onUpload={onUpload} disabled={applyingDefaults || inherits || pendingInheritance !== undefined}
                 onChange={(family) => change({ ...displayed, family })} />
+        </SettingsGroup>
+        <SettingsGroup title="Size and spacing" {...sections.metrics}>
             {typographyControls.map(({ key, label, min, max, unit }) => (
                 <div className="typography-control" key={key}>
                     <div className="control-heading">
@@ -139,11 +144,11 @@ export function TypographyPanel({ scene, elementId, onSceneChange, uploads, onUp
                         onChange={(event) => change({ ...displayed, [key]: Number(event.target.value) })} />
                 </div>
             ))}
-            {(busy || applyingDefaults || pendingInheritance !== undefined || error) && (
-                <p className="typography-status" role={error ? "alert" : "status"}>
-                    {error ?? (applyingDefaults ? "Applying text preset…" : pendingInheritance !== undefined ? "Updating font choice…" : "Generating glyphs…")}
-                </p>
-            )}
         </SettingsGroup>
-    );
+        {(busy || applyingDefaults || pendingInheritance !== undefined || error) && (
+            <p className="typography-status" role={error ? "alert" : "status"}>
+                {error ?? (applyingDefaults ? "Applying text preset…" : pendingInheritance !== undefined ? "Updating font choice…" : "Generating glyphs…")}
+            </p>
+        )}
+    </>;
 }
