@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import type { ViteDevServer } from "vite";
 import { garmin } from "./garmin.ts";
+import { callBridge } from "./bridge.ts";
 import { devicePreview } from "./device-preview.ts";
 import { scene } from "../src/watch/scene.ts";
 import type { WatchMapping } from "../shared/scene.ts";
@@ -83,6 +84,19 @@ async function requestApi(
     middleware = createApi(),
     signal?: AbortSignal,
 ) {
+    const result = await requestRawApi(path, chunks, headers, method, middleware, signal);
+    const body: Record<string, unknown> = result.body.length ? JSON.parse(result.body.toString("utf8")) : {};
+    return { ...result, body };
+}
+
+function requestRawApi(
+    path: string,
+    chunks: Buffer[],
+    headers: Record<string, string>,
+    method: string,
+    middleware: Middleware,
+    signal?: AbortSignal,
+) {
     const request = Readable.from(chunks) as IncomingMessage;
     request.url = path;
     request.method = method;
@@ -93,29 +107,33 @@ async function requestApi(
         "x-font-name": encodeURIComponent("My font.ttf"),
         ...headers,
     };
-    return new Promise<{ status: number; headers: Record<string, string>; body: Record<string, unknown> }>((resolve) => {
+    return new Promise<{ status: number; headers: Record<string, string>; body: Buffer }>((resolve) => {
         let status = 200;
         let responseHeaders: Record<string, string> = {};
         const response = Object.assign(new EventEmitter(), {
             headersSent: false,
             destroyed: false,
+            writableFinished: false,
             writeHead(code: number, values: Record<string, string>) {
                 status = code;
                 responseHeaders = values;
                 this.headersSent = true;
             },
-            end(text: string) {
+            end(body?: string | Buffer) {
                 signal?.removeEventListener("abort", disconnect);
-                resolve({ status, headers: responseHeaders, body: text ? JSON.parse(text) : {} });
+                this.writableFinished = true;
+                response.emit("close");
+                resolve({ status, headers: responseHeaders, body: Buffer.isBuffer(body) ? body : Buffer.from(body ?? "") });
             },
         });
         function disconnect() {
             response.destroyed = true;
             response.emit("close");
-            resolve({ status: 0, headers: {}, body: {} });
+            resolve({ status: 0, headers: {}, body: Buffer.alloc(0) });
         }
+        if (signal?.aborted) return disconnect();
         signal?.addEventListener("abort", disconnect, { once: true });
-        middleware(request, response as unknown as ServerResponse, () => resolve({ status: 404, headers: {}, body: {} }));
+        middleware(request, response as unknown as ServerResponse, () => resolve({ status: 404, headers: {}, body: Buffer.alloc(0) }));
     });
 }
 
@@ -196,6 +214,85 @@ process.stdin.on("end", () => {
     assert.equal((await health()).status, 200);
     assert.equal((await started()).filter((operation) => operation === "health").length, 2);
     assert.ok(!(await started()).includes("queued"));
+});
+
+test("disconnecting an export stops its compiler and the next client receives the complete programme", {
+    skip: process.platform === "win32",
+}, async (context) => {
+    const directory = await mkdtemp(join(tmpdir(), "deets-export-disconnect-"));
+    const sdk = join(directory, "sdk");
+    const java = join(directory, "java");
+    const key = join(directory, "fixture-key.der");
+    const marker = join(directory, "first-compiler");
+    const programme = Buffer.from([0, 255, 3, 0, 120, 42]);
+    const overrides = { SDK_ROOT: sdk, JAVA_HOME: java, DEVELOPER_KEY: key };
+    const previous = Object.fromEntries(Object.keys(overrides).map(name => [name, process.env[name]]));
+    const client = new AbortController();
+    let firstCompiler: number | undefined;
+    function compilerRunning(pid: number) {
+        try {
+            process.kill(pid, 0);
+            return true;
+        } catch (error) {
+            if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
+            return false;
+        }
+    }
+    context.after(async () => {
+        client.abort();
+        if (firstCompiler && compilerRunning(firstCompiler)) process.kill(firstCompiler, "SIGTERM");
+        for (const [name, value] of Object.entries(previous)) {
+            if (value === undefined) delete process.env[name];
+            else process.env[name] = value;
+        }
+        await rm(directory, { recursive: true, force: true });
+    });
+    await mkdir(join(sdk, "bin"), { recursive: true });
+    await mkdir(join(java, "bin"), { recursive: true });
+    await writeFile(join(java, "bin", "java"), "", { mode: 0o700 });
+    await writeFile(key, "");
+    await writeFile(join(sdk, "bin", "monkeyc"), `#!/usr/bin/env node
+const fs = require("node:fs");
+const marker = ${JSON.stringify(marker)};
+if (!fs.existsSync(marker)) {
+    fs.writeFileSync(marker, String(process.pid));
+    setTimeout(() => process.exit(1), 15_000);
+} else {
+    const output = process.argv[process.argv.indexOf("-o") + 1];
+    fs.writeFileSync(output, Buffer.from(${JSON.stringify([...programme])}));
+}
+`, { mode: 0o700 });
+    Object.assign(process.env, overrides);
+    const mapped = await callBridge<WatchMapping>("layout", { scene });
+    const payload = Buffer.from(JSON.stringify({ scene: mapped.scene, mapping: mapped.mapping }));
+    const middleware = createApi();
+    const download = (signal?: AbortSignal) => requestRawApi("/api/garmin/export", [payload], {
+        "content-type": "application/json",
+    }, "POST", middleware, signal);
+    const abandoned = download(client.signal);
+    const startDeadline = Date.now() + 5_000;
+    while (!firstCompiler && Date.now() < startDeadline) {
+        firstCompiler = Number(await readFile(marker, "utf8").catch(() => ""));
+        if (!firstCompiler) await delay(10);
+    }
+    assert.ok(firstCompiler && compilerRunning(firstCompiler), "export A must reach the compiler");
+    const busy = await download(AbortSignal.timeout(5_000));
+    assert.equal(busy.status, 409);
+    client.abort();
+    assert.equal((await abandoned).status, 0);
+    const stop = AbortSignal.timeout(5_000);
+    while (compilerRunning(firstCompiler)) await delay(10, undefined, { signal: stop });
+
+    // The compiler exits before the bridge finishes reaping it and cleaning its project.
+    let next = await download(stop);
+    while (next.status === 409) {
+        await delay(10, undefined, { signal: stop });
+        next = await download(stop);
+    }
+    assert.equal(next.status, 200);
+    assert.equal(next.headers["Content-Disposition"], `attachment; filename="Deets-${mapped.scene.device}.prg"`);
+    assert.equal(Number(next.headers["Content-Length"]), programme.length);
+    assert.deepEqual(next.body, programme);
 });
 
 test("installed-face scans require POST, the local origin and a remembered supported watch", async () => {

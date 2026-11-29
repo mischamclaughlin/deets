@@ -355,11 +355,23 @@ export function garmin(): Plugin {
                     response.end(JSON.stringify(result));
                     return;
                 }
-                const result = await compile(() => callBridge<{
-                    application: string;
-                    device: string;
-                }>("export", payload));
-                sendApplication(response, result.application, `Deets-${result.device}.prg`);
+                const controller = new AbortController();
+                const disconnect = () => {
+                    if (!response.writableFinished) controller.abort();
+                };
+                response.once("close", disconnect);
+                if (response.destroyed) disconnect();
+                try {
+                    if (controller.signal.aborted) return;
+                    const result = await compile(() => callBridge<{
+                        application: string;
+                        device: string;
+                    }>("export", payload, controller.signal));
+                    if (response.destroyed) return;
+                    sendApplication(response, result.application, `Deets-${result.device}.prg`);
+                } finally {
+                    response.off("close", disconnect);
+                }
             };
             void handle().catch((error) => {
                 if (response.destroyed) return;
