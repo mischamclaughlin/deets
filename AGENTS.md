@@ -21,16 +21,20 @@
 
 ## Local development
 
+- Use Node.js 26, Python 3 and ImageMagick (`magick`). Install the locked
+  dependencies with `npm ci`. Native compilation also needs Java 17, the
+  Connect IQ SDK and a Garmin developer signing key.
 - Run `npm run dev` at `http://127.0.0.1:5173`. Reuse an existing server when
   available. When asked, open that address in a browser tab beside the chat
   without inspecting its rendered contents.
 
 ## Project boundaries
 
-Keep this project focused on the watch-face editor, translated native-pixel area
-information and exact Garmin export. The existing settings sidebar, canvas
-workspace, element inspector, library and Saved designs page are part of the
-agreed scope, including browser-local saves and design-file import/download.
+Keep this project focused on local watch-face design, native-pixel inspection,
+editable documents, exact Garmin export and experimental macOS Bluetooth
+delivery. The supported targets are epix Pro (Gen 2) 42 mm, 47 mm and 51 mm,
+and Forerunner 165 Music. Use the device catalogue in `shared/scene.ts` and
+keep native profiles and Bluetooth product checks in sync with it.
 Do not add unrelated navigation, accounts, cloud storage or simulator controls
 without user direction.
 
@@ -54,6 +58,11 @@ without user direction.
 
 ## Editor behaviour
 
+- `src/main.tsx` mounts `WatchEditor`. Document, Layers and Inspector are
+  collapsible panes that can dock on either side of `WatchWorkspace`.
+  Preserve focus, pending edits and scroll position when moving a pane by
+  pointer or keyboard. Dock positions are browser preferences. Use the shared
+  tooltip controls for contextual help.
 - Every slider must have an editable numeric value beside it. Users can type a
   number or an arithmetic expression using `+`, `-`, `*`, `/` and parentheses
   (for example, `260 / 2` or `88 + 12`). Apply on Enter or blur; Escape cancels.
@@ -87,8 +96,9 @@ without user direction.
   Mirror on, retain the two clear boundary edges without the grey fill. Toggling
   Mirror must preserve stretch width and position; dragging moves both edges
   together. Keep straight, curved and ring bands inside the content boundary.
-- Grid shading, selection, guides and area labels are browser-only annotations;
-  they must never change the native watch pixels or enter Garmin output.
+- Grid shading, selection, guides and area labels are browser-only annotations.
+  The editable document carries grid settings. Keep guide drawing and selection
+  out of the native raster and generated watch code.
 - Canvas settings include independent Day and Night background colour pickers
   and hex inputs. They edit `scene.background` and optional
   `scene.nightBackground` through the native mapping and export path. Designs
@@ -98,14 +108,26 @@ without user direction.
 
 ## Documents and editor state
 
-- `useEditorHistory` owns the current scene and grid as a document, with bounded
-  undo/redo. Keep theme, preview appearance, selection and other workspace
-  viewing preferences outside document history. Preserve generation/revision
-  guards so imports and history navigation reject stale asynchronous edits.
-- Saved designs use browser-local storage; `.deets.json` files contain the scene
-  and grid, not uploaded font binaries. Validate document structure and grid
-  bounds, then prepare fonts and validate the scene through the native boundary
-  before applying an import. Preserve the accepted document on failure.
+- `useEditorHistory` owns the scene, grid and optional editor layout (layer
+  locks and named groups), with bounded undo/redo. Keep theme, preview
+  scenarios, selection and other viewing preferences outside document history.
+  Preserve generation and revision guards so imports and history navigation
+  reject stale asynchronous edits.
+- Saved designs and recovery drafts live in browser-local storage. They share
+  their document format with portable `.deets.json` downloads and editable
+  Deets `.prg` imports. Keep editable downloads
+  independent of browser storage and the Garmin compiler. Route opens through
+  `prepareDesign` in `src/watch/design-file.ts` for structure, grid, layout
+  and native font/scene validation. Custom font records reference their source
+  by hash. Use the matching original file when a missing atlas needs rebuilding
+  and its source is unavailable. Preserve the accepted document on failure.
+- Preserve dirty outgoing work when switching documents. Saved records use
+  revision checks across tabs. Surface stale saves with **Save a copy**.
+  Draft cleanup must consume only the checkpoint that was handled, so another
+  tab's newer recovery point survives.
+- Group members remain independently editable. **Select group** selects the
+  members for rigid movement. Respect layer locks and linked activity elements
+  during movement and arrangement.
 - Preserve multi-selection, layer ordering and batch operations. Validate scene
   batches atomically; a rejected member must not leave partial changes behind.
 - Grid-area selection can combine neighbouring areas into a valid rectangle.
@@ -122,25 +144,45 @@ without user direction.
 - SDK-backed watch casing artwork and screen rectangles are presentation only.
   Keep them outside scene geometry, native mapping and Garmin export coordinates.
 
-## Rendering and verification
+## Garmin export and delivery
 
-- `src/watch/scene.ts` supplies the initial scene and CLI export. The editor
-  canvas and toolbar export use the current in-memory scene; toolbar export must
-  retain the clicked scene snapshot and its validated mapping token.
+- `src/watch/scene.ts` supplies the initial scene and CLI export. The toolbar
+  captures the scene at click time and compiles it with its validated mapping
+  token. **Export Garmin** also captures the grid and optional layer layout.
+  **Send to watch** currently captures only the scene, so re-importing its
+  programme restores a default grid and loses the original locks and groups.
+  `garmin/tools/designer_document.py` embeds editable metadata before signing.
+  The resource stays outside the watch renderer.
 - `shared/scene.ts` owns the TypeScript protocol. `garmin/tools/designer_model.py`
   owns validation, glyph metrics and native layout. Never measure browser text
   or derive exported coordinates from CSS.
-- `server/garmin.ts` is a local Vite API. Preserve host/origin validation, request
-  bounds, compile serialisation and the stale-mapping rejection.
+- `server/garmin.ts` is the local Vite API. Preserve host/origin validation,
+  request bounds, stale-mapping rejection and the compile lock shared by export
+  and wireless delivery. `server/bridge.ts` bounds active and queued Python
+  workers. Propagate cancellation so abandoned work releases its slot.
 - `garmin/tools/designer_export.py` generates only temporary Monkey C projects.
   Keep exact glyph masks, layer order, integer clipping and power behaviour.
   Browser area labels are annotations and must never enter the Garmin output.
 - Pass the local signing-key path only to Garmin's compiler. Do not read, copy,
   log or commit key contents. Add no dependencies/permissions without approval.
-- Check code changes with `npm run build` and `npm test`. Export changes also
-  require native builds. Native raster comparisons require an explicit user
-  request; otherwise leave that verification to the user and report the gap.
-  Compilation alone is not visual verification.
-- Preserve pre-existing work, including `src/App.tsx` changes and local `.venv`.
-  The current entry in `src/main.tsx` mounts `WatchEditor`; `WatchWorkspace` hosts
-  the canvas and its browser-only viewing controls.
+- `server/garmin-wireless.ts` sends a signed release build through the macOS
+  Swift helper in `mac/watch-sender/`. Keep first pairing and repeat sends
+  direct from the Mac. Verify the watch identity before sending and retain
+  cancellation during connection, compilation and transfer.
+- Report transfer acknowledgement, a matching name in the watch-face list and
+  activation as distinct observations. Names can repeat across revisions.
+  Consult [wireless setup and physical acceptance](docs/wireless-sync.md#physical-acceptance)
+  for device-specific evidence and outstanding hardware checks.
+
+## Verification
+
+- Run `npm run build`, `npm run lint` and `npm test` for code changes. The
+  test command runs the Node and Python suites. For sender changes, also run
+  the separate hardware-free Swift fixtures using the command in
+  [macOS CI](.github/workflows/ci.yml).
+- Export changes require a native build. `npm run test:workflow` exercises
+  the editor in Chrome with the Garmin toolchain, including cross-tab saves,
+  draft recovery, toolbar export and compiled-file re-import.
+- Native raster comparisons (`npm run test:export`) require an explicit user
+  request. Report compilation, pixel comparison and physical-watch behaviour
+  separately. Preserve existing user edits and the local `.venv`.
