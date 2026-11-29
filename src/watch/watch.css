@@ -211,17 +211,23 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
     .watch-editor { grid-template-columns: 252px minmax(0, 1fr) 272px; }
 }
 @media (max-width: 900px) {
-    .watch-editor { height: auto; min-height: 100dvh; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: 54dvh minmax(400px, 60dvh); overflow: visible; }
+    .watch-editor {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: 54dvh minmax(0, 1fr);
+    }
     .watch-sidebar { grid-row: 2; border-top: 1px solid var(--border); }
     .element-sidebar { grid-column: 2; }
-    /* The page must keep scrolling after a pane reaches its edge. */
-    .watch-editor[data-page="editor"] :is(.sidebar-dock, .sidebar-scroll, .layers-scroll, .watch-workspace) {
+    /* A pane can hand scrolling off to its own dock when the dock overflows. */
+    .sidebar-dock :is(.sidebar-scroll, .layers-scroll) {
         overscroll-behavior-y: auto;
     }
 }
 @media (max-width: 520px) {
-    .watch-editor { display: flex; flex-direction: column; }
-    .watch-sidebar { flex: none; max-height: 65dvh; }
+    .watch-editor {
+        display: flex;
+        flex-direction: column;
+    }
+    .watch-sidebar { flex: 1; }
     .element-sidebar { border-left: 0; }
     .sidebar-scroll { flex: 1 1 auto; }
 }

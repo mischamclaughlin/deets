@@ -144,7 +144,11 @@
     .workspace-snap:not([aria-expanded="true"], [aria-pressed="true"], :disabled):hover { background: var(--hover); }
 }
 @media (max-width: 900px) {
-    .watch-workspace { grid-column: 1 / -1; grid-row: 1; }
+    .watch-workspace {
+        grid-column: 1 / -1;
+        grid-row: 1;
+        grid-template-rows: auto minmax(100px, 1fr) auto;
+    }
     .watch-stage-content { padding: 16px; }
     .watch-device-frame { inset: 16px; }
     .watch-stage .watch { width: min(100cqw - 32px, 100cqh - 32px, 640px); }
@@ -153,7 +157,7 @@
     .watch-device-artwork, .watch-stage .watch-device-frame .watch, .watch-stage::before { transition: none; }
 }
 @media (max-width: 520px) {
-    .watch-workspace { order: -1; height: 65dvh; min-height: 460px; }
+    .watch-workspace { order: -1; flex: 0 0 46dvh; }
     .watch-stage::before { border-radius: 12px; }
 }
 @media (max-width: 420px) {

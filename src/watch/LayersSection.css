@@ -92,7 +92,6 @@
 .layers-divider:is(:hover, :focus-visible, :active)::after { background: var(--accent-text); }
 .layers-divider:focus-visible { outline: 2px solid var(--accent-text); outline-offset: -2px; }
 @media (max-width: 520px) {
-    .element-sidebar { height: 65dvh; }
-    .element-sidebar[data-collapsed="true"] { height: auto; }
+    .element-sidebar[data-collapsed="true"] { flex: none; }
     .layers-pane-header, .layers-search-bar { padding-inline: 8px; }
 }
