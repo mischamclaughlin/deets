@@ -5,6 +5,14 @@ import type { EditorLayout } from "./editor-layout.ts";
 import type { GridSettings } from "./grid.ts";
 import { preparedMapping, rememberMapping } from "./mapping-cache.ts";
 
+export class UploadedFontUnavailable extends Error {
+    readonly family: string;
+    constructor(message: string, family: string) {
+        super(message);
+        this.family = family;
+    }
+}
+
 async function post<T>(
     path: string,
     payload: unknown,
@@ -17,10 +25,11 @@ async function post<T>(
         signal,
     });
     if (!response.ok) {
-        const error = (await response.json()) as { error?: string };
-        throw new Error(
-            error.error ?? "The Garmin operation could not complete.",
-        );
+        const error = (await response.json()) as { error?: string; missingFont?: string };
+        const message = error.error ?? "The Garmin operation could not complete.";
+        if (typeof error.missingFont === "string" && /^upload:[a-f0-9]{64}$/.test(error.missingFont))
+            throw new UploadedFontUnavailable(message, error.missingFont);
+        throw new Error(message);
     }
     const result = await response.json();
     if (!(payload && typeof payload === "object" && "preview" in payload) && result && typeof result === "object" && "mapping" in result && "scene" in result &&
@@ -132,13 +141,14 @@ export async function sendWirelessDesign(
 export const setTypography = (scene: Scene, elementId: string, typography: Typography, signal?: AbortSignal) =>
     post<WatchMapping>("typography", { scene, elementId, typography }, signal);
 
-export async function uploadFont(file: File): Promise<{ id: string; name: string }> {
+export async function uploadFont(file: File, signal?: AbortSignal): Promise<{ id: string; name: string }> {
     if (!/\.(ttf|otf)$/i.test(file.name) || file.size > 5 * 1024 * 1024)
         throw new Error("Choose a TTF or OTF font up to 5 MB.");
     const response = await fetch("/api/garmin/font", {
         method: "POST",
         headers: { "Content-Type": "application/octet-stream", "X-Font-Name": encodeURIComponent(file.name) },
         body: file,
+        signal,
     });
     if (!response.ok) {
         const result = await response.json() as { error?: string };

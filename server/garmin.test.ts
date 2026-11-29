@@ -817,6 +817,20 @@ test("font refresh upgrades the initial scene and keeps strict scene-only reques
     assert.equal((await requestApi("/api/garmin/refresh-fonts", [], { origin: "https://attacker.example" })).status, 403);
 });
 
+test("font refresh identifies the exact uploaded family when its source is unavailable", async () => {
+    const family = `upload:${randomBytes(32).toString("hex")}`;
+    const saved = { ...scene, fontFamily: family, elements: [{
+        ...scene.elements[0],
+        font: `generated:${randomBytes(32).toString("hex")}`,
+        typography: { family, size: 60, thickness: 0, width: 100, letterSpacing: 1 },
+    }] };
+    const result = await requestApi("/api/garmin/refresh-fonts", [Buffer.from(JSON.stringify({ scene: saved }))],
+        { "content-type": "application/json" });
+    assert.equal(result.status, 400);
+    assert.equal(result.body.missingFont, family);
+    assert.match(String(result.body.error), /Re-upload the original font/);
+});
+
 test("manual text boxes retain independent dimensions and can return to automatic fitting", async () => {
     const headers = { "content-type": "application/json" };
     const manual = { ...scene, elements: scene.elements.map((element) => ({ ...element, boxSizing: "fixed" as const, width: 180, height: 40 })) };
