@@ -11,7 +11,6 @@ export type CollapsedLayers = Partial<Record<LayerCategory, boolean>>;
 const heightPreference = "deets.layers-height";
 const defaultHeight = 248;
 const minimumHeight = 152;
-const inspectorSpace = 130;
 
 function readHeight() {
     try {
@@ -22,10 +21,13 @@ function readHeight() {
     }
 }
 
-export function LayersSection({ view, onViewChange, elements, guides, collapsed, setCollapsed, expanded, onToggle, resizable }: {
+export function LayersSection({ view, onViewChange, elements, guides, collapsed, setCollapsed, expanded, onToggle, resizeEdge, dockHeight, reservedHeight, grip }: {
     expanded: boolean;
     onToggle: () => void;
-    resizable: boolean;
+    resizeEdge?: "top" | "bottom";
+    dockHeight: number;
+    reservedHeight: number;
+    grip: ReactNode;
     view: LayersView;
     onViewChange: (view: LayersView) => void;
     elements: (search: readonly string[]) => ReactNode;
@@ -34,32 +36,19 @@ export function LayersSection({ view, onViewChange, elements, guides, collapsed,
     setCollapsed: Dispatch<SetStateAction<CollapsedLayers>>;
 }) {
     const id = useId();
-    const pane = useRef<HTMLElement>(null);
     const scroll = useRef<HTMLDivElement>(null);
     const searchInput = useRef<HTMLInputElement>(null);
     const drag = useRef<{ pointerId: number; y: number; height: number; requestedHeight: number } | null>(null);
     const [requestedHeight, setRequestedHeight] = useState(readHeight);
-    const [availableHeight, setAvailableHeight] = useState(defaultHeight + inspectorSpace);
     const [query, setQuery] = useState("");
     const search = useMemo(() => layerSearchTerms(query), [query]);
-
-    useLayoutEffect(() => {
-        const sidebar = pane.current?.closest<HTMLElement>(".element-sidebar");
-        if (!sidebar) return;
-        const measure = () => {
-            if (sidebar.clientHeight > 0) setAvailableHeight(sidebar.clientHeight);
-        };
-        measure();
-        const observer = new ResizeObserver(measure);
-        observer.observe(sidebar);
-        return () => observer.disconnect();
-    }, []);
 
     useLayoutEffect(() => {
         if (scroll.current) scroll.current.scrollTop = 0;
     }, [view, search]);
 
-    const max = Math.max(minimumHeight, availableHeight - inspectorSpace);
+    const max = Math.max(minimumHeight, (dockHeight || defaultHeight + reservedHeight) - reservedHeight);
+    const direction = resizeEdge === "top" ? -1 : 1;
     const clamp = (height: number) => Math.min(max, Math.max(minimumHeight, Math.round(height)));
     const height = clamp(requestedHeight);
     function saveHeight(next: number) {
@@ -75,13 +64,15 @@ export function LayersSection({ view, onViewChange, elements, guides, collapsed,
         setCollapsed((current) => ({ ...current, [category]: !current[category] }));
     }
 
-    return <>
-        <section className="layers-pane" ref={pane} id={id + "-layers"} aria-labelledby={id + "-title"} style={expanded && resizable ? { height } : undefined}>
+    const section = <section key="layers" className="layers-pane" id={id + "-layers"} aria-labelledby={id + "-title"} style={expanded && resizeEdge ? { height } : undefined}>
             <header className="layers-pane-header">
-                <h2 id={id + "-title"} className="sidebar-pane-title">
-                    <button type="button" className="sidebar-disclosure" aria-expanded={expanded}
-                        aria-controls={`${id}-body ${id}-filters`} onClick={onToggle}>Layers</button>
-                </h2>
+                <div className="sidebar-pane-heading">
+                    {grip}
+                    <h2 id={id + "-title"} className="sidebar-pane-title">
+                        <button type="button" className="sidebar-disclosure" aria-expanded={expanded}
+                            aria-controls={`${id}-body ${id}-filters`} onClick={onToggle}>Layers</button>
+                    </h2>
+                </div>
                 <div id={id + "-filters"} hidden={!expanded}>
                     <SidebarTabs id={id} label="Layer filters" active={view} onChange={onViewChange}
                         tabs={views.map((name) => ({ value: name, text: name, panel: id + "-list" }))} />
@@ -118,8 +109,8 @@ export function LayersSection({ view, onViewChange, elements, guides, collapsed,
                         onToggle={() => toggleGroup("Grid")}>{guides(search)}</LayerListGroup>
                 </div>
             </div>
-        </section>
-        <div className="layers-divider" hidden={!expanded || !resizable} role="separator" aria-label="Resize Layers section" aria-orientation="horizontal"
+        </section>;
+    const divider = <div key="divider" className="layers-divider" hidden={!expanded || !resizeEdge} role="separator" aria-label="Resize Layers section" aria-orientation="horizontal"
             aria-controls={id + "-layers"} aria-valuemin={minimumHeight} aria-valuemax={max} aria-valuenow={height}
             aria-valuetext={height + " pixels"} tabIndex={0}
             onPointerDown={(event) => {
@@ -130,7 +121,7 @@ export function LayersSection({ view, onViewChange, elements, guides, collapsed,
             }}
             onPointerMove={(event) => {
                 const start = drag.current;
-                if (start?.pointerId === event.pointerId) setRequestedHeight(clamp(start.height + event.clientY - start.y));
+                if (start?.pointerId === event.pointerId) setRequestedHeight(clamp(start.height + direction * (event.clientY - start.y)));
             }}
             onPointerUp={(event) => {
                 const start = drag.current;
@@ -140,7 +131,7 @@ export function LayersSection({ view, onViewChange, elements, guides, collapsed,
                     setRequestedHeight(start.requestedHeight);
                     return;
                 }
-                const next = clamp(start.height + event.clientY - start.y);
+                const next = clamp(start.height + direction * (event.clientY - start.y));
                 setRequestedHeight(next);
                 saveHeight(next);
             }}
@@ -160,8 +151,8 @@ export function LayersSection({ view, onViewChange, elements, guides, collapsed,
                 }
                 let next: number;
                 switch (event.key) {
-                    case "ArrowUp": next = clamp(height - 16); break;
-                    case "ArrowDown": next = clamp(height + 16); break;
+                    case "ArrowUp": next = clamp(height - direction * 16); break;
+                    case "ArrowDown": next = clamp(height + direction * 16); break;
                     case "Home": next = minimumHeight; break;
                     case "End": next = max; break;
                     default: return;
@@ -170,8 +161,8 @@ export function LayersSection({ view, onViewChange, elements, guides, collapsed,
                 if (start) return;
                 setRequestedHeight(next);
                 saveHeight(next);
-            }} />
-    </>;
+            }} />;
+    return <>{resizeEdge === "top" && divider}{section}{resizeEdge !== "top" && divider}</>;
 }
 
 function LayerListGroup({ label, hidden, collapsed, onToggle, children }: {

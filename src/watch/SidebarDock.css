@@ -1,0 +1,65 @@
+.sidebar-dock {
+    display: flex;
+    position: relative;
+    flex: 1;
+    flex-direction: column;
+    min-height: 34px;
+    overflow: auto;
+    overscroll-behavior: contain;
+}
+.sidebar-dock-pane {
+    display: flex;
+    position: relative;
+    flex: none;
+    flex-direction: column;
+    min-height: 0;
+}
+.sidebar-dock-pane:has(> .sidebar-scroll:not([hidden]), > .sidebar-pane-body:not([hidden]), > .layers-sidebar-section[data-fill="true"]) {
+    flex: 1 0 105px;
+}
+.sidebar-dock-pane + .sidebar-dock-pane { border-top: 1px solid var(--border); }
+.sidebar-dock-pane[data-drop-before]::before, .sidebar-dock-pane[data-drop-after]::after, .sidebar-dock[data-drop-end]::after {
+    content: "";
+    position: absolute;
+    z-index: 3;
+    inset-inline: 4px;
+    height: 2px;
+    border-radius: 1px;
+    background: var(--accent-text);
+    pointer-events: none;
+}
+.sidebar-dock-pane[data-drop-before]::before { inset-block-start: 0; }
+.sidebar-dock-pane[data-drop-after]::after, .sidebar-dock[data-drop-end]::after { inset-block-end: 0; }
+.sidebar-pane-heading {
+    display: flex;
+    align-items: center;
+    flex: none;
+    gap: 1px;
+}
+.sidebar-pane-heading:has(> .sidebar-pane-title > [aria-expanded="false"]) { flex: 1; }
+.sidebar-pane-grip {
+    display: grid;
+    place-items: center;
+    flex: 0 0 11px;
+    min-height: 28px;
+    padding: 0;
+    border: 0;
+    border-radius: var(--control-radius);
+    background: transparent;
+    color: var(--muted);
+    cursor: grab;
+    touch-action: none;
+}
+.sidebar-pane-grip:active { cursor: grabbing; }
+.watch-sidebar .sidebar-pane-grip:focus-visible { outline-offset: -2px; }
+.sidebar-dock .layers-pane-header {
+    padding-inline: 6px;
+}
+.sidebar-dock .sidebar-tabs { gap: 1px; padding: 1px; }
+.sidebar-dock .sidebar-tabs button { padding-inline: 3px; }
+.sidebar-dock .sidebar-disclosure { padding-inline: 3px; }
+@media (max-width: 520px) {
+    .sidebar-dock:not(:has(> .sidebar-dock-pane > .sidebar-pane-body:not([hidden]), > .sidebar-dock-pane > .sidebar-scroll:not([hidden]), > .sidebar-dock-pane > .layers-sidebar-section[data-fill="true"])) { flex: none; }
+}
+.sidebar-dock .document-pane-header { padding-inline: 4px; }
+.sidebar-dock .document-pane-header .sidebar-tabs button { padding-inline: 2px; }

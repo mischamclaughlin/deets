@@ -1,3 +1,7 @@
+import { createPortal } from "react-dom";
+import { SidebarPaneGrip } from "./SidebarPaneGrip.tsx";
+import { panePosition } from "./sidebar-layout.ts";
+import { useSidebarDock } from "./useSidebarDock.ts";
 import { SettingsGroup, type DisclosureState } from "./SettingsGroup.tsx";
 import { HelpTooltip } from "./HelpTooltip.tsx";
 import { EditorTooltips } from "./EditorTooltips.tsx";
@@ -99,6 +103,8 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     useLayoutEffect(() => {
         if (fontsReady) rememberActiveDesign(savedDesignId);
     }, [fontsReady, savedDesignId]);
+    const { layout: sidebarLayout, mounts: paneMounts, heights: dockHeights, grip: paneGrip, message: dockMessage,
+        attachLeft, attachRight, dropEnd } = useSidebarDock();
     const [documentExpanded, setDocumentExpanded] = useState(true);
     const [sidebarView, setSidebarView] = useState<"elements" | "styles" | "canvas">("elements");
     const [settingsOpen, setSettingsOpen] = useState<Partial<Record<SettingsGroupId, boolean>>>({ grid: false });
@@ -213,6 +219,14 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
             },
         };
     }
+    const expandedPanes = { document: documentExpanded, layers: layersExpanded, inspector: inspectorExpanded };
+    const layersPosition = panePosition(sidebarLayout, "layers");
+    const layersSide = sidebarLayout[layersPosition.side];
+    const hasLayersPeer = layersSide.some((pane) => pane !== "layers" && expandedPanes[pane]);
+    const layersResizeEdge = !hasLayersPeer ? undefined
+        : layersSide.slice(layersPosition.index + 1).some((pane) => expandedPanes[pane]) ? "bottom" : "top";
+    const layersReservedHeight = layersSide.reduce((height, pane) =>
+        height + (pane === "layers" ? 0 : expandedPanes[pane] ? 130 : 42), 0);
     const savedName = saveFeedback?.revision === revision && saveFeedback.savedRevision === savedRevision && !hasUnsavedChanges
         ? saveFeedback.name : undefined;
     const documentNotice = revision === 0 ? resumeError : "";
@@ -241,7 +255,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 clearSelection();
                 event.currentTarget.focus({ preventScroll: true });
             }}>
-            <aside className={page === "editor" ? "watch-sidebar" : "watch-sidebar design-navigation"} aria-label={page === "editor" ? "Watch face settings" : "Design navigation"}>
+            <aside className={page === "editor" ? "watch-sidebar" : "watch-sidebar design-navigation"} aria-label={page === "editor" ? "Left sidebar" : "Design navigation"}>
                 <header className="editor-toolbar sidebar-header">
                     <DesignFilePanel scene={scene} grid={grid} layout={layout} disabled={!fontsReady || !!fontError}
                         savedDesignId={savedDesignId} savedRevision={savedRevision} hasUnsavedChanges={hasUnsavedChanges} page={page}
@@ -250,88 +264,9 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                         onBrowse={() => showPage("designs")} onBrowseDrafts={() => showPage("drafts")} />
                     {themeControl}
                 </header>
-                <header className="editor-toolbar document-pane-header" hidden={page !== "editor"}>
-                    <h2 className="sidebar-pane-title">
-                        <button type="button" className="sidebar-disclosure" aria-expanded={documentExpanded}
-                            aria-controls="document-tabs document-settings" onClick={() => setDocumentExpanded((open) => !open)}>Document</button>
-                    </h2>
-                    <div id="document-tabs" hidden={!documentExpanded}>
-                        <SidebarTabs id="document" label="Document view" active={sidebarView} onChange={setSidebarView} tabs={[
-                            { value: "elements", text: "Elements", panel: "sidebar-elements" },
-                            { value: "styles", text: "Styles", panel: "sidebar-styles", tooltip: "Set a shared look with fonts and reusable presets." },
-                            { value: "canvas", text: "Canvas", panel: "sidebar-canvas" },
-                        ]} />
-                    </div>
-                </header>
-                {page === "editor" && (savedName || documentNotice || draftRecovery.storageError) && <div className="document-notices">
-                    {savedName && <p className="typography-status" role="status">Saved {savedName} to your designs.</p>}
-                    {documentNotice && <p className="typography-status" role="alert">{documentNotice}</p>}
-                    {draftRecovery.storageError && <p className="typography-status" role="alert">{draftRecovery.storageError}</p>}
-                </div>}
                 {page !== "editor" && <button type="button" className="collection-back" onClick={() => returnToEditor(page)}>Back to editor</button>}
-                <div className="sidebar-scroll" id="document-settings" key={revision} hidden={page !== "editor" || !documentExpanded} inert={!fontsReady || page !== "editor"}>
-                    {!fontsReady && <p className="typography-status" role="status">Preparing fonts…</p>}
-                    {fontError && <>
-                        <p className="typography-status" role="alert">{fontError}</p>
-                        <button type="button" className="font-upload" onClick={() => {
-                            setFontError(undefined);
-                            setFontsReady(false);
-                        }}>Retry fonts</button>
-                    </>}
-                    <div id="sidebar-elements" role="tabpanel" aria-labelledby="document-tab-elements" hidden={sidebarView !== "elements"}>
-                        <LibraryPanel scene={scene} onSelect={setSelectedId} onSceneChange={setScene} />
-                    </div>
-                    <div id="sidebar-styles" role="tabpanel" aria-labelledby="document-tab-styles" hidden={sidebarView !== "styles"}>
-                        <SettingsGroup title="Watch font" {...disclosure("font")}>
-                            <WatchFontPanel scene={scene} onSceneChange={setScene} uploads={uploads} onUpload={rememberFont} />
-                        </SettingsGroup>
-                        <SettingsGroup title="Text presets" {...disclosure("textPresets")}>
-                            <TextPresetsPanel scene={scene} elementId={selectedId} onSceneChange={setScene} />
-                        </SettingsGroup>
-                        <SettingsGroup title="Colour presets" {...disclosure("colourPresets")}>
-                            <ColourPresetsPanel scene={scene} elementId={selectedId} onSceneChange={setScene} />
-                        </SettingsGroup>
-                    </div>
-                    <div id="sidebar-canvas" role="tabpanel" aria-labelledby="document-tab-canvas" hidden={sidebarView !== "canvas"}>
-                        <SettingsGroup title="Target watch" {...disclosure("targetWatch")}>
-                            <TargetWatchPanel document={document} onChange={(next) => { setDocument(next); clearSelection(); }} />
-                        </SettingsGroup>
-                        <SettingsGroup title="Watch background" {...disclosure("background")}>
-                            <WatchBackgroundPanel scene={scene} onSceneChange={setScene} />
-                        </SettingsGroup>
-                        <SettingsGroup title="Circumference" {...disclosure("circumference")}>
-                            <div className="control-heading">
-                                <label htmlFor="edge-inset">Edge clearance</label>
-                                <SliderValue label="Edge clearance" value={inset} min={0} max={size / 2 - 1}
-                                    onChange={(value) => setScene((current) => ({ ...current, edgeInset: value }))} />
-                            </div>
-                            <input
-                                id="edge-inset"
-                                type="range"
-                                min={0}
-                                max={size / 2 - 1}
-                                step={1}
-                                value={inset}
-                                onChange={(event) => setScene((current) => ({
-                                    ...current,
-                                    edgeInset: Number(event.target.value),
-                                }))}
-                                aria-describedby="canvas-dimensions"
-                            />
-                            <label className="guide-toggle">
-                                <input
-                                    type="checkbox"
-                                    checked={showCircumference}
-                                    onChange={(event) => setShowCircumference(event.target.checked)}
-                                />
-                                Show circumference guide
-                            </label>
-                        </SettingsGroup>
-                        <SettingsGroup title="Grid" {...disclosure("grid")}>
-                            <GridSettingsPanel grid={grid} onChange={setGrid} canAddLine={canAddLine} onAddLine={addGuide} />
-                        </SettingsGroup>
-                    </div>
-                </div>
+                <div className="sidebar-dock" ref={attachLeft} data-sidebar-side="left"
+                    data-drop-end={dropEnd === "left" ? "" : undefined} hidden={page !== "editor"} />
             </aside>
             <WatchWorkspace
                 hidden={page !== "editor"}
@@ -400,19 +335,117 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     requestAnimationFrame(() => editor.current?.focus({ preventScroll: true }));
                 }} />}
             {page === "drafts" && <DraftsPage drafts={draftRecovery} ready={fontsReady && !fontError} />}
-            <aside className="watch-sidebar element-sidebar" data-collapsed={!layersExpanded && !inspectorExpanded} aria-label="Element settings" hidden={page !== "editor"}>
-                <div className="layers-sidebar-section" data-fill={layersExpanded && !inspectorExpanded} inert={!fontsReady || page !== "editor"}>
+            <aside className="watch-sidebar element-sidebar" data-collapsed={!sidebarLayout.right.some((pane) => expandedPanes[pane])}
+                aria-label="Right sidebar" hidden={page !== "editor"}>
+                <div className="sidebar-dock" ref={attachRight} data-sidebar-side="right" data-drop-end={dropEnd === "right" ? "" : undefined} />
+            </aside>
+            {createPortal(<>
+                <header className="editor-toolbar document-pane-header" hidden={page !== "editor"}>
+                    <div className="sidebar-pane-heading">
+                        <SidebarPaneGrip pane="document" {...paneGrip("document")} />
+                        <h2 className="sidebar-pane-title">
+                            <button type="button" className="sidebar-disclosure" aria-expanded={documentExpanded}
+                                aria-controls="document-tabs document-settings" onClick={() => setDocumentExpanded((open) => !open)}>Document</button>
+                        </h2>
+                    </div>
+                    <div id="document-tabs" hidden={!documentExpanded}>
+                        <SidebarTabs id="document" label="Document view" active={sidebarView} onChange={setSidebarView} tabs={[
+                            { value: "elements", text: "Elements", panel: "sidebar-elements" },
+                            { value: "styles", text: "Styles", panel: "sidebar-styles", tooltip: "Set a shared look with fonts and reusable presets." },
+                            { value: "canvas", text: "Canvas", panel: "sidebar-canvas" },
+                        ]} />
+                    </div>
+                </header>
+                {page === "editor" && (savedName || documentNotice || draftRecovery.storageError) && <div className="document-notices">
+                    {savedName && <p className="typography-status" role="status">Saved {savedName} to your designs.</p>}
+                    {documentNotice && <p className="typography-status" role="alert">{documentNotice}</p>}
+                    {draftRecovery.storageError && <p className="typography-status" role="alert">{draftRecovery.storageError}</p>}
+                </div>}
+                <div className="sidebar-scroll" id="document-settings" key={revision} hidden={page !== "editor" || !documentExpanded} inert={!fontsReady || page !== "editor"}>
+                    {!fontsReady && <p className="typography-status" role="status">Preparing fonts…</p>}
+                    {fontError && <>
+                        <p className="typography-status" role="alert">{fontError}</p>
+                        <button type="button" className="font-upload" onClick={() => {
+                            setFontError(undefined);
+                            setFontsReady(false);
+                        }}>Retry fonts</button>
+                    </>}
+                    <div id="sidebar-elements" role="tabpanel" aria-labelledby="document-tab-elements" hidden={sidebarView !== "elements"}>
+                        <LibraryPanel scene={scene} onSelect={setSelectedId} onSceneChange={setScene} />
+                    </div>
+                    <div id="sidebar-styles" role="tabpanel" aria-labelledby="document-tab-styles" hidden={sidebarView !== "styles"}>
+                        <SettingsGroup title="Watch font" {...disclosure("font")}>
+                            <WatchFontPanel scene={scene} onSceneChange={setScene} uploads={uploads} onUpload={rememberFont} />
+                        </SettingsGroup>
+                        <SettingsGroup title="Text presets" {...disclosure("textPresets")}>
+                            <TextPresetsPanel scene={scene} elementId={selectedId} onSceneChange={setScene} />
+                        </SettingsGroup>
+                        <SettingsGroup title="Colour presets" {...disclosure("colourPresets")}>
+                            <ColourPresetsPanel scene={scene} elementId={selectedId} onSceneChange={setScene} />
+                        </SettingsGroup>
+                    </div>
+                    <div id="sidebar-canvas" role="tabpanel" aria-labelledby="document-tab-canvas" hidden={sidebarView !== "canvas"}>
+                        <SettingsGroup title="Target watch" {...disclosure("targetWatch")}>
+                            <TargetWatchPanel document={document} onChange={(next) => { setDocument(next); clearSelection(); }} />
+                        </SettingsGroup>
+                        <SettingsGroup title="Watch background" {...disclosure("background")}>
+                            <WatchBackgroundPanel scene={scene} onSceneChange={setScene} />
+                        </SettingsGroup>
+                        <SettingsGroup title="Circumference" {...disclosure("circumference")}>
+                            <div className="control-heading">
+                                <label htmlFor="edge-inset">Edge clearance</label>
+                                <SliderValue label="Edge clearance" value={inset} min={0} max={size / 2 - 1}
+                                    onChange={(value) => setScene((current) => ({ ...current, edgeInset: value }))} />
+                            </div>
+                            <input
+                                id="edge-inset"
+                                type="range"
+                                min={0}
+                                max={size / 2 - 1}
+                                step={1}
+                                value={inset}
+                                onChange={(event) => setScene((current) => ({
+                                    ...current,
+                                    edgeInset: Number(event.target.value),
+                                }))}
+                                aria-describedby="canvas-dimensions"
+                            />
+                            <label className="guide-toggle">
+                                <input
+                                    type="checkbox"
+                                    checked={showCircumference}
+                                    onChange={(event) => setShowCircumference(event.target.checked)}
+                                />
+                                Show circumference guide
+                            </label>
+                        </SettingsGroup>
+                        <SettingsGroup title="Grid" {...disclosure("grid")}>
+                            <GridSettingsPanel grid={grid} onChange={setGrid} canAddLine={canAddLine} onAddLine={addGuide} />
+                        </SettingsGroup>
+                    </div>
+                </div>
+            </>, paneMounts.document)}
+            {createPortal(
+                <div className="layers-sidebar-section" data-fill={layersExpanded && !hasLayersPeer} inert={!fontsReady || page !== "editor"}>
                     <LayersSection expanded={layersExpanded} onToggle={() => setLayersExpanded((open) => !open)}
-                        resizable={inspectorExpanded} view={layersView} onViewChange={setLayersView} collapsed={collapsedLayers} setCollapsed={setCollapsedLayers}
+                        resizeEdge={layersResizeEdge} dockHeight={dockHeights[layersPosition.side]} reservedHeight={layersReservedHeight}
+                        grip={<SidebarPaneGrip pane="layers" {...paneGrip("layers")} />}
+                        view={layersView} onViewChange={setLayersView} collapsed={collapsedLayers} setCollapsed={setCollapsedLayers}
                         elements={(search) => <ElementsPanel key={revision} search={search} scene={scene} layout={layout} onLayoutChange={setLayout} selectedId={selectedId}
                             selectedIds={selectedIds} onSelect={setSelectedMember} onSceneChange={setScene} />}
                         guides={(search) => <GuideLayers search={search} guides={guides} selectedIds={selectedGridLines} onSelect={selectGuideFromLayers} />} />
-                </div>
+                </div>,
+                paneMounts.layers,
+            )}
+            {createPortal(<>
                 <header className="editor-toolbar inspector-header">
-                    <h2 className="sidebar-pane-title">
-                        <button type="button" className="sidebar-disclosure" aria-expanded={inspectorExpanded}
-                            aria-controls="inspector-body inspector-tabs" onClick={() => setInspectorExpanded((open) => !open)}>Inspector</button>
-                    </h2>
+                    <div className="sidebar-pane-heading">
+                        <SidebarPaneGrip pane="inspector" {...paneGrip("inspector")} />
+                        <h2 className="sidebar-pane-title">
+                            <button type="button" className="sidebar-disclosure" aria-expanded={inspectorExpanded}
+                                aria-controls="inspector-body inspector-tabs" onClick={() => setInspectorExpanded((open) => !open)}>Inspector</button>
+                        </h2>
+                    </div>
                     <div id="inspector-tabs" hidden={!inspectorExpanded} inert={!fontsReady}>
                         <SidebarTabs id="inspector" label="Inspector view" active={inspectorView} onChange={setInspectorView} tabs={[
                             { value: "selection", text: selectionTab, panel: "inspector-selection", tooltip: selectedGridAreas?.length
@@ -463,7 +496,8 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                         </h2></div>}
                     </div>
                 </div>
-            </aside>
+            </>, paneMounts.inspector)}
+            <p className="layers-announcement" role="status">{dockMessage}</p>
             <EditorTooltips editor={editor} />
         </div>
     );
