@@ -16,7 +16,7 @@ export function DraftsPage({ drafts, ready }: {
             {recovery.drafts.length > 0 ? <ul className="saved-designs-grid" aria-label="Recovery drafts">
                 {recovery.drafts.map((draft) => {
                     const name = draft.document.scene.name;
-                    return <li key={draft.id} className="saved-design-card">
+                    return <li key={draft.revision === undefined ? draft.id : `${draft.id}.${draft.revision}`} className="saved-design-card">
                         <div>
                             <h3>{name}</h3>
                             <time className="saved-design-card-meta" dateTime={draft.updatedAt}>{new Date(draft.updatedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</time>
@@ -25,7 +25,7 @@ export function DraftsPage({ drafts, ready }: {
                             <button type="button" className="design-primary" disabled={!ready || busy}
                                 aria-label={`Restore draft ${name}`} onClick={() => void restore(draft)}>Restore draft</button>
                             <button type="button" disabled={busy} aria-label={`Discard draft ${name}`}
-                                onClick={() => discard(draft.id)}>Discard draft</button>
+                                onClick={() => discard(draft)}>Discard draft</button>
                         </div>
                     </li>;
                 })}

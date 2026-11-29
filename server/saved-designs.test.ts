@@ -47,7 +47,7 @@ test('updates retain identity and other records while Save as creates an indepen
     const copy = await saveDesign(updated.document, undefined, storage);
     assert.notEqual(copy.id, first.id);
     assert.equal(listSavedDesigns(storage).designs.length, 3);
-    deleteSavedDesign(first.id, storage);
+    await deleteSavedDesign(updated, storage);
     assert.equal(listSavedDesigns(storage).designs.length, 2);
     await assert.rejects(saveDesign(updated.document, identity(first), storage), /deleted in another tab/);
 });
@@ -69,7 +69,8 @@ test('corrupt records remain intact and cannot be silently overwritten', async (
     await assert.rejects(saveDesign(document(), { savedDesignId: 'broken' }, storage), /stored data has been kept/);
     assert.equal(storage.getItem(key), '{');
     storage.setItem('another-app', '{');
-    deleteSavedDesign('broken', storage);
+    await assert.rejects(deleteSavedDesign({ id: 'broken', revision: 'unknown' }, storage), /stored data has been kept/);
+    assert.equal(storage.getItem(key), '{');
     assert.deepEqual(listSavedDesigns(storage).designs, [healthy]);
     assert.equal(storage.getItem('another-app'), '{');
 });
@@ -101,7 +102,7 @@ test('blocked browser storage and invalid record identifiers fail clearly', asyn
     const storage = new MemoryStorage();
     storage.getItem = () => { throw new DOMException('Blocked', 'SecurityError'); };
     await assert.rejects(saveDesign(document(), { savedDesignId: 'existing' }, storage), /unavailable in this browser/);
-    assert.throws(() => deleteSavedDesign('../other-app', storage), /valid saved design/);
+    await assert.rejects(deleteSavedDesign({ id: '../other-app', revision: 'unknown' }, storage), /valid saved design/);
 });
 
 test('undoing a library open restores the saved identity with its document', async () => {
@@ -162,4 +163,26 @@ test('overlapping updates serialise the revision check and write under the same 
     assert.equal(conflicts.length, 1);
     assert.match(conflicts[0].reason.message, /Save a copy/);
     assert.deepEqual(listSavedDesigns(storage).designs, [saved[0].value]);
+});
+
+test('a delete confirmed against an older revision preserves a newer save queued under the same lock', async () => {
+    const storage = new MemoryStorage();
+    const base = await saveDesign(document(), {}, storage);
+    const key = savedDesignPrefix + base.id;
+    let markHeld!: () => void;
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { markHeld = resolve; });
+    const released = new Promise<void>((resolve) => { release = resolve; });
+    const blocker = navigator.locks.request(key, () => {
+        markHeld();
+        return released;
+    });
+    await held;
+    const update = saveDesign({ ...base.document, scene: { ...base.document.scene, name: 'Newer save' } }, identity(base), storage);
+    const deletion = assert.rejects(deleteSavedDesign(base, storage), /changed or was deleted in another tab/);
+    release();
+    await blocker;
+    const updated = await update;
+    await deletion;
+    assert.deepEqual(listSavedDesigns(storage).designs, [updated]);
 });

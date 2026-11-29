@@ -95,7 +95,7 @@ export async function saveDesign(document: DesignDocument, identity: SavedIdenti
     // localStorage cannot compare and replace atomically across tabs on its own.
     if (!globalThis.navigator?.locks)
         throw new Error('This browser cannot safely update a shared design. Choose Save a copy or Download editable design.');
-    return navigator.locks.request(key, { signal }, () => {
+    return navigator.locks.request(key, { signal }, async () => {
         const latest = readSavedDesign(id, target);
         if (!latest || latest.revision !== identity.savedRevision)
             throw new Error('The saved design changed or was deleted in another tab. Your edits are still here. Choose Save a copy to keep them.');
@@ -120,8 +120,16 @@ export function rememberActiveDesign(id?: string) {
     } catch { /* Browser storage may be disabled. File backups remain available. */ }
 }
 
-export function deleteSavedDesign(id: string, storage?: DesignStorage): void {
+export async function deleteSavedDesign({ id, revision }: Pick<SavedDesign, 'id' | 'revision'>,
+    storage?: DesignStorage): Promise<void> {
     const target = resolveStorage(storage);
     const key = recordKey(id);
-    storageOperation(() => target.removeItem(key));
+    if (!globalThis.navigator?.locks)
+        throw new Error('This browser cannot safely delete a shared design.');
+    await navigator.locks.request(key, async () => {
+        const latest = readSavedDesign(id, target);
+        if (!latest || latest.revision !== revision)
+            throw new Error('The saved design changed or was deleted in another tab. Review the saved designs before trying again.');
+        storageOperation(() => target.removeItem(key));
+    });
 }

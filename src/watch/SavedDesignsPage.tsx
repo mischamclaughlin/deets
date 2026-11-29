@@ -20,7 +20,9 @@ export function SavedDesignsPage({ onBack, onOpen }: {
     const [library, setLibrary] = useState(readLibrary);
     const [query, setQuery] = useState('');
     const [opening, setOpening] = useState<string>();
-    const [confirmDelete, setConfirmDelete] = useState<string>();
+    const [confirmDelete, setConfirmDelete] = useState<SavedDesign>();
+    const [deleting, setDeleting] = useState(false);
+    const [deleteError, setDeleteError] = useState('');
     const [message, setMessage] = useState('');
     const request = useRef<AbortController | undefined>(undefined);
     useLayoutEffect(() => () => request.current?.abort(), []);
@@ -48,14 +50,20 @@ export function SavedDesignsPage({ onBack, onOpen }: {
         }
     }
 
-    function remove(design: SavedDesign) {
+    async function remove(design: SavedDesign) {
+        setDeleting(true);
+        setDeleteError('');
+        setMessage('');
         try {
-            deleteSavedDesign(design.id);
+            await deleteSavedDesign(design);
             setLibrary(readLibrary());
-            setConfirmDelete(undefined);
             setMessage(`Deleted ${design.name}.`);
         } catch (failure) {
-            setLibrary((current) => ({ ...current, error: failure instanceof Error ? failure.message : 'The design could not be deleted.' }));
+            setLibrary(readLibrary());
+            setDeleteError(failure instanceof Error ? failure.message : 'The design could not be deleted.');
+        } finally {
+            setConfirmDelete(undefined);
+            setDeleting(false);
         }
     }
 
@@ -63,6 +71,7 @@ export function SavedDesignsPage({ onBack, onOpen }: {
         count={`${library.designs.length} ${library.designs.length === 1 ? 'design' : 'designs'}`}>
         <label className="saved-designs-search"><span>Search designs</span><input type="search" placeholder="Find a design…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
         {library.error && <div className="saved-designs-feedback" role="alert"><p>{library.error}</p><button type="button" onClick={() => setLibrary(readLibrary())}>Retry</button></div>}
+        {deleteError && <p className="saved-designs-feedback" role="alert">{deleteError}</p>}
         {message && <p className="saved-designs-feedback" role="status">{message}</p>}
         {matches.length > 0 ? <ul className="saved-designs-grid" aria-label="Saved designs">
             {matches.map((design) => {
@@ -77,11 +86,11 @@ export function SavedDesignsPage({ onBack, onOpen }: {
                             <time dateTime={design.updatedAt}>Saved {new Date(design.updatedAt).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' })}</time>
                         </div>
                     </div>
-                    {confirmDelete === design.id ? <div className="saved-design-delete-confirm"><p>Delete this saved design?</p><div className="saved-design-card-actions">
-                        <button type="button" className="design-danger" disabled={!!opening} onClick={() => remove(design)}>Delete</button>
-                        <button type="button" onClick={() => setConfirmDelete(undefined)}>Keep design</button></div></div>
-                        : <div className="saved-design-card-actions"><button type="button" className="design-primary" disabled={!!opening} onClick={() => void open(design)} aria-label={`Open ${design.name}`}>{opening === design.id ? 'Opening…' : 'Open design'}</button>
-                            <button type="button" disabled={!!opening} onClick={() => setConfirmDelete(design.id)} aria-label={`Delete ${design.name}`}>Delete</button></div>}
+                    {confirmDelete?.id === design.id ? <div className="saved-design-delete-confirm"><p>Delete {confirmDelete.name}?</p><div className="saved-design-card-actions">
+                        <button type="button" className="design-danger" disabled={!!opening || deleting} onClick={() => void remove(confirmDelete)}>Delete</button>
+                        <button type="button" disabled={deleting} onClick={() => setConfirmDelete(undefined)}>Keep design</button></div></div>
+                        : <div className="saved-design-card-actions"><button type="button" className="design-primary" disabled={!!opening || deleting} onClick={() => void open(design)} aria-label={`Open ${design.name}`}>{opening === design.id ? 'Opening…' : 'Open design'}</button>
+                            <button type="button" disabled={!!opening || deleting} onClick={() => { setDeleteError(''); setConfirmDelete(design); }} aria-label={`Delete ${design.name}`}>Delete</button></div>}
                 </li>;
             })}
         </ul> : !library.error && <div className="saved-designs-empty">
