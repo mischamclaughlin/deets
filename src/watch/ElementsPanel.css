@@ -39,13 +39,25 @@
 .layer-list .element-choice[aria-pressed="true"] { box-shadow: none; background: transparent; }
 .layer-list .element-symbol { width: 16px; }
 .layer-list :is(.element-name, .element-format, .layer-group-name) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.layer-list .layer-group-name { max-width: 25%; }
+.layer-list .layer-group-name {
+    align-self: center;
+    max-width: 25%;
+    min-height: 22px;
+    padding: 1px 5px;
+    border: 1px solid var(--border);
+    border-radius: var(--control-radius);
+    background: var(--surface);
+    color: var(--muted);
+    font: inherit;
+    font-size: 10px;
+    cursor: pointer;
+}
 .layer-handle { touch-action: none; flex: 0 0 20px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 3px; background: transparent; color: var(--muted); cursor: grab; }
 .layer-handle:active { cursor: grabbing; }
 .layer-handle:disabled { cursor: default; opacity: 0.5; }
 .layer-handle svg { width: 10px; height: 15px; fill: currentColor; }
 .layer-list .layer-lock { display: grid; place-items: center; flex: 0 0 24px; min-height: 24px; margin: 0 1px 0 0; padding: 0; }
-.watch-sidebar .layer-list :is(.element-choice, .layer-handle, .layer-lock):focus-visible { outline-offset: -2px; }
+.watch-sidebar .layer-list :is(.element-choice, .layer-handle, .layer-lock, .layer-group-name):focus-visible { outline-offset: -2px; }
 @media (hover: hover) {
     .layer-list .layer-row:not([data-selected="true"]):hover { background: var(--hover); }
     .watch-sidebar .layer-list .element-choice:hover { background: transparent; color: var(--text); }

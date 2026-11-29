@@ -96,6 +96,8 @@ for productId: UInt16 in [4313, 4433] {
     product.appendLittleEndian(UInt16(375))
     try link.receive([channel] + GfdiFraming.frame(GfdiMessage(5024, payload: product)), fragmentSize: 64)
     try link.receive([channel] + GfdiFraming.frame(GfdiMessage(5050, payload: [0])), fragmentSize: 64)
+    check(writes.contains([channel] + GfdiFraming.frame(GfdiMessage(5050, payload: [1, 8]))),
+          "The host did not advertise the SYNC capability before transfer")
     check(identity == nil, "The host signalled readiness before the watch acknowledged file capabilities")
     try link.receive([channel] + GfdiFraming.frame(ack(5031, data: [0])), fragmentSize: 64)
     check(identity == WatchIdentity(product: productId, unit: 35124, firmware: "23.16"), "The watch identity changed during the handshake")

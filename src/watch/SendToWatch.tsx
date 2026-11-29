@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
-import type { Scene } from '../../shared/scene.ts';
 import { bluetoothProducts } from '../../shared/wireless-sync.ts';
 import type { NearbyWatch, RememberedWatch, WirelessEvent } from '../../shared/wireless-sync.ts';
 import { discoverWatches, listWirelessFaces, sendWirelessDesign } from './api.ts';
+import type { DesignDocument } from './design-file.ts';
 import { watchNames } from './watch-names.ts';
 import { FileActionFeedback } from './FileActionFeedback.tsx';
 import './SendToWatch.css';
@@ -24,15 +24,14 @@ function storedWatch(): RememberedWatch | undefined {
     } catch { /* Browser storage may be disabled. */ }
 }
 
-export function SendToWatch({ scene, disabled, onChooseTarget }: {
-    scene: Scene;
+export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: DesignDocument & {
     disabled: boolean;
     onChooseTarget: () => void;
 }) {
     const dialogue = useRef<HTMLDialogElement>(null);
     const scanButton = useRef<HTMLButtonElement>(null);
     const operation = useRef<AbortController>(null);
-    const snapshot = useRef<Scene>(null);
+    const snapshot = useRef<DesignDocument>(null);
     const title = useId();
     const [dialogueOpen, setDialogueOpen] = useState(false);
     const [remembered, setRemembered] = useState(storedWatch);
@@ -94,7 +93,7 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
         setDialogueOpen(true);
     }
 
-    function send(design: Scene, watch: NearbyWatch, pair: boolean) {
+    function send(design: DesignDocument, watch: NearbyWatch, pair: boolean) {
         void run({ label: 'Preparing design…', kind: 'send' }, (signal) => sendWirelessDesign(design, watch, pair, (event) => {
             switch (event.phase) {
             case 'connecting':
@@ -133,7 +132,7 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
     }
 
     function clickSend() {
-        const design = structuredClone(scene);
+        const design = structuredClone({ scene, grid, layout });
         snapshot.current = design;
         if (canSend && remembered) send(design, remembered, false);
         else open();
@@ -160,8 +159,8 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
 
     const candidate = watches?.find((watch) => watch.id === selected);
     const summary = result && (result.face === 'listed'
-        ? 'Transfer complete. Check the design in the watch-face picker.'
-        : 'The watch received the file. If the face is missing, reconnect the watch to Garmin Connect and check the watch-face picker again.');
+        ? `Transferred. A face named “${result.designName}” is in the watch’s app list. Check the watch-face picker.`
+        : `Transferred. Installation is unconfirmed. Check the watch-face picker for “${result.designName}”.`);
     const progress = activity?.kind === 'send' && <div className="wireless-progress">
         <div className="wireless-progress-label">
             <span role="status">{activity.label}</span>
@@ -188,7 +187,7 @@ export function SendToWatch({ scene, disabled, onChooseTarget }: {
             disabled={!!busy || disabled} aria-haspopup={canSend ? undefined : 'dialog'}
             aria-expanded={canSend ? undefined : dialogueOpen}>Send to watch</button>
         {remembered && <button type="button" className="workspace-file-button wireless-settings" disabled={!!busy}
-            onClick={() => { snapshot.current = structuredClone(scene); open(); }} aria-label="Manage watch"
+            onClick={() => { snapshot.current = structuredClone({ scene, grid, layout }); open(); }} aria-label="Manage watch"
             aria-haspopup="dialog" aria-expanded={dialogueOpen} data-tooltip="Manage watch">⋯</button>}
         {!dialogueOpen && feedback}
         <dialog ref={dialogue} className="design-name-dialog wireless-dialog" aria-labelledby={title}

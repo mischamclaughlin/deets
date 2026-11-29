@@ -1,5 +1,5 @@
 .group-panel { color: var(--text); }
-.group-settings, .group-arrangement { display: grid; gap: 8px; }
+.group-settings { display: grid; gap: 8px; }
 .group-field { display: grid; gap: 4px; color: var(--muted); font-size: 10px; }
 .group-field input, .group-field select { box-sizing: border-box; width: 100%; min-width: 0; min-height: var(--control-height); padding: 4px 7px; border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--surface); color: var(--text); font: inherit; font-size: 11px; }
 .group-members { display: grid; max-height: 160px; overflow-y: auto; margin: 0; padding: 0; scrollbar-width: thin; list-style: none; }
@@ -10,14 +10,8 @@
 .group-member[aria-pressed="true"] .group-member-dot { border-color: var(--accent-text); background: var(--accent-text); }
 .group-remove { display: grid; place-items: center; flex: 0 0 26px; height: 26px; padding: 0; border: 0; border-radius: var(--control-radius); background: transparent; color: var(--muted); cursor: pointer; }
 .group-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-.group-spacing { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
-.group-actions button, .group-spacing button, .group-alignment button, .group-selection button, .group-create-button { min-height: var(--control-height); padding: 4px 5px; border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--surface); color: var(--text); font: inherit; font-size: 10px; cursor: pointer; }
+.group-actions button, .group-selection button, .group-create-button { min-height: var(--control-height); padding: 4px 5px; border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--surface); color: var(--text); font: inherit; font-size: 10px; cursor: pointer; }
 .group-selection { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 10px; }
-.group-selection button[aria-pressed="true"] { background: var(--control-selected); border-color: var(--accent-text); }
-.group-bounds { margin: 0; color: var(--muted); font-size: 10px; font-variant-numeric: tabular-nums; }
-.group-linked { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--muted); }
-.group-linked input { margin: 0; accent-color: var(--accent-text); }
-.group-alignment { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .group-actions .group-ungroup { color: var(--danger); }
 .group-create { display: grid; gap: 8px; }
 .group-create-button { color: var(--accent-text); }
@@ -27,3 +21,4 @@
 .group-panel .group-remove:hover:enabled { color: var(--danger); }
 .group-panel :disabled { opacity: .5; cursor: default; }
 .group-members button:focus-visible { outline-offset: -2px; }
+.group-back { display: inline-flex; align-items: center; min-height: var(--control-height); margin-bottom: 3px; padding: 0 4px; border: 0; border-radius: var(--control-radius); background: transparent; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; }

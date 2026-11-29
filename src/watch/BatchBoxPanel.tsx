@@ -1,20 +1,22 @@
 import { SettingsGroup } from "./SettingsGroup.tsx";
 import { useEffect, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { devices, type Scene } from '../../shared/scene.ts';
-import { applyBatchGeometry, type BoxField } from './batch-geometry.ts';
+import { applyBatchGeometry, batchMovement, type BoxField, type BoxScope } from './batch-geometry.ts';
+import type { DesignDocument } from './design-file.ts';
 import { SliderValue } from './SliderValue.tsx';
 import './BatchBoxPanel.css';
+import './TextAlignmentControls.css';
 import { isSelectionLocked, type EditorLayout } from './editor-layout.ts';
 
 const fields = ['x', 'y', 'width', 'height'] as const;
+const positions = ['x', 'y'] as const;
 const fieldLabel = (field: BoxField) => field === 'x' || field === 'y' ? field.toUpperCase() : field === 'width' ? 'Width' : 'Height';
 
-/** Shared absolute geometry, committed as one native-validated history snapshot. */
-export function BatchBoxPanel({ scene, layout, ids, onSceneChange }: {
+export function BatchBoxPanel({ scene, layout, ids, onDocumentChange }: {
     scene: Scene;
     layout?: EditorLayout;
     ids: string[];
-    onSceneChange: Dispatch<SetStateAction<Scene>>;
+    onDocumentChange: Dispatch<SetStateAction<DesignDocument>>;
 }) {
     const request = useRef<AbortController | undefined>(undefined);
     const latestScene = useRef(scene);
@@ -23,22 +25,27 @@ export function BatchBoxPanel({ scene, layout, ids, onSceneChange }: {
     const [busy, setBusy] = useState(false);
     const [message, setMessage] = useState('');
     const [error, setError] = useState(false);
+    const [scope, setScope] = useState<BoxScope>('together');
     useEffect(() => () => request.current?.abort(), []);
     const selected = scene.elements.filter((element) => ids.includes(element.id));
     const size = devices[scene.device];
+    const together = scope === 'together';
+    const { bounds, unavailable } = batchMovement(scene, ids, layout);
+    const restriction = together ? unavailable : isSelectionLocked(ids, layout) ? 'Unlock the selected layers to edit their boxes.' : undefined;
 
     async function apply(field: BoxField, value: number) {
-        if (request.current || isSelectionLocked(ids, layout)) return;
+        if (request.current || restriction) return;
         const controller = new AbortController();
         request.current = controller;
         setBusy(true);
         setError(false);
         setMessage(`Applying ${fieldLabel(field)}…`);
         try {
-            const next = await applyBatchGeometry(scene, ids, field, value, controller.signal);
+            const next = await applyBatchGeometry(scene, ids, field, value, controller.signal, { scope, layout });
             if (controller.signal.aborted) return;
             if (latestScene.current !== scene || latestLayout.current !== layout) throw new Error('The canvas changed while applying these values. Try again.');
-            onSceneChange((current) => current === scene ? next : current);
+            onDocumentChange((current) => current.scene === scene && current.layout === layout
+                ? { ...current, scene: next } : current);
             setMessage('');
         } catch (failure) {
             if (controller.signal.aborted) return;
@@ -50,18 +57,29 @@ export function BatchBoxPanel({ scene, layout, ids, onSceneChange }: {
     }
 
     return <SettingsGroup title="Position and size" meta="px" contentClassName="batch-box-panel" busy={busy}
-        tooltip="Each value applies to every selected element.">
+        tooltip={together ? 'X and Y move the bounding box of the selection and its linked parts.' : 'Each value applies to every selected layer.'}>
+        <div className="batch-box-scope text-alignment-options" role="group" aria-label="Edit position and size">
+            {(['together', 'each'] as const).map((choice) =>
+                <button key={choice} type="button" aria-pressed={scope === choice} disabled={busy}
+                    onClick={() => { setScope(choice); setMessage(''); }}>
+                    {choice === 'together' ? 'Together' : 'Each layer'}
+                </button>)}
+        </div>
         <div className="batch-box-fields">
-            {fields.map((field) => {
+            {(together ? positions : fields).map((field) => {
                 const value = selected[0]?.[field];
                 const shared = selected.every((element) => element[field] === value) ? value : undefined;
-                return <label key={field}>{fieldLabel(field)}
-                    <SliderValue label={fieldLabel(field)} value={shared} min={field === 'x' || field === 'y' ? 0 : 1}
-                        max={field === 'x' || field === 'y' ? size - 1 : size} disabled={busy || !selected.length || isSelectionLocked(ids, layout)}
+                return <label key={`${scope}-${field}`}>{fieldLabel(field)}
+                    <SliderValue label={`${together ? 'Selection' : 'Each layer'} ${fieldLabel(field)}`}
+                        value={together ? bounds?.[field] : shared} min={field === 'x' || field === 'y' ? 0 : 1}
+                        max={field === 'x' || field === 'y' ? size - 1 : size} disabled={busy || !selected.length || !!restriction}
                         onChange={(value) => void apply(field, value)} />
                 </label>;
             })}
         </div>
+        {together && bounds && <div className="batch-box-size"><span>Selection size</span>
+            <span>{bounds.width} × {bounds.height} px</span></div>}
+        {restriction && <p className="batch-box-restriction">{restriction}</p>}
         {message && <p className="typography-status" role={error ? 'alert' : 'status'}>{message}</p>}
     </SettingsGroup>;
 }

@@ -11,6 +11,7 @@ import type { WatchMapping } from "../shared/scene.ts";
 import { BridgeBusyError, callBridge, GarminError, UploadedFontUnavailable } from "./bridge.ts";
 import { devicePreview } from "./device-preview.ts";
 import { createWirelessSender, wirelessActions } from "./garmin-wireless.ts";
+import type { WirelessTransport } from "./garmin-wireless.ts";
 
 const MAX_BODY = 65_536;
 const MAX_FONT = 5 * 1024 * 1024;
@@ -114,8 +115,19 @@ async function body(
     }
 }
 
+function validateEditableMetadata(payload: Record<string, unknown>) {
+    if (!("grid" in payload || "layout" in payload)) return;
+    try {
+        const { scene, layout } = payload;
+        const grid = "grid" in payload ? payload.grid : defaultGrid;
+        parseDesign(JSON.stringify({ format: "deets", version: 1, scene, grid, layout }));
+    } catch {
+        throw new RequestError(400, "Choose valid editable design, grid and layer settings.");
+    }
+}
+
 /** Same-origin local API with temporary local font assets, shared by Vite dev and preview. */
-export function garmin(): Plugin {
+export function garmin(wirelessTransport?: WirelessTransport): Plugin {
     let compiling = false;
     let pendingHealth: Promise<unknown> | undefined;
     async function compile<T>(operation: () => Promise<T>): Promise<T> {
@@ -124,7 +136,7 @@ export function garmin(): Plugin {
         try { return await operation(); }
         finally { compiling = false; }
     }
-    const watchSender = createWirelessSender(compile);
+    const watchSender = createWirelessSender(compile, wirelessTransport);
     const install = (
         server: Pick<ViteDevServer, "middlewares" | "httpServer" | "config">,
     ) => {
@@ -234,6 +246,7 @@ export function garmin(): Plugin {
                             response.writeHead(200, { "Content-Type": "application/x-ndjson", "Cache-Control": "no-store" });
                             response.flushHeaders();
                             try {
+                                validateEditableMetadata(payload);
                                 await watchSender.send(payload, (event) => {
                                     if (!controller.signal.aborted) response.write(JSON.stringify(event) + "\n");
                                 }, controller.signal);
@@ -326,13 +339,7 @@ export function garmin(): Plugin {
                     try { payload.preview = parsePreviewScenario(payload.preview); }
                     catch { throw new RequestError(400, "Choose valid preview values."); }
                 }
-                if (exporting && ("grid" in payload || "layout" in payload)) {
-                    try {
-                        parseDesign(JSON.stringify({ format: "deets", version: 1, scene: payload.scene, grid: "grid" in payload ? payload.grid : defaultGrid, ...(payload.layout === undefined ? {} : { layout: payload.layout }) }));
-                    } catch {
-                        throw new RequestError(400, "Choose valid editable design, grid and layer settings.");
-                    }
-                }
+                if (exporting) validateEditableMetadata(payload);
                 if (!exporting) {
                     const operation = action ?? (colourPresets ? "colour-presets" : elementColour ? "element-colour" : elementColourPreset ? "element-colour-preset" : presets ? "text-presets" : applyPreset ? "apply-text-preset" : defaults ? "text-defaults" : deviceChange ? "device" : refreshFonts ? "refresh-fonts" : typography ? "typography" : secondsSize ? "seconds-size" : labelText ? "label-text" : divider ? "divider" : date ? "date" : clock ? "clock" : activityGraph ? "activity-graph" : adding ? "add"
                         : watchFont ? "watch-font" : inheritFont ? "inherit-font" : "layout");

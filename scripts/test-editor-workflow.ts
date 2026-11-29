@@ -5,13 +5,17 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createServer } from 'vite';
+import react from '@vitejs/plugin-react';
 import { withChromePage } from './chrome-page.ts';
 import { callBridge } from '../server/bridge.ts';
+import { garmin } from '../server/garmin.ts';
+import type { WirelessTransport } from '../server/garmin-wireless.ts';
 import { scene } from '../src/watch/scene.ts';
 import { defaultGrid } from '../src/watch/grid.ts';
 import { parseDesign, serialiseDesign } from '../src/watch/design-file.ts';
 import { readPrgDesign } from '../src/watch/prg-design.ts';
 import type { WatchMapping } from '../shared/scene.ts';
+import { bluetoothProducts } from '../shared/wireless-sync.ts';
 
 const native = async (operation: 'add' | 'label-text', payload: unknown) =>
     (await callBridge<WatchMapping>(operation, payload)).scene;
@@ -22,7 +26,37 @@ face = await native('label-text', { scene: face, elementId: id('label'), text: '
 face = (await callBridge<WatchMapping>('refresh-fonts', { scene: face })).scene;
 const sourceFile = serialiseDesign({ scene: face, grid: defaultGrid });
 const downloads = await mkdtemp(join(tmpdir(), 'deets-editor-downloads-'));
-const server = await createServer({ server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false } });
+const watch = { id: '967109af-e6f4-43dc-a515-bdccfac20d62', name: 'Workflow Garmin' };
+const product = bluetoothProducts[face.device]![0];
+let sentProgramme: Buffer | undefined;
+const wirelessTransport: WirelessTransport = {
+    build: async () => {},
+    start(args) {
+        return {
+            exit: Promise.resolve(0),
+            async *events() {
+                if (args[0] === 'scan') {
+                    yield { event: 'watches', value: [watch] };
+                    return;
+                }
+                assert.equal(args[0], 'send');
+                assert.equal(args[1], watch.id);
+                assert.equal(args[3], 'pair');
+                yield { event: 'ready', value: { product, unit: 213, firmware: '27.18' } };
+                assert.ok(sentProgramme?.length);
+                yield { event: 'progress', value: sentProgramme.length };
+                yield { event: 'result', value: { syncAcknowledged: true, faceNames: [] } };
+            },
+            sendProgramme(programme) { sentProgramme = programme; },
+            dispose: async () => {},
+        };
+    },
+};
+const server = await createServer({
+    configFile: false,
+    plugins: [react(), garmin(wirelessTransport)],
+    server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false },
+});
 try {
     await server.listen();
     const address = server.httpServer!.address();
@@ -36,8 +70,8 @@ try {
             if (reply.exceptionDetails) throw new Error(result.description ?? expression);
             return result.value;
         }
-        async function waitFor(expression: string) {
-            const until = Date.now() + 20_000;
+        async function waitFor(expression: string, timeout = 20_000) {
+            const until = Date.now() + timeout;
             while (Date.now() < until) {
                 if (await evaluate("Boolean(" + expression + ")")) return;
                 await delay(40);
@@ -198,6 +232,17 @@ try {
             assert.deepEqual(await backup(), dirty);
             console.log(`Verified ${selection} selected: ${file.bytes.length} compiled bytes and exact editor re-import.`);
         }
+        await textButton('Send to watch');
+        await textButton('Scan for watch');
+        await click('.wireless-dialog[open] input[type=radio]');
+        await textButton('Pair and send');
+        await waitFor("[...document.querySelectorAll('dialog[open] [role=status]')].some(e=>e.textContent.includes('Transferred. Installation is unconfirmed.'))", 140_000);
+        await click('dialog[open] ' + label('Close'));
+        assert.ok(sentProgramme);
+        assert.deepEqual(await readPrgDesign(sentProgramme), dirty);
+        await importFile('Sent.prg', sentProgramme);
+        assert.deepEqual(await backup(), dirty);
+        console.log(`Verified Send to watch: ${sentProgramme.length} compiled bytes and exact editor re-import with a simulated Bluetooth transport.`);
         const json = await download('.deets.json', async () => {
             await click(label('Save design'));
             await textButton('Download editable design');

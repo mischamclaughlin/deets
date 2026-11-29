@@ -42,10 +42,11 @@ interface Props {
     selectedId?: string;
     selectedIds?: string[];
     onSelect: (id: string, additive?: boolean) => void;
+    onSelectGroup: (ids: string[]) => void;
     onSceneChange: (scene: Scene) => void;
 }
 
-export function ElementsPanel({ search, scene, layout, onLayoutChange, selectedId, selectedIds, onSelect, onSceneChange }: Props) {
+export function ElementsPanel({ search, scene, layout, onLayoutChange, selectedId, selectedIds, onSelect, onSelectGroup, onSceneChange }: Props) {
     const { apply, busy, message, error } = useLayerChange(scene, onSceneChange, layout);
     const { list, preview, start } = useLayerDrag(scene, busy, apply, search);
     const [multiple, setMultiple] = useState(false);
@@ -109,8 +110,10 @@ export function ElementsPanel({ search, scene, layout, onLayoutChange, selectedI
                             <span className="element-symbol" aria-hidden="true"><ElementIcon kind={icon} /></span>
                             <span className="element-name">{name}</span>
                             {format && <span className="element-format">{format}</span>}
-                            {group && <span className="layer-group-name" aria-hidden="true">{group.name}</span>}
                         </button>
+                        {group && <button type="button" className="layer-group-name" disabled={busy || Boolean(preview)}
+                            aria-label={`Select group ${group.name}`} data-tooltip={`Select group · ${group.name} · ${group.elementIds.length} members`}
+                            onClick={() => onSelectGroup(group.elementIds)}>{group.name}</button>}
                         {onLayoutChange && <button type="button" className="layer-lock" disabled={busy}
                             aria-label={`Lock ${name}`} aria-pressed={locked} data-tooltip={locked ? "Unlock element" : "Lock element"}
                             onClick={() => onLayoutChange(setLayerLocks(layout, [element.id], !locked))}>
