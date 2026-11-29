@@ -18,7 +18,7 @@ Start the editor from this worktree with `npm run dev` and use the loopback URL 
 
 **Cancel send** stops a pending connection, compile or transfer. Once the watch acknowledges the full file, Deets checks its app list. If you cancel close to the end of a transfer, check the watch-face picker before retrying.
 
-After the watch acknowledges the full transfer and sync, Deets asks for its Connect IQ watch-face list. A matching name shows that the watch lists a face with that name. Check the design on the watch to confirm which version is running. A missing name or unavailable inventory leaves installation unconfirmed. If the face is missing, reconnect the watch to Garmin Connect and check the watch-face picker again. The exported face takes its name from the design. Edited designs may appear as separate entries because the native exporter uses a new application ID when the design changes to avoid stale watch resources.
+Once the watch acknowledges the full file, Deets reports **Transferred**. After a sync acknowledgement, it asks for the Connect IQ watch-face list. A matching name shows that the watch lists a face with that name. Check the design in the picker and apply it on the watch to confirm which version runs. A missing name or unavailable inventory leaves installation unconfirmed. The exported face takes its name from the design. Edited designs may appear as separate entries because the native exporter uses a new application ID when the design changes to avoid stale watch resources.
 
 ## Installed watch faces
 
@@ -36,7 +36,13 @@ Reference revision [Gadgetbridge 2026.11.1, 0a56a2c2a2e9c1ceb0b80703bd35b5cb28e5
 
 Bluetooth pairing, transfer and installation on a physical Forerunner 165 Music remain unverified.
 
-A physical epix Pro (Gen 2) 47 mm on firmware 27.18 reported the final byte offset and acknowledged sync. On two sends, including the faster release build, the owner observed the face in the picker after the watch reconnected to the phone. Whether Garmin Connect triggered installation or the watch was still processing the transfer remains unconfirmed. The Mac sends the full signed programme over Bluetooth. An internet requirement has not been established.
+On 29 November 2026, an epix Pro (Gen 2) 47 mm on firmware 27.18 received the 39,516-byte **Deets Probe 2D4C2C** with the phone's Bluetooth off and USB unplugged. The initial Connect IQ inventory did not contain the probe. The watch acknowledged the final offset and then acknowledged `SYNC_COMPLETE` 360 ms later. The probe was absent from the inventory about four seconds after the final offset and again 54 seconds after it, on a fresh Mac connection. The owner also checked the picker and found the probe missing. The same face appeared when the phone reconnected, without sending the file again. A fresh Mac connection alone had left it absent. The phone-side traffic was not captured.
+
+A second phone-off upload, **Deets Probe 30632D**, stayed absent after an explicit Multi-Link close, a foreground event, a repeat sync completion event and a disconnect event. Reconnecting from the Mac while advertising the Connect IQ watch-face and app-management capabilities also left it absent. Adding the GFDI `SYNC` capability made the face appear on the next Mac connection. The owner applied it with the phone still disconnected and USB unplugged.
+
+A fresh upload, **Deets Probe C5D6D9**, used only the added `SYNC` capability. It appeared in the Connect IQ inventory on the same Mac connection, about 3.5 seconds after the final offset acknowledgement. The owner found the new design in the picker, applied it and confirmed it ran with the phone disconnected throughout and USB unplugged. Deets now advertises that capability before uploading.
+
+For direct helper runs, set `DEETS_WATCH_TRACE=1` to write UTC timestamps and transfer milestones to standard error. Standard output still carries the helper's JSON events. Compare the final offset acknowledgement, sync acknowledgement, inventory, picker and activation separately. Use a new design name for each upload. When comparing phone reconnection, leave USB unplugged and check for the same name without uploading again.
 
 - With USB disconnected and no face with the test design name installed, pair from the editor and send design A. Record the watch size, firmware, pairing prompts, transfer result, whether the phone was connected, and when the face appears. Check the face with the display fully awake to verify the day background.
 - With A active, send a visibly different design B once. Record whether B appears automatically and any watch action needed.

@@ -45,7 +45,7 @@ const wirelessTransport: WirelessTransport = {
                 yield { event: 'ready', value: { product, unit: 213, firmware: '27.18' } };
                 assert.ok(sentProgramme?.length);
                 yield { event: 'progress', value: sentProgramme.length };
-                yield { event: 'result', value: { syncAcknowledged: true, faceNames: [face.name] } };
+                yield { event: 'result', value: { syncAcknowledged: true, faceNames: [] } };
             },
             sendProgramme(programme) { sentProgramme = programme; },
             dispose: async () => {},
@@ -236,7 +236,7 @@ try {
         await textButton('Scan for watch');
         await click('.wireless-dialog[open] input[type=radio]');
         await textButton('Pair and send');
-        await waitFor("[...document.querySelectorAll('dialog[open] [role=status]')].some(e=>e.textContent.includes('Transfer complete.'))", 140_000);
+        await waitFor("[...document.querySelectorAll('dialog[open] [role=status]')].some(e=>e.textContent.includes('Transferred. Installation is unconfirmed.'))", 140_000);
         await click('dialog[open] ' + label('Close'));
         assert.ok(sentProgramme);
         assert.deepEqual(await readPrgDesign(sentProgramme), dirty);

@@ -159,8 +159,8 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
 
     const candidate = watches?.find((watch) => watch.id === selected);
     const summary = result && (result.face === 'listed'
-        ? 'Transfer complete. Check the design in the watch-face picker.'
-        : 'The watch received the file. If the face is missing, reconnect the watch to Garmin Connect and check the watch-face picker again.');
+        ? `Transferred. A face named “${result.designName}” is in the watch’s app list. Check the watch-face picker.`
+        : `Transferred. Installation is unconfirmed. Check the watch-face picker for “${result.designName}”.`);
     const progress = activity?.kind === 'send' && <div className="wireless-progress">
         <div className="wireless-progress-label">
             <span role="status">{activity.label}</span>

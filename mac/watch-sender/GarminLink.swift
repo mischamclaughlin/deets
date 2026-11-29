@@ -110,9 +110,10 @@ final class GarminLink {
             respond(to: message, fragmentSize: fragmentSize)
             respond(to: message, data: reply, fragmentSize: fragmentSize)
         case 5050:
-            // Advertise no optional companion capabilities. Deets only sends programmes.
+            // Advertise SYNC so the watch can register received programmes.
+            let syncCapability: UInt8 = 1 << 3
             respond(to: message, fragmentSize: fragmentSize)
-            send(GfdiMessage(5050, payload: [0]), fragmentSize: fragmentSize)
+            send(GfdiMessage(5050, payload: [1, syncCapability]), fragmentSize: fragmentSize)
             configured = true
         case WatchFaceInventory.responseKind:
             if var query = inventory, let reply = try query.receive(message) {

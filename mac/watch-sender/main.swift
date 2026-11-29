@@ -28,6 +28,13 @@ private func emit<T: Encodable>(_ event: String, _ value: T) {
     FileHandle.standardOutput.write(Data("{\"event\":\"\(event)\",\"value\":".utf8) + data + Data("}\n".utf8))
 }
 
+private func transferTrace(_ message: String) {
+    guard ProcessInfo.processInfo.environment["DEETS_WATCH_TRACE"] == "1" else { return }
+    let timestamp = ISO8601DateFormatter()
+    timestamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    FileHandle.standardError.write(Data("[Deets watch \(timestamp.string(from: Date()))] \(message)\n".utf8))
+}
+
 private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private let operation: Operation
     private var central: CBCentralManager!
@@ -75,6 +82,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     private func fail(_ error: String) {
         if stopping { exit(1) }
         if bytesTransferred {
+            transferTrace(error)
             finishTransfer()
         }
         emit("error", error)
@@ -86,6 +94,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
             let syncAcknowledged: Bool
             let faceNames: [String]?
         }
+        transferTrace("Reporting acknowledged transfer and closing the Mac session.")
         emit("result", TransferResult(syncAcknowledged: syncAcknowledged, faceNames: faceNames))
         exit(0)
     }
@@ -200,18 +209,21 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         }
         connection.onTransferred = { [weak self] in
             self?.bytesTransferred = true
-            self?.timeout(after: 8, "")
+            transferTrace("The watch acknowledged the final programme offset. Sending SYNC_COMPLETE.")
+            self?.timeout(after: 8, "The watch did not acknowledge SYNC_COMPLETE before the deadline.")
         }
         connection.onSyncComplete = { [weak self] in
             guard let self else { return }
             syncAcknowledged = true
+            transferTrace("The watch acknowledged SYNC_COMPLETE.")
             emit("phase", "checking")
             timeout(after: 2, "") { [weak self] in
                 guard let self else { return }
-                readFaces(timeoutMessage: "")
+                readFaces(timeoutMessage: "The watch did not return an inventory before the deadline.")
             }
         }
         connection.onFaceNames = { [weak self] names in
+            transferTrace("The watch returned \(names.count) Connect IQ watch-face entries.")
             self?.faceNames = names
             self?.writeNext()
         }
@@ -266,6 +278,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     }
 
     private func readFaces(timeoutMessage: String) {
+        transferTrace("Requesting the Connect IQ watch-face inventory.")
         timeout(after: 8, timeoutMessage)
         link?.requestFaceInventory(fragmentSize: fragmentSize)
     }
@@ -273,6 +286,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     private func ready(_ identity: WatchIdentity) {
         guard !stopping, !sessionReady, case let .connect(_, _, _, action) = operation else { return }
         sessionReady = true
+        transferTrace("Connected to Garmin product \(identity.product), firmware \(identity.firmware).")
         if action == .faces {
             readFaces(timeoutMessage: "The watch did not return its installed face list. Reconnect and scan again.")
             return
