@@ -2,6 +2,7 @@ import type { NearbyWatch, RememberedWatch, WirelessEvent } from "../../shared/w
 import type { PreviewScenario } from "./preview-scenario.ts";
 import type { ActivityAddOptions, ActivitySource, ClockSource, DateSource, ColourChannel, ColourPreset, ColourPresetChannel, DividerSymbol, Device, Scene, TextDefaults, TextPreset, Typography, WatchMapping } from "../../shared/scene.ts";
 import type { EditorLayout } from "./editor-layout.ts";
+import type { DesignDocument } from "./design-file.ts";
 import type { GridSettings } from "./grid.ts";
 import { preparedMapping, rememberMapping } from "./mapping-cache.ts";
 
@@ -87,19 +88,20 @@ export async function listWirelessFaces(watch: RememberedWatch, signal?: AbortSi
 
 /** Map the clicked snapshot through the same native boundary as Garmin export. */
 export async function sendWirelessDesign(
-    scene: Scene,
+    design: DesignDocument,
     watch: NearbyWatch,
     pair: boolean,
     report: (event: WirelessEvent) => void,
     signal?: AbortSignal,
 ): Promise<void> {
     signal?.throwIfAborted();
-    const mapped = await mapWatch(structuredClone(scene), false, signal);
+    const { scene, grid, layout } = structuredClone(design);
+    const mapped = await mapWatch(scene, false, signal);
     signal?.throwIfAborted();
     const response = await fetch("/api/garmin/wireless/send", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ scene: mapped.scene, mapping: mapped.mapping, watch, pair }),
+        body: JSON.stringify({ scene: mapped.scene, mapping: mapped.mapping, grid, layout, watch, pair }),
         signal,
     });
     if (!response.ok) {

@@ -18,6 +18,15 @@ const privateEnvironment = { PATH: '/usr/bin:/bin' };
 
 type Compiler = <T>(work: () => Promise<T>) => Promise<T>;
 type Report = (event: WirelessEvent) => void;
+export interface WirelessTransport {
+    build: () => Promise<void>;
+    start: (args: string[], signal: AbortSignal) => {
+        exit: Promise<number | null>;
+        events: () => AsyncIterable<{ event: string; value: unknown }>;
+        sendProgramme: (programme: Buffer) => void;
+        dispose: () => Promise<void>;
+    };
+}
 
 async function buildSender() {
     if (process.platform !== 'darwin') throw new GarminError('Bluetooth sending requires macOS.');
@@ -55,7 +64,7 @@ function startSender(args: string[], signal: AbortSignal) {
     const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
 
     return {
-        child,
+        sendProgramme: (programme: Buffer) => { child.stdin.end(programme); },
         exit,
         async *events() {
             for await (const line of lines) {
@@ -96,7 +105,7 @@ function closedSender() {
 
 export const wirelessActions = ['scan', 'send', 'faces'] as const;
 
-export function createWirelessSender(compile: Compiler) {
+export function createWirelessSender(compile: Compiler, transport: WirelessTransport = { build: buildSender, start: startSender }) {
     let running: { signal: AbortSignal; drained: Promise<void> } | undefined;
     let discovered = new Map<string, NearbyWatch>();
     let scanTime = 0;
@@ -111,7 +120,7 @@ export function createWirelessSender(compile: Compiler) {
         const drained = new Promise<void>(resolve => { release = resolve; });
         running = { signal, drained };
         try {
-            await buildSender();
+            await transport.build();
             signal.throwIfAborted();
             return await operation();
         } finally {
@@ -123,7 +132,7 @@ export function createWirelessSender(compile: Compiler) {
     return {
         scan(signal: AbortSignal) {
             return run(signal, async () => {
-                const sender = startSender(['scan'], signal);
+                const sender = transport.start(['scan'], signal);
                 try {
                     let watches: NearbyWatch[] | undefined;
                     for await (const { event, value } of sender.events()) {
@@ -145,7 +154,7 @@ export function createWirelessSender(compile: Compiler) {
                 throw new GarminError('Choose a remembered Bluetooth watch to scan its installed faces.');
             }
             return run(signal, async () => {
-                const sender = startSender(['faces', watch.id, String(watch.product), String(watch.unit)], signal);
+                const sender = transport.start(['faces', watch.id, String(watch.product), String(watch.unit)], signal);
                 try {
                     let names: string[] | undefined;
                     for await (const { event, value } of sender.events()) {
@@ -162,7 +171,7 @@ export function createWirelessSender(compile: Compiler) {
             });
         },
         async send(payload: Record<string, unknown>, report: Report, signal: AbortSignal) {
-            if (Object.keys(payload).some((key) => !['scene', 'mapping', 'watch', 'pair'].includes(key)) ||
+            if (Object.keys(payload).some((key) => !['scene', 'mapping', 'grid', 'layout', 'watch', 'pair'].includes(key)) ||
                 typeof payload.mapping !== 'string' || !/^[a-f0-9]{64}$/.test(payload.mapping) ||
                 !payload.scene || typeof payload.scene !== 'object' || !nearbyWatch(payload.watch) ||
                 typeof payload.pair !== 'boolean' || (!payload.pair && !watchIdentity(payload.watch))) {
@@ -183,7 +192,7 @@ export function createWirelessSender(compile: Compiler) {
             await run(signal, async () => {
                 report({ phase: 'connecting' });
                 const unit = watchIdentity(watch) ? watch.unit : undefined;
-                const sender = startSender(['send', watch.id, target.join(','), pair ? 'pair' : String(unit)], signal);
+                const sender = transport.start(['send', watch.id, target.join(','), pair ? 'pair' : String(unit)], signal);
                 try {
                     let total = 0;
                     let bytes = 0;
@@ -198,8 +207,9 @@ export function createWirelessSender(compile: Compiler) {
                             }
                             report({ phase: 'connected', watch: { id: watch.id, name: watch.name, ...value } });
                             report({ phase: 'compiling' });
+                            const { scene, mapping, grid, layout } = payload;
                             const result = await compile(() => callBridge<{ application: string; device: Device }>(
-                                'wireless-export', { scene: payload.scene, mapping: payload.mapping }, signal));
+                                'wireless-export', { scene, mapping, grid, layout }, signal));
                             const programme = Buffer.from(result.application, 'base64');
                             if (result.device !== device || !programme.length || programme.length > 3_000_000) {
                                 throw new GarminError('The compiler returned an invalid programme for the selected watch.');
@@ -207,7 +217,7 @@ export function createWirelessSender(compile: Compiler) {
                             signal.throwIfAborted();
                             total = programme.length;
                             report({ phase: 'transferring', bytes, total });
-                            sender.child.stdin.end(programme);
+                            sender.sendProgramme(programme);
                         } else if (event === 'progress' && typeof value === 'number' && value > bytes && value <= total) {
                             bytes = value;
                             report({ phase: 'transferring', bytes, total });

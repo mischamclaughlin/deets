@@ -147,10 +147,9 @@ without user direction.
 ## Garmin export and delivery
 
 - `src/watch/scene.ts` supplies the initial scene and CLI export. The toolbar
-  captures the scene at click time and compiles it with its validated mapping
-  token. **Export Garmin** also captures the grid and optional layer layout.
-  **Send to watch** currently captures only the scene, so re-importing its
-  programme restores a default grid and loses the original locks and groups.
+  captures the scene, grid and optional layer layout at click time for both
+  **Export Garmin** and **Send to watch**. Each compiles the captured scene
+  with its validated mapping token.
   `garmin/tools/designer_document.py` embeds editable metadata before signing.
   The resource stays outside the watch renderer.
 - `shared/scene.ts` owns the TypeScript protocol. `garmin/tools/designer_model.py`
@@ -182,7 +181,8 @@ without user direction.
   [macOS CI](.github/workflows/ci.yml).
 - Export changes require a native build. `npm run test:workflow` exercises
   the editor in Chrome with the Garmin toolchain, including cross-tab saves,
-  draft recovery, toolbar export and compiled-file re-import.
+  draft recovery, toolbar export, Bluetooth export with a simulated transport,
+  and compiled-file re-import.
 - Native raster comparisons (`npm run test:export`) require an explicit user
   request. Report compilation, pixel comparison and physical-watch behaviour
   separately. Preserve existing user edits and the local `.venv`.

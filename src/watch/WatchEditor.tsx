@@ -279,7 +279,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 fileActions={<>
                     <DesignFileActions {...document} revision={revision} disabled={!fontsReady || !!fontError}
                         onImport={(document) => { draftRecovery.switchDocument(hasUnsavedChanges ? { document } : undefined); importDocument(document); clearSelection(); }} />
-                    <SendToWatch scene={scene} disabled={!fontsReady || !!fontError} onChooseTarget={() => {
+                    <SendToWatch {...document} disabled={!fontsReady || !!fontError} onChooseTarget={() => {
                         setDocumentExpanded(true);
                         setSidebarView("canvas");
                         setSettingsOpen((current) => ({ ...current, targetWatch: true }));
