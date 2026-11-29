@@ -105,7 +105,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         if (fontsReady) rememberActiveDesign(savedDesignId);
     }, [fontsReady, savedDesignId]);
     const { layout: sidebarLayout, mounts: paneMounts, heights: dockHeights, grip: paneGrip, message: dockMessage,
-        attachLeft, attachRight, dropEnd } = useSidebarDock();
+        attachLeft, attachRight } = useSidebarDock();
     const [documentExpanded, setDocumentExpanded] = useState(true);
     const [sidebarView, setSidebarView] = useState<"all" | "elements" | "styles" | "canvas">("all");
     const [settingsOpen, setSettingsOpen] = useState<Partial<Record<SettingsGroupId, boolean>>>({ grid: false });
@@ -268,8 +268,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     {themeControl}
                 </header>
                 {page !== "editor" && <button type="button" className="collection-back" onClick={() => returnToEditor(page)}>Back to editor</button>}
-                <div className="sidebar-dock" ref={attachLeft} data-sidebar-side="left"
-                    data-drop-end={dropEnd === "left" ? "" : undefined} hidden={page !== "editor"} />
+                <div className="sidebar-dock" ref={attachLeft} data-sidebar-side="left" hidden={page !== "editor"} />
             </aside>
             <WatchWorkspace
                 hidden={page !== "editor"}
@@ -340,7 +339,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
             {page === "drafts" && <DraftsPage drafts={draftRecovery} ready={fontsReady && !fontError} />}
             <aside className="watch-sidebar element-sidebar" data-collapsed={!sidebarLayout.right.some((pane) => expandedPanes[pane])}
                 aria-label="Right sidebar" hidden={page !== "editor"}>
-                <div className="sidebar-dock" ref={attachRight} data-sidebar-side="right" data-drop-end={dropEnd === "right" ? "" : undefined} />
+                <div className="sidebar-dock" ref={attachRight} data-sidebar-side="right" />
             </aside>
             {createPortal(<>
                 <header className="editor-toolbar document-pane-header" hidden={page !== "editor"}>

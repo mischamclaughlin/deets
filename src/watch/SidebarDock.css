@@ -17,19 +17,15 @@
 .sidebar-dock-pane:has(> .sidebar-scroll:not([hidden]), > .sidebar-pane-body:not([hidden]), > .layers-sidebar-section[data-fill="true"]) {
     flex: 1 0 105px;
 }
-.sidebar-dock-pane + .sidebar-dock-pane { border-top: 1px solid var(--border); }
-.sidebar-dock-pane[data-drop-before]::before, .sidebar-dock-pane[data-drop-after]::after, .sidebar-dock[data-drop-end]::after {
-    content: "";
-    position: absolute;
-    z-index: 3;
-    inset-inline: 4px;
-    height: 2px;
-    border-radius: 1px;
-    background: var(--accent-text);
+.sidebar-dock-pane ~ .sidebar-dock-pane { border-top: 1px solid var(--border); }
+.sidebar-dock-slot {
+    flex: none;
+    margin-inline: 3px;
+    border: 1px dashed var(--accent-text);
+    border-radius: var(--control-radius);
+    background: var(--control-selected);
     pointer-events: none;
 }
-.sidebar-dock-pane[data-drop-before]::before { inset-block-start: 0; }
-.sidebar-dock-pane[data-drop-after]::after, .sidebar-dock[data-drop-end]::after { inset-block-end: 0; }
 .sidebar-pane-heading {
     display: flex;
     align-items: center;
@@ -61,14 +57,14 @@
 }
 .sidebar-dock .document-pane-header { padding-inline: 4px; }
 
-.sidebar-dock-pane[data-sidebar-dragging] { opacity: 0.45; }
+[data-sidebar-dragging] { opacity: 0.45; }
 .watch-editor.sidebar-drag-preview {
     position: fixed;
     z-index: 15;
     inset: 0 auto auto 0;
+    height: auto;
     display: flex;
     flex-direction: column;
-    max-height: min(360px, 65dvh);
     padding: 0;
     overflow: hidden;
     border: 1px solid var(--border-strong);
@@ -78,4 +74,4 @@
     opacity: 0.94;
     pointer-events: none;
 }
-.sidebar-drag-preview > .sidebar-dock-pane { flex: 1; }
+.sidebar-drag-preview > header { border-bottom: 0; }

@@ -17,16 +17,19 @@ interface Drag {
     pointer: number;
     x: number;
     y: number;
-    started: boolean;
     clientX: number;
     clientY: number;
     frame?: number;
     preview?: ReturnType<typeof createPaneDragPreview>;
+    slot?: HTMLDivElement;
+    position?: PanePosition;
+    midpoints?: Partial<Record<SidebarPane, number>>;
 }
 
 function disposeDrag(active?: Drag) {
     if (active?.frame !== undefined) cancelAnimationFrame(active.frame);
     active?.preview?.dispose();
+    active?.slot?.remove();
 }
 
 export function useSidebarDock() {
@@ -37,7 +40,6 @@ export function useSidebarDock() {
     const [layout, setLayout] = useState(readLayout);
     const [heights, setHeights] = useState({ left: 0, right: 0 });
     const [message, setMessage] = useState("");
-    const [drop, setDrop] = useState<PanePosition & { pane: SidebarPane }>();
     const drag = useRef<Drag | undefined>(undefined);
     const [mounts] = useState(() => Object.fromEntries(paneIds.map((pane) => {
         const element = document.createElement("div");
@@ -76,15 +78,15 @@ export function useSidebarDock() {
         try { localStorage.setItem(preference, JSON.stringify(layout)); } catch { /* Moving panes still works without storage. */ }
     }, [layout]);
 
-    function destination(clientX: number, clientY: number, pane: SidebarPane): PanePosition | undefined {
+    function destination(clientX: number, clientY: number, active: Drag): PanePosition | undefined {
         const dock = document.elementFromPoint(clientX, clientY)?.closest<HTMLElement>("[data-sidebar-side]");
         const side = dock?.dataset.sidebarSide;
-        if (side !== "left" && side !== "right") return;
-        const siblings = layout[side].filter((item) => item !== pane);
-        const index = siblings.findIndex((item) => {
-            const bounds = mounts[item].getBoundingClientRect();
-            return clientY < bounds.top + bounds.height / 2;
-        });
+        if (!dock || (side !== "left" && side !== "right")) return;
+        const slotBounds = active.slot?.parentElement === dock ? active.slot.getBoundingClientRect() : undefined;
+        if (slotBounds && clientY >= slotBounds.top && clientY <= slotBounds.bottom) return active.position;
+        const y = clientY - dock.getBoundingClientRect().top + dock.scrollTop;
+        const siblings = layout[side].filter((item) => item !== active.pane);
+        const index = siblings.findIndex((item) => y < (active.midpoints?.[item] ?? Infinity));
         return { side, index: index < 0 ? siblings.length : index };
     }
 
@@ -97,9 +99,38 @@ export function useSidebarDock() {
     }
 
     function updateDrop(active: Drag) {
-        const next = destination(active.clientX, active.clientY, active.pane);
-        setDrop((current) => current?.side === next?.side && current?.index === next?.index
-            ? current : next && { ...next, pane: active.pane });
+        const slot = active.slot;
+        if (!slot) return;
+        const next = destination(active.clientX, active.clientY, active);
+        if (active.position?.side === next?.side && active.position?.index === next?.index) return;
+        active.position = next;
+        if (!next) {
+            slot.remove();
+            return;
+        }
+        const dock = next.side === "left" ? left.current : right.current;
+        if (!dock) return;
+        const siblings = layout[next.side].filter((pane) => pane !== active.pane);
+        const before = siblings[next.index];
+        const previous = siblings.at(-1);
+        dock.insertBefore(slot, before ? mounts[before] : previous ? mounts[previous].nextSibling : null);
+    }
+
+    function startDrag(active: Drag, header: HTMLElement) {
+        active.preview = createPaneDragPreview(header, active.x, active.y);
+        const slot = document.createElement("div");
+        slot.className = "sidebar-dock-slot";
+        slot.setAttribute("aria-hidden", "true");
+        slot.style.height = `${active.preview.height}px`;
+        active.slot = slot;
+        // Cache the undisturbed midpoints so opening a slot cannot change its own target.
+        active.midpoints = Object.fromEntries(paneIds.map((pane) => {
+            const node = mounts[pane];
+            const bounds = node.getBoundingClientRect();
+            const dock = node.parentElement!;
+            return [pane, bounds.top - dock.getBoundingClientRect().top + dock.scrollTop + bounds.height / 2];
+        }));
+        active.frame = requestAnimationFrame(() => scrollDuringDrag(active));
     }
 
     function scrollDuringDrag(active: Drag) {
@@ -119,27 +150,26 @@ export function useSidebarDock() {
     function clearDrag() {
         disposeDrag(drag.current);
         drag.current = undefined;
-        setDrop(undefined);
     }
 
     function grip(pane: SidebarPane) {
         return {
             onPointerDown: (event: PointerEvent<HTMLButtonElement>) => {
                 if (event.button !== 0 || !event.isPrimary || drag.current) return;
-                drag.current = { pane, pointer: event.pointerId, x: event.clientX, y: event.clientY, started: false,
+                drag.current = { pane, pointer: event.pointerId, x: event.clientX, y: event.clientY,
                     clientX: event.clientX, clientY: event.clientY };
                 event.currentTarget.setPointerCapture(event.pointerId);
             },
             onPointerMove: (event: PointerEvent<HTMLButtonElement>) => {
                 const active = drag.current;
                 if (active?.pointer !== event.pointerId) return;
-                if (!active.started && Math.hypot(event.clientX - active.x, event.clientY - active.y) < 5) return;
+                if (!active.preview && Math.hypot(event.clientX - active.x, event.clientY - active.y) < 5) return;
                 active.clientX = event.clientX;
                 active.clientY = event.clientY;
-                if (!active.started) {
-                    active.started = true;
-                    active.preview = createPaneDragPreview(mounts[pane], active.x, active.y);
-                    active.frame = requestAnimationFrame(() => scrollDuringDrag(active));
+                if (!active.preview) {
+                    const header = event.currentTarget.closest("header");
+                    if (!header) return;
+                    startDrag(active, header);
                 }
                 active.preview?.move(event.clientX, event.clientY);
                 updateDrop(active);
@@ -147,13 +177,14 @@ export function useSidebarDock() {
             onPointerUp: (event: PointerEvent<HTMLButtonElement>) => {
                 const active = drag.current;
                 if (active?.pointer !== event.pointerId) return;
-                const next = active.started ? destination(event.clientX, event.clientY, active.pane) : undefined;
+                const next = active.preview ? destination(event.clientX, event.clientY, active) : undefined;
                 if (next) move(active.pane, next);
                 clearDrag();
             },
             onLostPointerCapture: clearDrag,
             onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => {
-                if (event.key === "Escape" && drag.current) {
+                if (drag.current) {
+                    if (event.key !== "Escape") return;
                     event.stopPropagation();
                     event.preventDefault();
                     const { pointer } = drag.current;
@@ -174,18 +205,5 @@ export function useSidebarDock() {
         };
     }
 
-    // The line is relative to the current dock children, before committing the move.
-    const destinationPanes = drop && layout[drop.side].filter((pane) => pane !== drop.pane);
-    const before = drop && destinationPanes?.[drop.index];
-    const after = !before && destinationPanes?.at(-1);
-    useLayoutEffect(() => {
-        if (before) mounts[before].dataset.dropBefore = "true";
-        if (after) mounts[after].dataset.dropAfter = "true";
-        return () => {
-            if (before) delete mounts[before].dataset.dropBefore;
-            if (after) delete mounts[after].dataset.dropAfter;
-        };
-    }, [before, after, mounts]);
-
-    return { layout, mounts, heights, grip, message, attachLeft, attachRight, dropEnd: drop && !destinationPanes?.length ? drop.side : undefined };
+    return { layout, mounts, heights, grip, message, attachLeft, attachRight };
 }
