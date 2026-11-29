@@ -6,11 +6,11 @@ design as a Garmin `.prg`.
 
 ## Screenshots
 
-### Deets: preview mode
+### Preview mode
 
 ![Deets picture: light theme, preview mode](./public/screenshots/deets-light-preview.png)
 
-### Deets: edit mode
+### Edit mode
 
 ![Deets picture: dark theme, edit mode](./public/screenshots/deets-dark-edit.png)
 
