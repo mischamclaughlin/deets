@@ -83,6 +83,10 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 .element-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .element-format { flex-shrink: 0; max-width: 44%; overflow-wrap: anywhere; color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; }
 .element-sidebar .inspector-header { justify-content: space-between; min-height: 36px; padding: 5px var(--sidebar-inset); gap: 6px; font-size: 12px; font-weight: 650; background: var(--surface); }
+.watch-sidebar .sidebar-pane-title { flex: none; margin: 0; }
+.watch-sidebar .sidebar-pane-title:has(> [aria-expanded="false"]) { flex: 1; }
+.sidebar-pane-title .sidebar-disclosure { font-size: 12px; }
+.sidebar-pane-body { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 .selection-caption { margin: 0 0 8px; color: var(--muted); font-size: 11px; }
 .selection-heading-row { display: flex; align-items: center; gap: 8px; margin-bottom: var(--section-gap); }
 .watch-sidebar .selection-heading h2 { flex: 1; min-width: 0; margin: 0; color: var(--text); font-size: 16px; font-weight: 650; overflow-wrap: anywhere; }

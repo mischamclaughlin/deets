@@ -22,7 +22,10 @@ function readHeight() {
     }
 }
 
-export function LayersSection({ view, onViewChange, elements, guides, collapsed, setCollapsed }: {
+export function LayersSection({ view, onViewChange, elements, guides, collapsed, setCollapsed, expanded, onToggle, resizable }: {
+    expanded: boolean;
+    onToggle: () => void;
+    resizable: boolean;
     view: LayersView;
     onViewChange: (view: LayersView) => void;
     elements: (search: readonly string[]) => ReactNode;
@@ -73,43 +76,50 @@ export function LayersSection({ view, onViewChange, elements, guides, collapsed,
     }
 
     return <>
-        <section className="layers-pane" ref={pane} id={id + "-layers"} aria-labelledby={id + "-title"} style={{ height }}>
+        <section className="layers-pane" ref={pane} id={id + "-layers"} aria-labelledby={id + "-title"} style={expanded && resizable ? { height } : undefined}>
             <header className="layers-pane-header">
-                <h2 id={id + "-title"}>Layers</h2>
-                <SidebarTabs id={id} label="Layer filters" active={view} onChange={onViewChange}
-                    tabs={views.map((name) => ({ value: name, text: name, panel: id + "-list" }))} />
+                <h2 id={id + "-title"} className="sidebar-pane-title">
+                    <button type="button" className="sidebar-disclosure" aria-expanded={expanded}
+                        aria-controls={`${id}-body ${id}-filters`} onClick={onToggle}>Layers</button>
+                </h2>
+                <div id={id + "-filters"} hidden={!expanded}>
+                    <SidebarTabs id={id} label="Layer filters" active={view} onChange={onViewChange}
+                        tabs={views.map((name) => ({ value: name, text: name, panel: id + "-list" }))} />
+                </div>
             </header>
-            <div className="layers-search-bar">
-                <div className="layers-search">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                        strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
-                        <circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 5 5" />
-                    </svg>
-                    <input ref={searchInput} type="search" aria-label="Search layers by name or type" placeholder="Search layers"
-                        value={query} onChange={(event) => changeQuery(event.currentTarget.value)}
-                        onKeyDown={(event) => {
-                            if (event.key !== "Escape" || !query) return;
-                            event.preventDefault();
-                            event.stopPropagation();
+            <div className="sidebar-pane-body" id={id + "-body"} hidden={!expanded}>
+                <div className="layers-search-bar">
+                    <div className="layers-search">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                            strokeWidth="1.7" strokeLinecap="round" aria-hidden="true">
+                            <circle cx="10.5" cy="10.5" r="5.5" /><path d="m15 15 5 5" />
+                        </svg>
+                        <input ref={searchInput} type="search" aria-label="Search layers by name or type" placeholder="Search layers"
+                            value={query} onChange={(event) => changeQuery(event.currentTarget.value)}
+                            onKeyDown={(event) => {
+                                if (event.key !== "Escape" || !query) return;
+                                event.preventDefault();
+                                event.stopPropagation();
+                                changeQuery("");
+                            }} />
+                        {query && <button type="button" aria-label="Clear layer search" onClick={() => {
                             changeQuery("");
-                        }} />
-                    {query && <button type="button" aria-label="Clear layer search" onClick={() => {
-                        changeQuery("");
-                        searchInput.current?.focus();
-                    }}>
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-                            strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
-                    </button>}
+                            searchInput.current?.focus();
+                        }}>
+                            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                                strokeWidth="1.8" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+                        </button>}
+                    </div>
+                </div>
+                <div ref={scroll} className="layers-scroll" role="tabpanel" id={id + "-list"} aria-labelledby={id + "-tab-" + view}>
+                    <LayerListGroup label="Elements" hidden={view === "Grid"} collapsed={!!collapsed.Elements}
+                        onToggle={() => toggleGroup("Elements")}>{elements(search)}</LayerListGroup>
+                    <LayerListGroup label="Grid" hidden={view === "Elements"} collapsed={!!collapsed.Grid}
+                        onToggle={() => toggleGroup("Grid")}>{guides(search)}</LayerListGroup>
                 </div>
             </div>
-            <div ref={scroll} className="layers-scroll" role="tabpanel" id={id + "-list"} aria-labelledby={id + "-tab-" + view}>
-                <LayerListGroup label="Elements" hidden={view === "Grid"} collapsed={!!collapsed.Elements}
-                    onToggle={() => toggleGroup("Elements")}>{elements(search)}</LayerListGroup>
-                <LayerListGroup label="Grid" hidden={view === "Elements"} collapsed={!!collapsed.Grid}
-                    onToggle={() => toggleGroup("Grid")}>{guides(search)}</LayerListGroup>
-            </div>
         </section>
-        <div className="layers-divider" role="separator" aria-label="Resize Layers section" aria-orientation="horizontal"
+        <div className="layers-divider" hidden={!expanded || !resizable} role="separator" aria-label="Resize Layers section" aria-orientation="horizontal"
             aria-controls={id + "-layers"} aria-valuemin={minimumHeight} aria-valuemax={max} aria-valuenow={height}
             aria-valuetext={height + " pixels"} tabIndex={0}
             onPointerDown={(event) => {
