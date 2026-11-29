@@ -57,4 +57,12 @@
 .sidebar-view-section + .sidebar-view-section:not([hidden]) { border-top: 1px solid var(--border); }
 .sidebar-view-section[hidden] + .sidebar-view-section { border-top: 0; }
 .watch-sidebar .sidebar-view-section > h3 { margin: 0; }
+.watch-sidebar .sidebar-view-section > h3 > .sidebar-disclosure {
+    background: color-mix(in srgb, var(--overlay) 72%, var(--border));
+}
+@media (hover: hover) {
+    .watch-sidebar .sidebar-view-section > h3 > .sidebar-disclosure:hover {
+        background: var(--control-selected);
+    }
+}
 .sidebar-view-section > .sidebar-view-body[data-overview="true"] { padding: 4px 4px 8px; }
