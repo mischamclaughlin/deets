@@ -29,10 +29,11 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 .editor-toolbar { display: flex; align-items: center; min-height: 42px; padding-block: 6px; border-bottom: 1px solid var(--border); }
 .watch-sidebar { --sidebar-inset: var(--panel-inset); }
 .sidebar-header { gap: 6px; padding-inline: var(--sidebar-inset); }
-.sidebar-controls { padding: 8px var(--sidebar-inset); border-bottom: 1px solid var(--border); }
-.sidebar-switcher { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 2px; padding: 2px; background: var(--overlay); border-radius: calc(var(--control-radius) + 1px); }
-.sidebar-switcher button { min-height: 25px; border: 1px solid transparent; border-radius: var(--control-radius); background: transparent; color: var(--muted); font-size: 11px; }
-.sidebar-switcher button[aria-pressed="true"] { border-color: var(--border); color: var(--accent-text); background: var(--panel); font-weight: 600; }
+.editor-toolbar.document-pane-header { flex: none; justify-content: space-between; gap: 3px; min-height: 38px; padding: 5px 6px; }
+.document-pane-header .sidebar-disclosure { padding-inline: 3px; }
+.document-pane-header .sidebar-tabs { gap: 1px; padding: 1px; }
+.document-pane-header .sidebar-tabs button { padding-inline: 3px; }
+.document-notices { padding-inline: var(--sidebar-inset); border-bottom: 1px solid var(--border); }
 .sidebar-tabs { display: flex; gap: 2px; padding: 2px; border-radius: var(--control-radius); background: var(--overlay); }
 .sidebar-tabs button {
     min-height: 25px;

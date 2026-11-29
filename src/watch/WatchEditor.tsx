@@ -99,6 +99,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     useLayoutEffect(() => {
         if (fontsReady) rememberActiveDesign(savedDesignId);
     }, [fontsReady, savedDesignId]);
+    const [documentExpanded, setDocumentExpanded] = useState(true);
     const [sidebarView, setSidebarView] = useState<"elements" | "styles" | "canvas">("elements");
     const [settingsOpen, setSettingsOpen] = useState<Partial<Record<SettingsGroupId, boolean>>>({ grid: false });
     const [layersExpanded, setLayersExpanded] = useState(true);
@@ -212,6 +213,9 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
             },
         };
     }
+    const savedName = saveFeedback?.revision === revision && saveFeedback.savedRevision === savedRevision && !hasUnsavedChanges
+        ? saveFeedback.name : undefined;
+    const documentNotice = revision === 0 ? resumeError : "";
     const themeControl = <ThemeToggle theme={theme} onToggle={() => setTheme((current) => current === "light" ? "dark" : "light")} />;
 
     return (
@@ -246,22 +250,26 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                         onBrowse={() => showPage("designs")} onBrowseDrafts={() => showPage("drafts")} />
                     {themeControl}
                 </header>
-                {page === "editor" ? <div className="sidebar-controls">
-                    {saveFeedback && saveFeedback.revision === revision && saveFeedback.savedRevision === savedRevision && !hasUnsavedChanges &&
-                        <p className="typography-status" role="status">Saved {saveFeedback.name} to your designs.</p>}
-                    {resumeError && revision === 0 && <p className="typography-status" role="alert">{resumeError}</p>}
-                    {draftRecovery.storageError && <p className="typography-status" role="alert">{draftRecovery.storageError}</p>}
-                    <div className="sidebar-switcher" role="group" aria-label="Sidebar view">
-                        {(["elements", "styles", "canvas"] as const).map((view) => (
-                            <button key={view} type="button" aria-pressed={sidebarView === view}
-                                aria-controls={`sidebar-${view}`}
-                                data-tooltip={view === "styles" ? "Set a shared look with fonts and reusable presets." : undefined} onClick={() => setSidebarView(view)}>
-                                {view === "elements" ? "Elements" : view === "styles" ? "Styles" : "Canvas"}
-                            </button>
-                        ))}
+                <header className="editor-toolbar document-pane-header" hidden={page !== "editor"}>
+                    <h2 className="sidebar-pane-title">
+                        <button type="button" className="sidebar-disclosure" aria-expanded={documentExpanded}
+                            aria-controls="document-tabs document-settings" onClick={() => setDocumentExpanded((open) => !open)}>Document</button>
+                    </h2>
+                    <div id="document-tabs" hidden={!documentExpanded}>
+                        <SidebarTabs id="document" label="Document view" active={sidebarView} onChange={setSidebarView} tabs={[
+                            { value: "elements", text: "Elements", panel: "sidebar-elements" },
+                            { value: "styles", text: "Styles", panel: "sidebar-styles", tooltip: "Set a shared look with fonts and reusable presets." },
+                            { value: "canvas", text: "Canvas", panel: "sidebar-canvas" },
+                        ]} />
                     </div>
-                </div> : <button type="button" className="collection-back" onClick={() => returnToEditor(page)}>Back to editor</button>}
-                <div className="sidebar-scroll" key={revision} hidden={page !== "editor"} inert={!fontsReady || page !== "editor"}>
+                </header>
+                {page === "editor" && (savedName || documentNotice || draftRecovery.storageError) && <div className="document-notices">
+                    {savedName && <p className="typography-status" role="status">Saved {savedName} to your designs.</p>}
+                    {documentNotice && <p className="typography-status" role="alert">{documentNotice}</p>}
+                    {draftRecovery.storageError && <p className="typography-status" role="alert">{draftRecovery.storageError}</p>}
+                </div>}
+                {page !== "editor" && <button type="button" className="collection-back" onClick={() => returnToEditor(page)}>Back to editor</button>}
+                <div className="sidebar-scroll" id="document-settings" key={revision} hidden={page !== "editor" || !documentExpanded} inert={!fontsReady || page !== "editor"}>
                     {!fontsReady && <p className="typography-status" role="status">Preparing fonts…</p>}
                     {fontError && <>
                         <p className="typography-status" role="alert">{fontError}</p>
@@ -270,10 +278,10 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             setFontsReady(false);
                         }}>Retry fonts</button>
                     </>}
-                    <div id="sidebar-elements" hidden={sidebarView !== "elements"}>
+                    <div id="sidebar-elements" role="tabpanel" aria-labelledby="document-tab-elements" hidden={sidebarView !== "elements"}>
                         <LibraryPanel scene={scene} onSelect={setSelectedId} onSceneChange={setScene} />
                     </div>
-                    <div id="sidebar-styles" hidden={sidebarView !== "styles"}>
+                    <div id="sidebar-styles" role="tabpanel" aria-labelledby="document-tab-styles" hidden={sidebarView !== "styles"}>
                         <SettingsGroup title="Watch font" {...disclosure("font")}>
                             <WatchFontPanel scene={scene} onSceneChange={setScene} uploads={uploads} onUpload={rememberFont} />
                         </SettingsGroup>
@@ -284,7 +292,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             <ColourPresetsPanel scene={scene} elementId={selectedId} onSceneChange={setScene} />
                         </SettingsGroup>
                     </div>
-                    <div id="sidebar-canvas" hidden={sidebarView !== "canvas"}>
+                    <div id="sidebar-canvas" role="tabpanel" aria-labelledby="document-tab-canvas" hidden={sidebarView !== "canvas"}>
                         <SettingsGroup title="Target watch" {...disclosure("targetWatch")}>
                             <TargetWatchPanel document={document} onChange={(next) => { setDocument(next); clearSelection(); }} />
                         </SettingsGroup>
@@ -334,6 +342,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     <DesignFileActions {...document} revision={revision} disabled={!fontsReady || !!fontError}
                         onImport={(document) => { draftRecovery.switchDocument(hasUnsavedChanges ? { document } : undefined); importDocument(document); clearSelection(); }} />
                     <SendToWatch scene={scene} disabled={!fontsReady || !!fontError} onChooseTarget={() => {
+                        setDocumentExpanded(true);
                         setSidebarView("canvas");
                         setSettingsOpen((current) => ({ ...current, targetWatch: true }));
                         requestAnimationFrame(() => editor.current?.querySelector<HTMLSelectElement>(
