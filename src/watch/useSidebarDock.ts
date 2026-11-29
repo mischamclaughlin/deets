@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import { moveSidebarPane, paneNames, panePosition, parseSidebarLayout, sidebarSides,
     type PanePosition, type SidebarPane } from "./sidebar-layout.ts";
+import { createPaneDragPreview } from "./sidebar-drag-preview.ts";
 import "./SidebarDock.css";
 
 const preference = "deets.sidebar-layout";
@@ -20,6 +21,12 @@ interface Drag {
     clientX: number;
     clientY: number;
     frame?: number;
+    preview?: ReturnType<typeof createPaneDragPreview>;
+}
+
+function disposeDrag(active?: Drag) {
+    if (active?.frame !== undefined) cancelAnimationFrame(active.frame);
+    active?.preview?.dispose();
 }
 
 export function useSidebarDock() {
@@ -63,9 +70,7 @@ export function useSidebarDock() {
         return () => observer.disconnect();
     }, []);
 
-    useEffect(() => () => {
-        if (drag.current?.frame !== undefined) cancelAnimationFrame(drag.current.frame);
-    }, []);
+    useEffect(() => () => disposeDrag(drag.current), []);
 
     useEffect(() => {
         try { localStorage.setItem(preference, JSON.stringify(layout)); } catch { /* Moving panes still works without storage. */ }
@@ -112,7 +117,7 @@ export function useSidebarDock() {
     }
 
     function clearDrag() {
-        if (drag.current?.frame !== undefined) cancelAnimationFrame(drag.current.frame);
+        disposeDrag(drag.current);
         drag.current = undefined;
         setDrop(undefined);
     }
@@ -133,8 +138,10 @@ export function useSidebarDock() {
                 active.clientY = event.clientY;
                 if (!active.started) {
                     active.started = true;
+                    active.preview = createPaneDragPreview(mounts[pane], active.x, active.y);
                     active.frame = requestAnimationFrame(() => scrollDuringDrag(active));
                 }
+                active.preview?.move(event.clientX, event.clientY);
                 updateDrop(active);
             },
             onPointerUp: (event: PointerEvent<HTMLButtonElement>) => {

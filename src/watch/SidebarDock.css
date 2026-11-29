@@ -55,11 +55,27 @@
 .sidebar-dock .layers-pane-header {
     padding-inline: 6px;
 }
-.sidebar-dock .sidebar-tabs { gap: 1px; padding: 1px; }
-.sidebar-dock .sidebar-tabs button { padding-inline: 3px; }
 .sidebar-dock .sidebar-disclosure { padding-inline: 3px; }
 @media (max-width: 520px) {
     .sidebar-dock:not(:has(> .sidebar-dock-pane > .sidebar-pane-body:not([hidden]), > .sidebar-dock-pane > .sidebar-scroll:not([hidden]), > .sidebar-dock-pane > .layers-sidebar-section[data-fill="true"])) { flex: none; }
 }
 .sidebar-dock .document-pane-header { padding-inline: 4px; }
-.sidebar-dock .document-pane-header .sidebar-tabs button { padding-inline: 2px; }
+
+.sidebar-dock-pane[data-sidebar-dragging] { opacity: 0.45; }
+.watch-editor.sidebar-drag-preview {
+    position: fixed;
+    z-index: 15;
+    inset: 0 auto auto 0;
+    display: flex;
+    flex-direction: column;
+    max-height: min(360px, 65dvh);
+    padding: 0;
+    overflow: hidden;
+    border: 1px solid var(--border-strong);
+    border-radius: calc(var(--control-radius) + 1px);
+    background: var(--panel);
+    box-shadow: 0 8px 24px color-mix(in srgb, #000 24%, transparent);
+    opacity: 0.94;
+    pointer-events: none;
+}
+.sidebar-drag-preview > .sidebar-dock-pane { flex: 1; }

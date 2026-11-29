@@ -70,9 +70,6 @@
     scrollbar-color: var(--border-strong) transparent;
     padding: 3px 8px;
 }
-.layers-group + .layers-group:not([hidden]) { border-top: 1px solid var(--border); }
-.layers-group[hidden] + .layers-group { border-top: 0; }
-.layers-group h3 { margin: 0; }
 .layers-empty { margin: 6px; color: var(--muted); font-size: 11px; }
 .layers-divider {
     position: relative;

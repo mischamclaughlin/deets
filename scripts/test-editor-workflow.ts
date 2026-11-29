@@ -55,6 +55,10 @@ try {
         }
         const click = (selector: string) => clickElement(query(selector));
         const textButton = (name: string) => clickElement(byText(name));
+        async function chooseView(pane: string, view: string) {
+            await click(`#${pane}-filter`);
+            await click(`#${pane}-view-${view}`);
+        }
         async function fill(selector: string, value: string) {
             await evaluate(`(() => { const input = ${query(selector)};
                 Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
@@ -104,7 +108,7 @@ try {
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
         await waitFor("!document.querySelector('.file-action-notice')");
         await click(row('steps'));
-        await click('#inspector-tab-group');
+        await chooseView('inspector', 'group');
         await fill('.group-create input', 'Activity');
         await textButton('Create group');
         await click(row('time'));
@@ -171,7 +175,7 @@ try {
         for (const selection of ['none', 'member', 'group']) {
             if (selection !== 'none') await click(row('label'));
             if (selection === 'group') {
-                await click('#inspector-tab-group');
+                await chooseView('inspector', 'group');
                 await textButton('Select group');
             }
             const count = { none: 0, member: 1, group: 2 }[selection];
@@ -210,11 +214,11 @@ try {
         session = String(attached.sessionId);
         await openTrail();
         session = primaryTab;
-        await textButton('Canvas');
+        await chooseView('document', 'canvas');
         await fill('.watch-background-panel input[type=text]', '#112233');
         await save('Trail');
         session = String(attached.sessionId);
-        await textButton('Canvas');
+        await chooseView('document', 'canvas');
         await fill('#edge-inset', '24');
         await click(label('Save design'));
         await click('dialog button[type=submit]');

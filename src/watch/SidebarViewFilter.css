@@ -1,0 +1,60 @@
+.sidebar-filter-button {
+    display: grid;
+    place-items: center;
+    width: var(--control-height);
+    height: var(--control-height);
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--control-radius);
+    background: var(--panel);
+    color: var(--muted);
+}
+.watch-sidebar .sidebar-filter-button:is([data-filtered="true"], [aria-expanded="true"]) {
+    border-color: var(--border-strong);
+    background: var(--control-selected);
+    color: var(--accent-text);
+}
+.sidebar-filter-menu {
+    position: fixed;
+    inset: var(--filter-top) auto var(--filter-bottom) var(--filter-x);
+    width: 158px;
+    max-height: calc(100dvh - 12px);
+    overflow: auto;
+    margin: 0;
+    padding: 4px;
+    border: 1px solid var(--border-strong);
+    border-radius: var(--control-radius);
+    background: var(--panel);
+    color: var(--text);
+    box-shadow: 0 5px 16px color-mix(in srgb, var(--text) 14%, transparent);
+}
+@supports (position-area: bottom span-left) {
+    .sidebar-filter-menu {
+        inset: auto;
+        position-area: bottom span-left;
+        position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline;
+        margin-block: 4px;
+    }
+}
+.sidebar-filter-menu button {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    min-height: var(--control-height);
+    border: 0;
+    border-radius: var(--control-radius);
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    font-size: 11px;
+}
+.sidebar-filter-menu button::before { content: ""; width: 10px; }
+.sidebar-filter-menu button[aria-checked="true"] { color: var(--accent-text); background: var(--control-selected); }
+.sidebar-filter-menu button[aria-checked="true"]::before { content: "✓"; }
+.watch-sidebar .sidebar-filter-menu button:focus-visible { outline-offset: -2px; }
+
+.sidebar-view-section + .sidebar-view-section:not([hidden]) { border-top: 1px solid var(--border); }
+.sidebar-view-section[hidden] + .sidebar-view-section { border-top: 0; }
+.watch-sidebar .sidebar-view-section > h3 { margin: 0; }
+.sidebar-view-section > .sidebar-view-body[data-overview="true"] { padding: 4px 4px 8px; }

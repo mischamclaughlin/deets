@@ -1,5 +1,6 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from "react";
-import { SidebarTabs } from "./SidebarTabs.tsx";
+import { SidebarViewFilter } from "./SidebarViewFilter.tsx";
+import { SidebarViewSection } from "./SidebarViewSection.tsx";
 import { layerSearchTerms } from "./layer-search.ts";
 import "./LayersSection.css";
 
@@ -74,8 +75,8 @@ export function LayersSection({ view, onViewChange, elements, guides, collapsed,
                     </h2>
                 </div>
                 <div id={id + "-filters"} hidden={!expanded}>
-                    <SidebarTabs id={id} label="Layer filters" active={view} onChange={onViewChange}
-                        tabs={views.map((name) => ({ value: name, text: name, panel: id + "-list" }))} />
+                    <SidebarViewFilter id="layers" label="Layers" active={view} onChange={onViewChange}
+                        views={views.map((name) => ({ value: name, text: name }))} />
                 </div>
             </header>
             <div className="sidebar-pane-body" id={id + "-body"} hidden={!expanded}>
@@ -102,11 +103,11 @@ export function LayersSection({ view, onViewChange, elements, guides, collapsed,
                         </button>}
                     </div>
                 </div>
-                <div ref={scroll} className="layers-scroll" role="tabpanel" id={id + "-list"} aria-labelledby={id + "-tab-" + view}>
-                    <LayerListGroup label="Elements" hidden={view === "Grid"} collapsed={!!collapsed.Elements}
-                        onToggle={() => toggleGroup("Elements")}>{elements(search)}</LayerListGroup>
-                    <LayerListGroup label="Grid" hidden={view === "Elements"} collapsed={!!collapsed.Grid}
-                        onToggle={() => toggleGroup("Grid")}>{guides(search)}</LayerListGroup>
+                <div ref={scroll} className="layers-scroll">
+                    <SidebarViewSection title="Elements" showHeading={view === "All"} hidden={view === "Grid"}
+                        expanded={!collapsed.Elements} onToggle={() => toggleGroup("Elements")}>{elements(search)}</SidebarViewSection>
+                    <SidebarViewSection title="Grid" showHeading={view === "All"} hidden={view === "Elements"}
+                        expanded={!collapsed.Grid} onToggle={() => toggleGroup("Grid")}>{guides(search)}</SidebarViewSection>
                 </div>
             </div>
         </section>;
@@ -163,20 +164,4 @@ export function LayersSection({ view, onViewChange, elements, guides, collapsed,
                 saveHeight(next);
             }} />;
     return <>{resizeEdge === "top" && divider}{section}{resizeEdge !== "top" && divider}</>;
-}
-
-function LayerListGroup({ label, hidden, collapsed, onToggle, children }: {
-    label: LayerCategory;
-    hidden: boolean;
-    collapsed: boolean;
-    onToggle: () => void;
-    children: ReactNode;
-}) {
-    const content = useId();
-    return <div className="layers-group" hidden={hidden}>
-        <h3><button type="button" className="sidebar-disclosure" aria-expanded={!collapsed} aria-controls={content} onClick={onToggle}>
-            {label}
-        </button></h3>
-        <div id={content} hidden={collapsed}>{children}</div>
-    </div>;
 }

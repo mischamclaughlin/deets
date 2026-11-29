@@ -31,25 +31,7 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 .sidebar-header { gap: 6px; padding-inline: var(--sidebar-inset); }
 .editor-toolbar.document-pane-header { flex: none; justify-content: space-between; gap: 3px; min-height: 38px; padding: 5px 6px; }
 .document-pane-header .sidebar-disclosure { padding-inline: 3px; }
-.document-pane-header .sidebar-tabs { gap: 1px; padding: 1px; }
-.document-pane-header .sidebar-tabs button { padding-inline: 3px; }
 .document-notices { padding-inline: var(--sidebar-inset); border-bottom: 1px solid var(--border); }
-.sidebar-tabs { display: flex; gap: 2px; padding: 2px; border-radius: var(--control-radius); background: var(--overlay); }
-.sidebar-tabs button {
-    min-height: 25px;
-    border: 1px solid transparent;
-    border-radius: 4px;
-    padding: 0 7px;
-    background: transparent;
-    color: var(--muted);
-    font-size: 11px;
-}
-.watch-sidebar .sidebar-tabs button[aria-selected="true"] {
-    border-color: var(--border);
-    background: var(--control-selected);
-    color: var(--accent-text);
-    font-weight: 600;
-}
 .sidebar-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; padding: var(--section-gap) var(--sidebar-inset); }
 .watch-sidebar h2 { margin: 0 0 8px; font-size: 12px; font-weight: 650; line-height: 1.4; }
 .watch-sidebar section + section {
@@ -223,6 +205,5 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
     .watch-editor { display: flex; flex-direction: column; }
     .watch-sidebar { flex: none; max-height: 65dvh; }
     .element-sidebar { border-left: 0; }
-    .sidebar-tabs button { padding-inline: 5px; }
     .sidebar-scroll { flex: 1 1 auto; }
 }
