@@ -1,6 +1,6 @@
 import { devices, type Scene } from '../../shared/scene.ts';
 import { defaultGrid, gridLines, type GridSettings } from './grid.ts';
-import { refreshFonts } from './api.ts';
+import { refreshFonts, uploadFont, UploadedFontUnavailable } from './api.ts';
 import { parseLayout, type EditorLayout } from './editor-layout.ts';
 
 export interface DesignDocument { scene: Scene; grid: GridSettings; layout?: EditorLayout }
@@ -46,6 +46,13 @@ export async function prepareDesign(text: string, signal?: AbortSignal): Promise
     const mapped = await refreshFonts(document.scene, signal);
     signal?.throwIfAborted();
     return { ...document, scene: mapped.scene };
+}
+
+export async function restoreDesignFont(file: File, family: string, signal: AbortSignal): Promise<void> {
+    const uploaded = await uploadFont(file, signal);
+    signal.throwIfAborted();
+    if (uploaded.id !== family)
+        throw new UploadedFontUnavailable('This file does not match the saved font. Re-upload the original font file.', family);
 }
 
 export function designFilename(name: string): string {

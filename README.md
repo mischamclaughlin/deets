@@ -2,7 +2,7 @@
 
 Deets is a local editor for Garmin watch faces. Arrange clocks, dates, live
 readings, graphs and your own icons on a native-pixel canvas, then export the
-design as a Garmin `.prg`.
+design as a Garmin `.prg` or upload to you watch wirelessly.
 
 ## Screenshots
 

@@ -131,7 +131,7 @@ class TypographyTests(unittest.TestCase):
         request = {"operation": "refresh-fonts", "payload": {"scene": json.loads(backup)}}
         with tempfile.TemporaryDirectory() as directory, patch.object(typography, "CACHE", Path(directory)):
             cache = Path(directory)
-            with self.assertRaisesRegex(ValueError, "upload it again"):
+            with self.assertRaisesRegex(ValueError, "Re-upload the original font"):
                 bridge.dispatch(request)
 
             uploaded = cache / f"{digest}.font"
@@ -147,3 +147,57 @@ class TypographyTests(unittest.TestCase):
             font = scene["elements"][0]["font"]
             self.assertIn(font, restored["assets"])
             self.assertEqual(typography.load(font, scene["device"])["sourceHash"], digest)
+
+    def test_refresh_repairs_corrupt_uploaded_atlas_only_with_matching_font(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cache = root / "cache"
+            cache.mkdir()
+            original = root / "original" / "Clock.ttf"
+            substitute = root / "substitute" / original.name
+            for file, family in ((original, "time"), (substitute, "widget")):
+                file.parent.mkdir()
+                shutil.copyfile(typography.INCLUDED_FONTS[family], file)
+
+            def upload(file):
+                # Mirror the upload route: filenames are metadata and bytes determine identity.
+                digest = hashlib.sha256(file.read_bytes()).hexdigest()
+                shutil.copyfile(file, cache / f"{digest}.font")
+                return digest
+
+            with patch.object(typography, "CACHE", cache):
+                digest = upload(original)
+                scene = typography.set_watch_font(self.scene(), f"upload:{digest}")
+                key = scene["elements"][0]["font"]
+                atlas = cache / f"{key.split(':')[1]}.json"
+                complete = atlas.read_bytes()
+                expected_asset = bridge.layout({"scene": scene})["assets"][key]
+                atlas.write_bytes(b"{}")
+                request = {"operation": "refresh-fonts", "payload": {"scene": json.loads(json.dumps(scene))}}
+
+                (cache / f"{digest}.font").unlink()
+                self.assertNotEqual(upload(substitute), digest)
+                with self.assertRaisesRegex(ValueError, "Re-upload the original font"):
+                    bridge.dispatch(request)
+                self.assertEqual(request["payload"]["scene"], scene)
+                self.assertEqual(atlas.read_bytes(), b"{}")
+
+                self.assertEqual(upload(original), digest)
+                restored = bridge.dispatch(request)
+                self.assertEqual(restored["scene"], scene)
+                self.assertEqual(restored["assets"][key], expected_asset)
+                self.assertEqual(atlas.read_bytes(), complete)
+
+    def test_refresh_rejects_regenerated_atlas_with_different_id_before_writing(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(typography, "CACHE", Path(directory)):
+            scene = typography.set_watch_font(self.scene(), "time")
+            key = scene["elements"][0]["font"]
+            atlas = Path(directory) / f"{key.split(':')[1]}.json"
+            atlas.write_bytes(b"{}")
+            before = {file.name: file.read_bytes() for file in Path(directory).iterdir()}
+
+            with patch.object(typography, "RASTER_VERSION", "test-other-rasteriser"):
+                with self.assertRaisesRegex(ValueError, "does not match the saved design"):
+                    typography.refresh_fonts(scene)
+
+            self.assertEqual({file.name: file.read_bytes() for file in Path(directory).iterdir()}, before)

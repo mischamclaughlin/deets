@@ -38,6 +38,12 @@ WEEKDAYS = ("SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT")
 MONTHS = ("JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC")
 
 
+class UploadedFontUnavailable(ValueError):
+    def __init__(self, family, message):
+        super().__init__(f"{message} Re-upload the original font file.")
+        self.family = family
+
+
 def family_setting(family):
     if not isinstance(family, str) or (family not in INCLUDED_FONTS and not UPLOAD_FAMILY.fullmatch(family)):
         raise ValueError("Choose an included font or upload a TTF/OTF font.")
@@ -151,13 +157,21 @@ def _morph(rows, amount):
 
 
 def _source_font(family):
-    path = INCLUDED_FONTS[family] if family in INCLUDED_FONTS else CACHE / f"{family.split(':')[1]}.font"
-    if not path.is_file() or path.stat().st_size > 5 * 1024 * 1024:
-        raise ValueError("This font is unavailable; restore the included font or upload it again.")
-    data = path.read_bytes()
+    source_hash = family.removeprefix("upload:") if family.startswith("upload:") else None
+    path = CACHE / f"{source_hash}.font" if source_hash else INCLUDED_FONTS[family]
+    try:
+        if not path.is_file() or path.stat().st_size > 5 * 1024 * 1024:
+            raise OSError("Font is missing or exceeds the local size limit.")
+        data = path.read_bytes()
+    except OSError:
+        if source_hash:
+            raise UploadedFontUnavailable(family, "This font is unavailable.") from None
+        raise ValueError("This font is unavailable. Restore the included font.") from None
     identity = hashlib.sha256(data).hexdigest()
-    if data[:4] not in (b"\x00\x01\x00\x00", b"OTTO") or (family.startswith("upload:") and identity != family.split(":")[1]):
-        raise ValueError("The uploaded font is invalid or has changed.")
+    if data[:4] not in (b"\x00\x01\x00\x00", b"OTTO") or (source_hash and identity != source_hash):
+        if source_hash:
+            raise UploadedFontUnavailable(family, "The uploaded font is invalid or has changed.")
+        raise ValueError("The included font is invalid or has changed. Restore the included font.")
     return path, identity
 
 
@@ -208,7 +222,7 @@ def _native_cells(path, codes, height):
     return best[1]
 
 
-def generate(device, value, *, divider=False, date=False, data=False, label=False):
+def generate(device, value, *, divider=False, date=False, data=False, label=False, expected_key=None):
     from designer_model import DEVICES, _png_rgba
     if device not in DEVICES:
         raise ValueError("Choose a supported watch model.")
@@ -218,7 +232,7 @@ def generate(device, value, *, divider=False, date=False, data=False, label=Fals
     signature = {"rasteriser": RASTER_VERSION, "sourceHash": source_hash, "device": device,
                  "typography": value, "codes": codes}
     lookup = CACHE / (hashlib.sha256(json.dumps(signature, sort_keys=True).encode()).hexdigest() + ".lookup")
-    if lookup.is_file() and lookup.stat().st_size <= 80:
+    if expected_key is None and lookup.is_file() and lookup.stat().st_size <= 80:
         key = lookup.read_text()
         try:
             cached = load(key, device)
@@ -289,12 +303,14 @@ def generate(device, value, *, divider=False, date=False, data=False, label=Fals
               "rasteriser": RASTER_VERSION, "sourceHash": source_hash, "codes": codes}
     content = json.dumps(record, sort_keys=True, separators=(",", ":")).encode()
     identity = hashlib.sha256(content).hexdigest()
+    key = f"generated:{identity}"
+    if expected_key is not None and key != expected_key:
+        raise ValueError("The regenerated font does not match the saved design’s font.")
     CACHE.mkdir(mode=0o700, parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(dir=CACHE, delete=False) as temporary:
         temporary.write(content)
         temporary_path = Path(temporary.name)
     temporary_path.replace(CACHE / f"{identity}.json")
-    key = f"generated:{identity}"
     with tempfile.NamedTemporaryFile(dir=CACHE, mode="w", delete=False) as temporary:
         temporary.write(key)
         temporary_path = Path(temporary.name)
@@ -666,7 +682,7 @@ def set_date_source(scene, element_id, source):
 
 
 def _prepare_generated_fonts(scene):
-    """Restore missing masks from local font sources and replace retired Roboto references."""
+    """Restore missing or damaged masks and replace retired Roboto references."""
     elements = scene.get("elements") if isinstance(scene, dict) else None
     if not isinstance(elements, list) or len(elements) > 40 or not isinstance(scene.get("device"), str):
         return scene
@@ -676,17 +692,32 @@ def _prepare_generated_fonts(scene):
     for element in elements:
         value = element.get("typography") if isinstance(element, dict) else None
         family = value.get("family") if isinstance(value, dict) else None
-        if isinstance(family, str) and (family == "garmin" or family in INCLUDED_FONTS or UPLOAD_FAMILY.fullmatch(family)):
-            source, font = element.get("source"), element.get("font")
-            if (isinstance(source, str) and source in TEXT_SOURCES and isinstance(font, str)
-                    and re.fullmatch(r"generated:[a-f0-9]{64}", font)
-                    and (family == "garmin" or not (CACHE / f"{font.split(':')[1]}.json").is_file())):
-                value = {**value, "family": "time"} if family == "garmin" else value
-                key, _ = generate(scene["device"], value, divider=source == "divider",
-                                  date=source in DATE_SOURCES, data=source in DATA_SOURCES, label=source == "label")
-                element = {**element, "font": key, "typography": value}
-                if family == "garmin" and source != "secondsRing":
-                    element.setdefault("boxSizing", "hug")
+        if not isinstance(family, str) or (family not in INCLUDED_FONTS and family != "garmin" and not UPLOAD_FAMILY.fullmatch(family)):
+            updated.append(element)
+            continue
+        source, font = element.get("source"), element.get("font")
+        if (not isinstance(source, str) or source not in TEXT_SOURCES or not isinstance(font, str)
+                or not re.fullmatch(r"generated:[a-f0-9]{64}", font)):
+            updated.append(element)
+            continue
+        expected_key = None
+        if family == "garmin":
+            value = {**value, "family": "time"}
+        else:
+            try:
+                load(font, scene["device"])
+            except (ValueError, OSError, KeyError, TypeError):
+                # Missing bundled masks can still be migrated to the current rasteriser.
+                if UPLOAD_FAMILY.fullmatch(family) or (CACHE / f"{font.split(':')[1]}.json").exists():
+                    expected_key = font
+            else:
+                updated.append(element)
+                continue
+        key, _ = generate(scene["device"], value, divider=source == "divider", date=source in DATE_SOURCES,
+                          data=source in DATA_SOURCES, label=source == "label", expected_key=expected_key)
+        element = {**element, "font": key, "typography": value}
+        if family == "garmin" and source != "secondsRing":
+            element.setdefault("boxSizing", "hug")
         updated.append(element)
     return {**scene, "elements": updated}
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { designFilename, maxDesignBytes, parseDesign, prepareDesign, serialiseDesign } from '../src/watch/design-file.ts';
+import { designFilename, maxDesignBytes, parseDesign, prepareDesign, restoreDesignFont, serialiseDesign } from '../src/watch/design-file.ts';
+import { UploadedFontUnavailable } from '../src/watch/api.ts';
 import { defaultGrid, gridLines } from '../src/watch/grid.ts';
 import { scene } from '../src/watch/scene.ts';
 import { createHistory, recordHistory, undoHistory, redoHistory } from '../src/watch/history.ts';
@@ -83,4 +84,32 @@ test('malformed imports, native failures and cancellation cannot produce an impo
     controller.abort();
     await assert.rejects(prepareDesign(text, controller.signal), /abort/i);
     assert.equal(fetch.mock.callCount(), 1);
+});
+
+test('font recovery uses the missing family and uploads without changing the open design', async (context) => {
+    const family = `upload:${'a'.repeat(64)}`;
+    const document = { scene, grid: defaultGrid };
+    const text = serialiseDesign(document);
+    const original = new File(['original'], 'Clock.ttf');
+    const substitute = new File(['substitute'], original.name);
+    const controller = new AbortController();
+    let restored = false;
+    const fetch = context.mock.method(globalThis, 'fetch', async (path: string, options: RequestInit) => {
+        assert.equal(options.signal, controller.signal);
+        if (path === '/api/garmin/font') {
+            assert.equal(new Headers(options.headers).get('x-font-name'), original.name);
+            restored = options.body === original;
+            return Response.json({ id: restored ? family : `upload:${'b'.repeat(64)}` });
+        }
+        assert.equal(path, '/api/garmin/refresh-fonts');
+        assert.deepEqual(JSON.parse(options.body as string), { scene });
+        return restored ? Response.json({ scene })
+            : Response.json({ error: 'Re-upload the original font file.', missingFont: family }, { status: 400 });
+    });
+    const needsOriginal = (error: unknown) => error instanceof UploadedFontUnavailable && error.family === family;
+    await assert.rejects(prepareDesign(text, controller.signal), needsOriginal);
+    await assert.rejects(restoreDesignFont(substitute, family, controller.signal), needsOriginal);
+    assert.equal(fetch.mock.callCount(), 2);
+    await restoreDesignFont(original, family, controller.signal);
+    assert.deepEqual(await prepareDesign(text, controller.signal), document);
 });

@@ -1,7 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { devices } from '../../shared/scene.ts';
-import { prepareDesign, serialiseDesign, type DesignDocument } from './design-file.ts';
-import { deleteSavedDesign, listSavedDesigns, type SavedDesign } from './saved-designs.ts';
+import { UploadedFontUnavailable } from './api.ts';
+import { prepareDesign, restoreDesignFont, serialiseDesign, type DesignDocument } from './design-file.ts';
+import { deleteSavedDesign, listSavedDesigns, readSavedDesign, type SavedDesign } from './saved-designs.ts';
 import { gridLines } from './grid.ts';
 import { DesignCollectionPage } from './DesignCollectionPage.tsx';
 
@@ -24,6 +25,8 @@ export function SavedDesignsPage({ onBack, onOpen }: {
     const [deleting, setDeleting] = useState(false);
     const [deleteError, setDeleteError] = useState('');
     const [message, setMessage] = useState('');
+    const [fontRecovery, setFontRecovery] = useState<{ id: string; revision: string; family: string }>();
+    const fontInput = useRef<HTMLInputElement>(null);
     const request = useRef<AbortController | undefined>(undefined);
     useLayoutEffect(() => () => request.current?.abort(), []);
     useEffect(() => {
@@ -32,18 +35,29 @@ export function SavedDesignsPage({ onBack, onOpen }: {
         return () => window.removeEventListener('storage', refresh);
     }, []);
     const matches = library.designs.filter((design) => design.name.toLocaleLowerCase('en-GB').includes(query.trim().toLocaleLowerCase('en-GB')));
+    const recoveryDesign = library.designs.find((design) => design.id === fontRecovery?.id && design.revision === fontRecovery.revision);
 
-    async function open(design: SavedDesign) {
+    async function open(design: SavedDesign, recovery?: { file: File; family: string }) {
         if (request.current) return;
         const controller = new AbortController();
         request.current = controller;
         setOpening(design.id);
         setMessage('');
+        setFontRecovery(undefined);
+        let missingFamily = recovery?.family;
         try {
+            if (recovery) await restoreDesignFont(recovery.file, recovery.family, controller.signal);
+            missingFamily = undefined;
             const document = await prepareDesign(serialiseDesign(design.document), controller.signal);
-            if (!controller.signal.aborted) onOpen(document, design.id, design.revision);
+            if (controller.signal.aborted) return;
+            if (recovery && readSavedDesign(design.id)?.revision !== design.revision)
+                throw new Error('This saved design changed during font recovery. Refresh Saved designs and open it again.');
+            onOpen(document, design.id, design.revision);
         } catch (failure) {
-            if (!controller.signal.aborted) setLibrary((current) => ({ ...current,
+            if (controller.signal.aborted) return;
+            if (failure instanceof UploadedFontUnavailable) missingFamily = failure.family;
+            if (missingFamily) setFontRecovery({ id: design.id, revision: design.revision, family: missingFamily });
+            setLibrary((current) => ({ ...current,
                 error: failure instanceof Error ? failure.message : 'The design could not be opened.' }));
         } finally {
             if (request.current === controller) { request.current = undefined; setOpening(undefined); }
@@ -70,7 +84,16 @@ export function SavedDesignsPage({ onBack, onOpen }: {
     return <DesignCollectionPage title="Saved designs" description="Designs stay on this browser and device. Clearing browser data removes them."
         count={`${library.designs.length} ${library.designs.length === 1 ? 'design' : 'designs'}`}>
         <label className="saved-designs-search"><span>Search designs</span><input type="search" placeholder="Find a design…" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-        {library.error && <div className="saved-designs-feedback" role="alert"><p>{library.error}</p><button type="button" onClick={() => setLibrary(readLibrary())}>Retry</button></div>}
+        {library.error && <div className="saved-designs-feedback" role="alert"><p>{library.error}</p>
+            {fontRecovery && recoveryDesign ? <>
+                <button type="button" disabled={!!opening || deleting} onClick={() => fontInput.current?.click()}>Re-upload original font…</button>
+                <input ref={fontInput} type="file" accept=".ttf,.otf" aria-label="Re-upload original font" hidden onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    event.target.value = '';
+                    if (file) void open(recoveryDesign, { file, family: fontRecovery.family });
+                }} />
+            </> : <button type="button" onClick={() => setLibrary(readLibrary())}>Retry</button>}
+        </div>}
         {deleteError && <p className="saved-designs-feedback" role="alert">{deleteError}</p>}
         {message && <p className="saved-designs-feedback" role="status">{message}</p>}
         {matches.length > 0 ? <ul className="saved-designs-grid" aria-label="Saved designs">

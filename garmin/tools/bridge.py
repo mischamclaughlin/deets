@@ -17,6 +17,7 @@ import designer_model as model
 from designer_charts import chart_ops, device_colour, ring_tick_radius, ring_tick_inner_radius, ring_font, ring_asset_key
 from designer_export import prepare_scene_project
 from designer_document import write_editable_document
+from designer_typography import UploadedFontUnavailable
 import designer_metrics
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -333,6 +334,8 @@ if __name__ == "__main__":
         if len(data) > 65536:
             raise ValueError("The scene exceeds the request limit.")
         print(json.dumps({"ok": True, "result": dispatch(json.loads(data))}))
+    except UploadedFontUnavailable as error:
+        print(json.dumps({"ok": False, "error": str(error), "missingFont": error.family}))
     except (ValueError, CompilerError) as error:
         print(json.dumps({"ok": False, "error": str(error)}))
     except (OSError, RuntimeError, subprocess.SubprocessError):

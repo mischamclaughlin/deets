@@ -4,6 +4,13 @@ import { fileURLToPath } from "node:url";
 export type Operation = "device" | "label-text" | "activity-graph" | "layout" | "export" | "wireless-export" | "health" | "refresh-fonts" | "fit-box" | "typography" | "date" | "clock" | "add" | "watch-font" | "inherit-font" | "divider" | "seconds-size" | "text-defaults" | "apply-text-defaults" | "copy-element" | "delete-element" | "text-presets" | "apply-text-preset" | "colour-presets" | "element-colour" | "element-colour-preset";
 export class GarminError extends Error {}
 export class BridgeBusyError extends GarminError {}
+export class UploadedFontUnavailable extends GarminError {
+    readonly family: string;
+    constructor(message: string, family: string) {
+        super(message);
+        this.family = family;
+    }
+}
 
 const MAX_WORKERS = 4;
 const MAX_WAITING = 32;
@@ -120,8 +127,10 @@ function runBridge<T>(operation: Operation, input: string, signal?: AbortSignal)
                     ),
                 );
             try {
-                const reply: { ok: boolean; result?: T; error?: string } =
+                const reply: { ok: boolean; result?: T; error?: string; missingFont?: string } =
                     JSON.parse(output);
+                if (reply.ok === false && typeof reply.missingFont === "string" && /^upload:[a-f0-9]{64}$/.test(reply.missingFont))
+                    return finish(new UploadedFontUnavailable(reply.error ?? "Re-upload the original font file.", reply.missingFont));
                 if (reply.ok !== true)
                     return finish(
                         new GarminError(

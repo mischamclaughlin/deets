@@ -8,7 +8,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import { defaultGrid } from "../src/watch/grid.ts";
 import { parseDesign } from "../src/watch/design-file.ts";
 import type { WatchMapping } from "../shared/scene.ts";
-import { BridgeBusyError, callBridge, GarminError } from "./bridge.ts";
+import { BridgeBusyError, callBridge, GarminError, UploadedFontUnavailable } from "./bridge.ts";
 import { devicePreview } from "./device-preview.ts";
 import { createWirelessSender, wirelessActions } from "./garmin-wireless.ts";
 
@@ -73,12 +73,13 @@ const sendError = (
     response: ServerResponse,
     status: number,
     message: string,
+    missingFont?: string,
 ) => {
     response.writeHead(status, {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
     });
-    response.end(JSON.stringify({ error: message }));
+    response.end(JSON.stringify({ error: message, missingFont }));
 };
 
 function sendApplication(response: ServerResponse, encoded: string, filename: string) {
@@ -355,11 +356,23 @@ export function garmin(): Plugin {
                     response.end(JSON.stringify(result));
                     return;
                 }
-                const result = await compile(() => callBridge<{
-                    application: string;
-                    device: string;
-                }>("export", payload));
-                sendApplication(response, result.application, `Deets-${result.device}.prg`);
+                const controller = new AbortController();
+                const disconnect = () => {
+                    if (!response.writableFinished) controller.abort();
+                };
+                response.once("close", disconnect);
+                if (response.destroyed) disconnect();
+                try {
+                    if (controller.signal.aborted) return;
+                    const result = await compile(() => callBridge<{
+                        application: string;
+                        device: string;
+                    }>("export", payload, controller.signal));
+                    if (response.destroyed) return;
+                    sendApplication(response, result.application, `Deets-${result.device}.prg`);
+                } finally {
+                    response.off("close", disconnect);
+                }
             };
             void handle().catch((error) => {
                 if (response.destroyed) return;
@@ -370,6 +383,7 @@ export function garmin(): Plugin {
                         error instanceof GarminError
                             ? error.message
                             : "The Garmin operation could not complete.",
+                        error instanceof UploadedFontUnavailable ? error.family : undefined,
                     );
                 else response.end();
             });
