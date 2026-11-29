@@ -1,6 +1,7 @@
 import { useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { editGridLine, gridLines, moveGridLines, type GridLine, type GridSettings } from "./grid.ts";
-import { gridBoxOutline } from "./grid-area-selection.ts";
+import { gridBoxOutline, mergeGridAreas } from "./grid-area-selection.ts";
+import { getGridSubdivision, gridSubdivisionCells, refreshGridAreaSelection } from "./grid-subdivision.ts";
 import { useGridAreaHover } from "./useGridAreaHover.ts";
 import { selectGridArea, type GridArea } from "./grid-area.ts";
 import type { Scene } from "../../shared/scene.ts";
@@ -43,9 +44,17 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
     const pointerFocus = useRef(false);
     const keyboardPoint = useRef<{ grid: GridSettings; point: { x: number; y: number } } | undefined>(undefined);
     const [preview, setPreview] = useState<GridSettings>();
-    const filledAreas = selectedArea ? [selectedArea] : selectedAreas ?? [];
-    const perimeter = useMemo(() => selectedArea ? '' : gridBoxOutline(selectedAreas?.map((area) => area.box) ?? []),
-        [selectedArea, selectedAreas]);
+    const previewAreas = useMemo(() => preview && selectedAreas
+        ? refreshGridAreaSelection(size, inset, preview, selectedAreas, selectedArea) : selectedAreas,
+    [preview, selectedArea, selectedAreas, size, inset]);
+    const placementArea = useMemo(() => preview ? mergeGridAreas(size, inset, previewAreas ?? []).area : selectedArea,
+        [preview, selectedArea, previewAreas, size, inset]);
+    const filledAreas = placementArea ? [placementArea] : previewAreas ?? [];
+    const subdivision = placementArea && getGridSubdivision(preview ?? grid, placementArea);
+    const cells = placementArea && subdivision && (subdivision.rows > 1 || subdivision.columns > 1)
+        ? gridSubdivisionCells(placementArea.box, subdivision) : [];
+    const perimeter = useMemo(() => placementArea ? '' : gridBoxOutline(previewAreas?.map((area) => area.box) ?? []),
+        [placementArea, previewAreas]);
     const radius = size / 2 - inset;
     const clip = useId();
     const { hoveredArea, hoverAt, clearHover } = useGridAreaHover({ size, inset, grid, scene, selectedArea, selectedAreas, enabled: !!onSelectArea });
@@ -151,8 +160,10 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
         </g>}
         {!!filledAreas.length && <g className="grid-area-selection" clipPath={`url(#${clip})`} aria-hidden="true">
             {filledAreas.map((area) => <path key={area.key ?? area.path} d={area.path} />)}
-            {selectedArea && <rect x={selectedArea.box.x} y={selectedArea.box.y}
-                width={selectedArea.box.width} height={selectedArea.box.height} />}
+            {placementArea && <rect x={placementArea.box.x} y={placementArea.box.y}
+                width={placementArea.box.width} height={placementArea.box.height} />}
+            {cells.map((cell) => <rect className="grid-area-cell" key={`${cell.x},${cell.y}`}
+                x={cell.x} y={cell.y} width={cell.width} height={cell.height} />)}
             {perimeter && <path className="grid-area-outline" d={perimeter} />}
         </g>}
         {gridLines(size, inset, preview ?? grid).map((line) => <g key={line.id} data-grid-id={line.id}

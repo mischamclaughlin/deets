@@ -38,6 +38,7 @@ import type { UploadedFont } from "./FontPicker.tsx";
 import { TypographyPanel } from "./TypographyPanel.tsx";
 import { GridAreaPanel } from "./GridAreaPanel.tsx";
 import type { GridArea } from "./grid-area.ts";
+import { refreshGridAreaSelection } from "./grid-subdivision.ts";
 import { mergeGridAreas, toggleGridArea } from "./grid-area-selection.ts";
 import { GridLinePanel } from "./GridLinePanel.tsx";
 import { GridSettingsPanel } from "./GridSettingsPanel.tsx";
@@ -67,7 +68,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const [theme, setTheme] = useState<"light" | "dark">("light");
     const [page, setPage] = useState<"editor" | "designs" | "drafts">("editor");
     const editor = useRef<HTMLDivElement>(null);
-    const { scene, setScene, grid, setGrid, layout, setLayout, setDocument, recoverDocument, savedDesignId, savedRevision, markSaved, replaceInitialScene, importDocument, revision, canUndo, canRedo, navigate, newDocument, hasUnsavedChanges } = useEditorHistory(initialScene);
+    const { scene, setScene, grid, setGrid, documentId, layout, setLayout, setDocument, recoverDocument, savedDesignId, savedRevision, markSaved, replaceInitialScene, importDocument, revision, canUndo, canRedo, navigate, newDocument, hasUnsavedChanges } = useEditorHistory(initialScene);
     const document = useMemo(() => ({ scene, grid, layout }), [scene, grid, layout]);
     const [fontsReady, setFontsReady] = useState(false);
     const [fontError, setFontError] = useState<string>();
@@ -115,8 +116,8 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const [layersView, setLayersView] = useState<LayersView>("All");
     const [collapsedLayers, setCollapsedLayers] = useState<CollapsedLayers>({ Grid: true });
     const [inspectorView, setInspectorView] = useState<"all" | "selection" | "group">("all");
-    const [groupArrangementOptions, setGroupArrangementOptions] = useState<Required<GroupArrangementOptions>>({
-        spacing: 'gaps', keepLinkedParts: true, expandToFit: false,
+    const [groupArrangementOptions, setGroupArrangementOptions] = useState<GroupArrangementOptions>({
+        axis: "row", gap: 0,
     });
     const [showCircumference, setShowCircumference] = useState(true);
     const [showGuideLines, setShowGuideLines] = useState(false);
@@ -133,7 +134,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const [snapGridToElements, setSnapGridToElements] = useState(true);
     const [gridSelectionEnabled, setGridSelectionEnabled] = useState(true);
     const [selectedGridLineIds, setSelectedGridLines] = useState<string[]>([]);
-    const [gridAreaSelection, setGridAreaSelection] = useState<{ areas: GridArea[]; grid: typeof grid; device: string; inset: number }>();
+    const [gridAreaSelection, setGridAreaSelection] = useState<{ areas: GridArea[]; grid: typeof grid; documentId: number; size: number; inset: number }>();
     const setSelectedId = useCallback((id: string | undefined, additive = false) => {
         setSelection((current) => selectionWithGroups(current, id, additive, layout));
         setSelectedGridLines([]);
@@ -146,7 +147,6 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     }, []);
     const setSelectedGridLineId = useCallback((id: string | undefined, additive = false) => {
         if (id) setInspectorView((view) => view === "group" ? "selection" : view);
-        setGridAreaSelection(undefined);
         setSelectedGridLines((current) => id === undefined ? [] : additive
             ? current.includes(id) ? current.filter((item) => item !== id) : [...current, id]
             : current.includes(id) ? current : [id]);
@@ -182,7 +182,6 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         setInspectorView((view) => view === "group" ? "selection" : view);
         setGridSelectionEnabled(true);
         setSelection([]);
-        setGridAreaSelection(undefined);
         setSelectedGridLines([added.id]);
     }
     const [uploads, setUploads] = useState<UploadedFont[]>([]);
@@ -198,14 +197,21 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         setGridSelectionEnabled(true);
         setSelectedGridLineId(id, additive && grid.visible && gridSelectionEnabled);
     }
-    const selectedGridAreas = gridSelectionEnabled && grid.visible && gridAreaSelection?.grid === grid && gridAreaSelection.device === scene.device
-        && gridAreaSelection.inset === inset ? gridAreaSelection.areas : undefined;
+    // Track the same boundaries through guide edits. Forget a vanished selection before
+    // a later edit can create an unrelated area in its former position.
+    if (gridAreaSelection && (gridAreaSelection.grid !== grid || gridAreaSelection.size !== size
+        || gridAreaSelection.inset !== inset || gridAreaSelection.documentId !== documentId)) {
+        const areas = gridAreaSelection.documentId === documentId
+            ? refreshGridAreaSelection(size, inset, grid, gridAreaSelection.areas) : undefined;
+        setGridAreaSelection(areas ? { areas, grid, documentId, size, inset } : undefined);
+    }
+    const selectedGridAreas = gridSelectionEnabled && grid.visible ? gridAreaSelection?.areas : undefined;
     const areaCollection = useMemo(() => mergeGridAreas(size, inset, selectedGridAreas ?? []), [size, inset, selectedGridAreas]);
     function selectGridArea(area: GridArea, additive = false) {
         const areas = toggleGridArea(selectedGridAreas ?? [], area, additive);
         if (areas.length) setInspectorView((view) => view === "group" ? "selection" : view);
         setSelectedId(undefined);
-        setGridAreaSelection(areas.length ? { areas, grid, device: scene.device, inset } : undefined);
+        setGridAreaSelection(areas.length ? { areas, grid, documentId, size, inset } : undefined);
     }
     const selectedGridLines = gridSelectionEnabled && grid.visible ? selectedGridLineIds.filter((id) => guideIds.has(id)) : [];
     const selectionTab = selectedGridLines.length ? "Selected grid lines" : selectedGridAreas?.length ? "Selected area"
@@ -485,7 +491,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     inert={!fontsReady || page !== "editor"}>
                     <SidebarViewSection title={selectionTab} showHeading={inspectorView === "all"} tooltip={areaSelectionTip}
                         hidden={inspectorView === "group"}>
-                        <div id="inspector-selection" key={`selection-${revision}`}>
+                        <div id="inspector-selection" key={selectedGridAreas?.length ? `area-${documentId}` : `selection-${revision}`}>
                             {selectedIds.length > 1 && <LayoutPanel key={`layout:${selectedIds.join("|")}`} scene={scene} layout={layout} ids={selectedIds}
                                 group={selectedGroup} options={groupArrangementOptions} onOptionsChange={setGroupArrangementOptions}
                                 onManageGroup={inspectGroup} onDocumentChange={setDocument} />}
@@ -498,8 +504,8 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             </div>}
                             {selectedIds.length > 1 && <BatchBoxPanel layout={layout} key={`box-${selectedIds.join("|")}`} scene={scene} ids={selectedIds} onDocumentChange={setDocument} />}
                             {selectedIds.length > 1 && <BatchPresetsPanel key={selectedIds.join("|")} scene={scene} ids={selectedIds} onSceneChange={setScene} />}
-                            {!!selectedGridAreas?.length && <GridAreaPanel layout={layout} scene={scene} area={areaCollection.area} areas={selectedGridAreas}
-                                selectionError={areaCollection.error} onSceneChange={setScene} onSelect={setSelectedId} />}
+                            {!!selectedGridAreas?.length && <GridAreaPanel layout={layout} scene={scene} grid={grid} onGridChange={setGrid} revision={revision} area={areaCollection.area} areas={selectedGridAreas}
+                                selectionError={areaCollection.error} onDocumentChange={setDocument} onSelect={setSelectedId} />}
                             {selectedGridLines.length > 0 && <GridLinePanel key={selectedGridLines.join("|")} size={size} inset={inset} grid={grid}
                                 selectedIds={selectedGridLines} onChange={setGrid} onSelect={setSelectedGridLines} onDelete={() => setSelectedGridLineId(undefined)} />}
                             {selected && <ActivitySettingsPanel layout={layout} scene={scene} elementId={selected.id} onSceneChange={setScene} onSelect={setSelectedId} />}

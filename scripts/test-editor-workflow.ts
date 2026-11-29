@@ -98,6 +98,18 @@ try {
                 Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
                 input.dispatchEvent(new Event('input', {bubbles:true})); })()`);
         }
+        async function chooseOption(selector: string, name: string) {
+            await waitFor(`${query(selector)} && [...${query(selector)}.options].some(option => option.textContent.trim() === ${JSON.stringify(name)})`);
+            await evaluate(`(() => { const select = ${query(selector)};
+                select.value = [...select.options].find(option => option.textContent.trim() === ${JSON.stringify(name)}).value;
+                select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+        }
+        async function commitValue(selector: string, value: string) {
+            await waitFor(query(selector));
+            await evaluate(query(selector) + '.focus()');
+            await fill(selector, value);
+            await evaluate(query(selector) + ".dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }))");
+        }
         async function save(name: string) {
             await click(label('Save design'));
             await fill('#saved-design-name', name);
@@ -166,7 +178,7 @@ try {
         assert.deepEqual(baseline.layout?.lockedIds, [id('time')]);
         assert.ok(Object.keys(baseline.grid.edits ?? {}).length);
         await click(label('Add vertical line'));
-        const dirty = await backup();
+        let dirty = await backup();
         assert.notDeepEqual(dirty.grid, baseline.grid);
         await click(label('Saved designs'));
         await click(label('Open Baseline'));
@@ -206,6 +218,98 @@ try {
             await click(label('Open Trail'));
             await waitFor(query('.watch-editor') + ".dataset.page==='editor'");
         }
+        await chooseView('inspector', 'all');
+        async function selectGridArea(x: number, y: number) {
+            const target = query('svg.grid-editor .grid-area-hit');
+            await waitFor(target);
+            await evaluate(`(() => {
+                const target = ${target};
+                const point = new DOMPoint(${x}, ${y}).matrixTransform(target.getScreenCTM());
+                target.dispatchEvent(new PointerEvent('pointerdown', {
+                    bubbles: true, button: 0, pointerId: 1, clientX: point.x, clientY: point.y,
+                }));
+            })()`);
+            await waitFor(query('.grid-area-panel'));
+        }
+        const rows = '.grid-area-subdivision label:first-of-type select';
+        const gap = '.grid-area-panel input[aria-label="Gap value (px)"]';
+        const previewCells = "[...document.querySelectorAll('.grid-area-cell')]";
+        const checkCellGap = (expected: number) => waitFor(`(() => {
+            const [first, second, extra] = ${previewCells};
+            return first && second && !extra && Number(second.getAttribute('y')) -
+                Number(first.getAttribute('y')) - Number(first.getAttribute('height')) === ${expected};
+        })()`);
+        await selectGridArea(220, 220);
+        await chooseOption(rows, '2');
+        await checkCellGap(0);
+        await commitValue(gap, '3 * 2');
+        await checkCellGap(6);
+        const subdivided = await backup();
+        assert.deepEqual(subdivided.scene, dirty.scene);
+        assert.notDeepEqual(subdivided.grid, dirty.grid);
+        const groupPicker = '.grid-area-panel select:has(optgroup[label="Groups"])';
+        await chooseOption(groupPicker, 'Clock');
+        await textButton('Place group');
+        await waitFor(`${query('.grid-area-panel [role=alert]')}?.textContent.includes('Unlock every group member')`);
+        assert.deepEqual(await backup(), subdivided);
+        await chooseOption(groupPicker, 'Activity');
+        await chooseOption('.grid-area-panel select:has(option[value="keep"])', 'Use cells');
+        await textButton('Place group');
+        await waitFor(byText('Place again'));
+        const placed = await backup();
+        assert.deepEqual(placed.layout, subdivided.layout);
+        assert.deepEqual(placed.grid, subdivided.grid);
+        const translations = (before: typeof face, after: typeof face) => {
+            assert.equal(after.elements.length, before.elements.length);
+            return after.elements.map((element, index) => {
+                const original = before.elements[index];
+                const { x, y, ...properties } = element;
+                const { x: oldX, y: oldY, ...originalProperties } = original;
+                assert.deepEqual(properties, originalProperties);
+                if (element.source !== 'steps' && element.source !== 'stepsIcon') assert.deepEqual(element, original);
+                return [x - oldX, y - oldY];
+            });
+        };
+        function assertPairMoved(before: typeof face, after: typeof face) {
+            const offsets = translations(before, after);
+            const stepOffset = offsets[before.elements.findIndex(element => element.source === 'steps')];
+            assert.notDeepEqual(stepOffset, [0, 0]);
+            assert.deepEqual(stepOffset, offsets[before.elements.findIndex(element => element.source === 'stepsIcon')]);
+        }
+        assertPairMoved(subdivided.scene, placed.scene);
+        await commitValue(gap, '14');
+        await checkCellGap(14);
+        const narrowCells = await backup();
+        assert.deepEqual(narrowCells.scene, placed.scene);
+        await textButton('Place again');
+        await waitFor(`${query('.grid-area-panel [role=alert]')}?.textContent.includes('Cell 1 needs')`);
+        assert.deepEqual(await backup(), narrowCells);
+        await commitValue(gap, '2');
+        await checkCellGap(2);
+        const changedGap = await backup();
+        assert.deepEqual(changedGap.scene, placed.scene);
+        assert.notDeepEqual(changedGap.grid, placed.grid);
+        const paintedSteps = query(`[data-element-id="${id('steps')}"]`) + "?.getAttribute('aria-label')";
+        const previousPaintedSteps = await evaluate(paintedSteps);
+        assert.equal(typeof previousPaintedSteps, 'string');
+        await textButton('Place again');
+        await waitFor(`${byText('Place again')} && ${paintedSteps} && ${paintedSteps} !== ${JSON.stringify(previousPaintedSteps)}`);
+        const replaced = await backup();
+        assert.deepEqual(replaced.layout, placed.layout);
+        assert.deepEqual(replaced.grid, changedGap.grid);
+        assertPairMoved(placed.scene, replaced.scene);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), changedGap);
+        dirty = changedGap;
+        await save('Trail');
+        await openTrail();
+        assert.deepEqual(await backup(), dirty);
+        await selectGridArea(220, 220);
+        await waitFor(`${query(rows)}?.value === '2' && ${query(gap)}?.value === '2'`);
+        await selectGridArea(160, 160);
+        await waitFor(`${query(rows)}?.value === '1' && ${query(gap)}?.value === '0'`);
+        await evaluate(query('.watch-editor') + ".dispatchEvent(new KeyboardEvent('keydown', { bubbles:true, key:'Escape' }))");
+        console.log('Verified grid subdivision previews, locked group rejection, linked placement, explicit replacement and independent Undo through saved reopen.');
         for (const selection of ['none', 'member', 'group']) {
             if (selection !== 'none') await click(row('label'));
             if (selection === 'group') {

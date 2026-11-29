@@ -14,4 +14,5 @@
 .watch-grid.grid-editor .grid-area-hover path { fill: var(--accent); fill-opacity: .12; stroke: none; }
 .watch-grid.grid-editor .grid-area-selection path { fill: var(--accent); fill-opacity: .3; stroke: none; }
 .watch-grid.grid-editor .grid-area-selection :is(rect, .grid-area-outline) { fill: none; stroke: var(--accent); stroke-opacity: 1; stroke-width: 2; }
+.watch-grid.grid-editor .grid-area-selection .grid-area-cell { fill: var(--accent); fill-opacity: .12; stroke-width: 1; }
 .watch-grid.grid-editor .grid-area-outline { stroke-linecap: square; }

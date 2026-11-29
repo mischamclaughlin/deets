@@ -7,6 +7,4 @@ export const layoutActions: readonly { action: LayoutAction; label: string; path
     { action: 'top', label: 'Align top', path: 'M3 3h18M6 7h3v12H6zM15 7h3v7h-3z' },
     { action: 'centreY', label: 'Align vertical centres', path: 'M2 12h20M6 4h3v16H6zM15 8h3v8h-3z' },
     { action: 'bottom', label: 'Align bottom', path: 'M3 21h18M6 5h3v12H6zM15 10h3v7h-3z' },
-    { action: 'distributeX', label: 'Distribute horizontally', path: 'M3 4v16M21 4v16M8 8h2v8H8zM14 6h2v12h-2z' },
-    { action: 'distributeY', label: 'Distribute vertically', path: 'M4 3h16M4 21h16M8 8h8v2H8zM6 14h12v2H6z' },
 ];

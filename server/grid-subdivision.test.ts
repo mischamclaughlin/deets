@@ -1,0 +1,118 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { devices } from '../shared/scene.ts';
+import { parseDesign, serialiseDesign } from '../src/watch/design-file.ts';
+import { createEditorState, reduceEditor } from '../src/watch/editor-document.ts';
+import { mergeGridAreas } from '../src/watch/grid-area-selection.ts';
+import { selectGridArea } from '../src/watch/grid-area.ts';
+import { getGridSubdivision, gridAreaSubdivisionKey, gridSubdivisionCells, refreshGridArea, refreshGridAreaSelection, setGridSubdivision } from '../src/watch/grid-subdivision.ts';
+import { defaultGrid, editGridLine, setGridLineGaps, setGridLineMirrors, type GridSettings } from '../src/watch/grid.ts';
+import { scene } from '../src/watch/scene.ts';
+
+const subdivision = { rows: 2, columns: 3, gap: 6 };
+const size = devices[scene.device], inset = scene.edgeInset ?? 0;
+const centre = size / 2, radius = centre - inset;
+const fixture: GridSettings = { ...defaultGrid, visible: true, edits: {
+    'rows-1': -.4, 'rows-2': .4, 'columns-1': -.4, 'columns-2': 0, 'columns-3': .4,
+} };
+const leftPoint = { x: centre - radius / 5, y: centre };
+const rightPoint = { x: centre + radius / 5, y: centre };
+
+test('subdivisions split the safe box in reading order with exact gaps and no outer padding', () => {
+    assert.deepEqual(gridSubdivisionCells({ x: 5, y: 10, width: 120, height: 80 }, subdivision), [
+        { x: 5, y: 10, width: 36, height: 37 }, { x: 47, y: 10, width: 36, height: 37 }, { x: 89, y: 10, width: 36, height: 37 },
+        { x: 5, y: 53, width: 36, height: 37 }, { x: 47, y: 53, width: 36, height: 37 }, { x: 89, y: 53, width: 36, height: 37 },
+    ]);
+    const uneven = gridSubdivisionCells({ x: 0, y: 0, width: 14, height: 5 }, { rows: 2, columns: 3, gap: 2 });
+    assert.deepEqual(uneven.map(({ width, height }) => [width, height]), [[3, 2], [4, 2], [3, 2], [3, 1], [4, 1], [3, 1]]);
+    assert.deepEqual(gridSubdivisionCells({ x: 0, y: 0, width: 14, height: 5 }, subdivision), []);
+});
+
+test('independent area settings round-trip in editable documents while older files keep the default', () => {
+    const left = selectGridArea(size, inset, fixture, leftPoint)!;
+    const right = selectGridArea(size, inset, fixture, rightPoint)!;
+    assert.deepEqual(getGridSubdivision(fixture, left), { rows: 1, columns: 1, gap: 0 });
+    const first = setGridSubdivision(fixture, left, subdivision);
+    const grid = setGridSubdivision(first, right, { rows: 1, columns: 3, gap: 2 });
+    const legacy = parseDesign(serialiseDesign({ scene, grid: fixture }));
+    assert.deepEqual(legacy.grid, fixture);
+    const reopened = parseDesign(serialiseDesign({ scene, grid }));
+    const reselected = selectGridArea(size, inset, reopened.grid, { ...leftPoint, y: centre - 5 })!;
+    assert.deepEqual(getGridSubdivision(reopened.grid, reselected), subdivision);
+    assert.deepEqual(getGridSubdivision(reopened.grid, right), { rows: 1, columns: 3, gap: 2 });
+    assert.deepEqual(reopened.scene, scene);
+    const malformed = { ...grid, subdivisions: { [gridAreaSubdivisionKey(left)!]: { ...subdivision, gap: -1 } } };
+    assert.throws(() => parseDesign(serialiseDesign({ scene, grid: malformed })), /invalid grid subdivisions/);
+});
+
+test('guide movement, unrelated guide insertion and Mirror preserve the affected area reference', () => {
+    const left = selectGridArea(size, inset, fixture, leftPoint)!;
+    const grid = setGridSubdivision(fixture, left, subdivision);
+    const moved = editGridLine(size, inset, grid, 'columns-2', -.3);
+    const movedArea = refreshGridArea(size, inset, moved, left)!;
+    assert.ok(movedArea.box.width < left.box.width);
+    assert.equal(gridAreaSubdivisionKey(movedArea), gridAreaSubdivisionKey(left));
+    assert.deepEqual(getGridSubdivision(moved, movedArea), subdivision);
+    const unrelated = { ...moved, edits: { ...moved.edits, 'columns-4': .6 } };
+    const refound = selectGridArea(size, inset, unrelated, { x: centre - radius * .35, y: centre })!;
+    assert.equal(gridAreaSubdivisionKey(refound), gridAreaSubdivisionKey(left));
+    const bandGrid = setGridLineGaps(size, inset, grid, ['columns-2'], 20);
+    const stretchedLeft = refreshGridArea(size, inset, bandGrid, left)!;
+    assert.equal(gridAreaSubdivisionKey(stretchedLeft), gridAreaSubdivisionKey(left));
+    assert.deepEqual(getGridSubdivision(bandGrid, stretchedLeft), subdivision);
+    const band = selectGridArea(size, inset, bandGrid, { x: centre, y: centre })!;
+    const mirrored = setGridLineMirrors(setGridSubdivision(bandGrid, band, { ...subdivision, columns: 2 }), ['columns-2'], true);
+    const mirroredArea = refreshGridArea(size, inset, mirrored, band)!;
+    assert.deepEqual(mirroredArea.box, band.box);
+    assert.deepEqual(getGridSubdivision(mirrored, mirroredArea), { ...subdivision, columns: 2 });
+    const collapsed = setGridLineGaps(size, inset, mirrored, ['columns-2'], 0);
+    assert.equal(refreshGridArea(size, inset, collapsed, band), undefined);
+    const reopened = parseDesign(serialiseDesign({ scene, grid: collapsed }));
+    assert.deepEqual(reopened.grid.subdivisions, grid.subdivisions);
+});
+
+test('combined rectangular areas use their outer guides as their saved reference', () => {
+    const left = selectGridArea(size, inset, fixture, leftPoint)!;
+    const right = selectGridArea(size, inset, fixture, rightPoint)!;
+    const combined = mergeGridAreas(size, inset, [left, right]).area!;
+    const reversed = mergeGridAreas(size, inset, [right, left]).area!;
+    assert.equal(gridAreaSubdivisionKey(combined), gridAreaSubdivisionKey(reversed));
+    assert.notEqual(gridAreaSubdivisionKey(combined), gridAreaSubdivisionKey(left));
+    const grid = setGridSubdivision(fixture, combined, subdivision);
+    const removedSeam = editGridLine(size, inset, grid, 'columns-2', null);
+    const single = selectGridArea(size, inset, removedSeam, leftPoint)!;
+    assert.deepEqual(getGridSubdivision(removedSeam, single), subdivision);
+    const refreshed = refreshGridAreaSelection(size, inset, removedSeam, [left, right]);
+    assert.equal(refreshed?.length, 1);
+    assert.equal(gridAreaSubdivisionKey(refreshed?.[0]), gridAreaSubdivisionKey(combined));
+});
+
+test('curved areas subdivide only the safe rectangle, with independent settings in disconnected lobes', () => {
+    const ringGrid = { ...defaultGrid, visible: true, curvedRows: true,
+        edits: { 'rows-1': -.2, 'rows-2': .2, 'rings-1': .6 } };
+    const left = selectGridArea(size, inset, ringGrid, { x: centre - radius * .8, y: centre })!;
+    const right = selectGridArea(size, inset, ringGrid, { x: centre + radius * .8, y: centre })!;
+    assert.notEqual(gridAreaSubdivisionKey(left), gridAreaSubdivisionKey(right));
+    const grid = setGridSubdivision(ringGrid, left, subdivision);
+    assert.deepEqual(getGridSubdivision(grid, right), { rows: 1, columns: 1, gap: 0 });
+    const cells = gridSubdivisionCells(left.box, getGridSubdivision(grid, left));
+    assert.equal(cells.length, 6);
+    for (const cell of cells) {
+        assert.ok(cell.x >= left.box.x && cell.x + cell.width <= left.box.x + left.box.width);
+        assert.ok(cell.y >= left.box.y && cell.y + cell.height <= left.box.y + left.box.height);
+    }
+});
+
+test('editing a subdivision or removing its defining guide changes only grid history', () => {
+    const left = selectGridArea(size, inset, fixture, leftPoint)!;
+    let state = reduceEditor(createEditorState(scene), { type: 'edit', change: (document) => ({ ...document, grid: fixture }) });
+    state = reduceEditor(state, { type: 'edit', change: (document) => ({ ...document, grid: setGridSubdivision(document.grid, left, subdivision) }) });
+    state = reduceEditor(state, { type: 'edit', change: (document) => ({ ...document, grid: setGridSubdivision(document.grid, left, { ...subdivision, gap: 8 }) }) });
+    assert.equal(state.history.present.scene, scene);
+    assert.equal(getGridSubdivision(state.history.present.grid, left).gap, 8);
+    state = reduceEditor(state, { type: 'edit', change: (document) => ({ ...document,
+        grid: editGridLine(size, inset, document.grid, 'columns-2', null) }) });
+    assert.equal(state.history.present.grid.subdivisions, undefined);
+    assert.equal(state.history.present.scene, scene);
+    assert.equal(getGridSubdivision(reduceEditor(state, { type: 'undo' }).history.present.grid, left).gap, 8);
+});

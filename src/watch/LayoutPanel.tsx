@@ -3,16 +3,18 @@ import type { Scene } from '../../shared/scene.ts';
 import type { DesignDocument } from './design-file.ts';
 import { mapWatch } from './api.ts';
 import { linkedElementIds, movementLayout, setLayerLocks, type EditorLayout, type ElementGroup } from './editor-layout.ts';
-import { arrangeGroupMembers, arrangeLayers, GROUP_SPACING_GAP, type GroupArrangementOptions } from './layout-geometry.ts';
+import { arrangeGroupMembers, arrangeLayers, groupBounds, spacingModes, type GroupArrangementOptions,
+    type LayoutAction, type SpacingMode } from './layout-geometry.ts';
 import { layoutActions } from './layout-actions.ts';
 import { LockIcon } from './ElementIcon.tsx';
 import { SettingsGroup } from './SettingsGroup.tsx';
+import { SpacingControls } from './SpacingControls.tsx';
 import './LayoutPanel.css';
 
 export function LayoutPanel({ scene, layout, ids, group, options, onOptionsChange, onDocumentChange, onManageGroup }: {
     scene: Scene; layout?: EditorLayout; ids: string[]; group?: ElementGroup;
-    options: Required<GroupArrangementOptions>;
-    onOptionsChange: Dispatch<SetStateAction<Required<GroupArrangementOptions>>>;
+    options: GroupArrangementOptions;
+    onOptionsChange: Dispatch<SetStateAction<GroupArrangementOptions>>;
     onDocumentChange: Dispatch<SetStateAction<DesignDocument>>;
     onManageGroup: () => void;
 }) {
@@ -21,25 +23,36 @@ export function LayoutPanel({ scene, layout, ids, group, options, onOptionsChang
     const request = useRef<AbortController | undefined>(undefined);
     useEffect(() => () => request.current?.abort(), []);
     const allLocked = ids.every((id) => layout?.lockedIds.includes(id));
-    const wholeGroup = group?.elementIds.length === ids.length ? group : undefined;
-    const hasLinkedParts = wholeGroup?.elementIds.some((id) => linkedElementIds(scene, id).length > 1);
+    const wholeGroup = group?.elementIds.length === ids.length && ids.every((id) => group.elementIds.includes(id)) ? group : undefined;
+    const movement = useMemo(() => movementLayout(layout, ids), [layout, ids]);
+    const bounds = groupBounds(scene, wholeGroup?.elementIds ?? ids.flatMap((id) => linkedElementIds(scene, id, movement)));
+    const maxGap = bounds?.[options.axis === 'row' ? 'width' : 'height'] ?? 0;
 
     const plans = useMemo(() => {
-        const movement = movementLayout(layout, ids);
-        return layoutActions.map((control) => {
+        function plan(action: LayoutAction, spacing?: SpacingMode) {
             try {
-                const next = wholeGroup ? arrangeGroupMembers(scene, layout, wholeGroup.id, control.action, options)
-                    : arrangeLayers(scene, ids, control.action, movement);
-                return { ...control, next, reason: undefined };
+                const settings = spacing ? { spacing, gap: options.gap } : undefined;
+                const next = wholeGroup ? arrangeGroupMembers(scene, layout, wholeGroup.id, action, settings)
+                    : arrangeLayers(scene, ids, action, movement, settings);
+                return { next, reason: undefined };
             } catch (failure) {
-                return { ...control, next: undefined, reason: failure instanceof Error ? failure.message : 'These layers cannot be arranged.' };
+                return { next: undefined, reason: failure instanceof Error ? failure.message : 'These layers cannot be arranged.' };
             }
-        });
-    }, [scene, layout, ids, wholeGroup, options]);
+        }
+        const direction = options.axis === 'row' ? 'distributeX' : 'distributeY';
+        return {
+            alignment: layoutActions.map((control) => ({ ...control, ...plan(control.action) })),
+            spacing: Object.fromEntries(spacingModes.map((mode) => [mode, plan(direction, mode)])) as Record<SpacingMode, ReturnType<typeof plan>>,
+        };
+    }, [scene, layout, ids, movement, wholeGroup, options.axis, options.gap]);
 
     async function apply(next: Scene) {
         if (request.current) return;
-        if (next.elements.every((element, index) => element.x === scene.elements[index].x && element.y === scene.elements[index].y)) {
+        if (next.elements.every((element, index) => {
+            const previous = scene.elements[index];
+            return element.x === previous.x && element.y === previous.y && element.width === previous.width
+                && element.height === previous.height && element.boxSizing === previous.boxSizing;
+        })) {
             setFeedback({ scene, layout, text: 'Already in this arrangement.' });
             return;
         }
@@ -60,14 +73,13 @@ export function LayoutPanel({ scene, layout, ids, group, options, onOptionsChang
             if (request.current === controller) { request.current = undefined; setBusy(false); }
         }
     }
-    function actionButton(plan: typeof plans[number]) {
+    function actionButton(plan: typeof plans.alignment[number]) {
         const { action, label, path, reason, next } = plan;
         return <button key={action} type="button" className="arrange-button" aria-label={label}
             aria-disabled={!!reason || busy} data-tooltip={reason ?? label} data-tooltip-trigger={reason ? true : undefined}
             onClick={() => { if (next && !busy) void apply(next); }}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
                 strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={path} /></svg>
-            {action === 'distributeX' && 'Horizontal'}{action === 'distributeY' && 'Vertical'}
         </button>;
     }
     function changeOption(change: Partial<GroupArrangementOptions>) {
@@ -91,38 +103,19 @@ export function LayoutPanel({ scene, layout, ids, group, options, onOptionsChang
                 </div>
             </div>
         </header>
-        <SettingsGroup title={wholeGroup ? 'Arrange members' : 'Arrange selection'} meta={wholeGroup ? String(ids.length) : undefined}
+        <SettingsGroup title={wholeGroup ? 'Arrange members' : 'Arrange selection'} meta={bounds && `${bounds.width} × ${bounds.height} px`}
             contentClassName="arrange-panel" busy={busy}>
             <div className="arrange-row" role="group" aria-label="Align">
                 <span className="arrange-label">Align</span>
                 <div className="arrange-axes">
-                    <div className="arrange-strip">{plans.slice(0, 3).map(actionButton)}</div>
-                    <div className="arrange-strip">{plans.slice(3, 6).map(actionButton)}</div>
+                    <div className="arrange-strip">{plans.alignment.slice(0, 3).map(actionButton)}</div>
+                    <div className="arrange-strip">{plans.alignment.slice(3).map(actionButton)}</div>
                 </div>
             </div>
-            <div className="arrange-row" role="group" aria-label="Distribute">
-                <span className="arrange-label">Distribute</span>
-                <div className="arrange-strip">{plans.slice(6).map(actionButton)}</div>
-            </div>
-            {wholeGroup && <details className="arrange-options">
-                <summary className="sidebar-disclosure">Arrangement options</summary>
-                <div className="arrange-option-fields">
-                    <label className="group-field">Spacing
-                        <select aria-label="Group spacing mode" value={options.spacing} disabled={busy}
-                            onChange={(event) => changeOption({ spacing: event.target.value === 'gaps' ? 'gaps' : 'centres' })}>
-                            <option value="gaps">Equal gaps</option><option value="centres">Equal centres</option>
-                        </select>
-                    </label>
-                    <label className="guide-toggle" data-tooltip={`Allow the bounds to grow to leave at least ${GROUP_SPACING_GAP} px between items.`}>
-                        <input type="checkbox" checked={options.expandToFit} disabled={busy}
-                            onChange={(event) => changeOption({ expandToFit: event.target.checked })} />Expand to fit
-                    </label>
-                    {hasLinkedParts && <label className="guide-toggle">
-                        <input type="checkbox" checked={options.keepLinkedParts} disabled={busy}
-                            onChange={(event) => changeOption({ keepLinkedParts: event.target.checked })} />Keep linked parts together
-                    </label>}
-                </div>
-            </details>}
+            <SpacingControls axis={options.axis} gap={options.gap} maxGap={maxGap} disabled={busy}
+                unavailable={Object.fromEntries(spacingModes.map((mode) => [mode, plans.spacing[mode].reason]))}
+                onAxisChange={(axis) => changeOption({ axis })} onGapChange={(gap) => changeOption({ gap })}
+                onSpacing={(mode) => { const next = plans.spacing[mode].next; if (next) void apply(next); }} />
             {feedback && feedback.scene === scene && (!feedback.layout || feedback.layout === layout) &&
                 <p className="typography-status" role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
         </SettingsGroup>

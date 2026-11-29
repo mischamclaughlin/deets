@@ -17,10 +17,46 @@ export interface GridArea {
     straightBounds?: GridAreaBox;
     /** Browser-only provenance and identity, independent of the click anchor. */
     geometry?: { size: number; inset: number; signature: string };
+    /** Signed logical edges, independent of guide position and the click point. */
+    subdivisionKey?: string;
+    /** Outermost straight guide edges in left, right, top, bottom order. */
+    straightEdges?: readonly (string | undefined)[];
     key?: string;
 }
-interface Boundary { axis: 'rows' | 'columns' | 'rings'; offset: number; curved: boolean; positive: boolean }
+interface Boundary { id: string; axis: 'rows' | 'columns' | 'rings'; offset: number; curved: boolean }
 const epsilon = 1e-8;
+
+export function gridAreaBoundaries(size: number, inset: number, grid: GridSettings) {
+    const radius = size / 2 - inset;
+    return gridLines(size, inset, grid).flatMap((line) => {
+        const values = gridLineValues(size, inset, grid, line);
+        return values.map((value, index): Boundary => ({
+            id: `${line.id}:${values.length === 1 ? 'centre' : index === 0 ? 'near' : 'far'}`,
+            axis: line.axis, offset: value * radius,
+            curved: line.axis === 'rows' ? grid.curvedRows : line.axis === 'columns' && grid.curvedColumns,
+        }));
+    });
+}
+
+export function gridBoundaryDistance(boundary: Boundary, centre: number, radius: number, x: number, y: number): number {
+    if (boundary.axis === 'rings') return (x - centre) ** 2 + (y - centre) ** 2 - boundary.offset ** 2;
+    const vertical = boundary.axis === 'columns';
+    const cross = vertical ? y : x;
+    const offset = boundary.curved ? boundary.offset * Math.sqrt(Math.max(0, 1 - ((cross - centre) / radius) ** 2)) : boundary.offset;
+    return (vertical ? x : y) - centre - offset;
+}
+
+export const gridAreaSignature = (boundaries: readonly Boundary[]) =>
+    JSON.stringify(boundaries.map(({ id, axis, offset, curved }) => [id, axis, offset, curved]));
+
+/** A collapsed guide retains its two outside faces, with no interior faces. */
+export function signedGridBoundaryId({ id }: Boundary, positive: boolean): string {
+    const edge = id.endsWith(':centre') ? `${id.slice(0, -6)}${positive ? 'far' : 'near'}` : id;
+    return `${edge}${positive ? '+' : '-'}`;
+}
+
+export const gridBoundaryKey = (edges: readonly (string | undefined)[], component = 0) =>
+    `${[...new Set(edges.flatMap((edge) => edge ?? []))].sort().join(',')}~${component}`;
 
 /** Select an enclosed guide region without deriving geometry from rendered SVG. */
 export function selectGridArea(size: number, inset: number, grid: GridSettings,
@@ -30,45 +66,46 @@ export function selectGridArea(size: number, inset: number, grid: GridSettings,
     const centre = size / 2, radius = centre - inset;
     const radiusSquared = radius * radius;
     if ((point.x - centre) ** 2 + (point.y - centre) ** 2 > radiusSquared + epsilon) return;
-    let boundaries: Boundary[];
+    let guides: Boundary[];
     try {
-        boundaries = gridLines(size, inset, grid).flatMap((line) => gridLineValues(size, inset, grid, line).map((value) => ({
-            axis: line.axis, offset: value * radius,
-            curved: line.axis === 'rows' ? grid.curvedRows : line.axis === 'columns' && grid.curvedColumns,
-            positive: false,
-        })));
+        guides = gridAreaBoundaries(size, inset, grid);
     } catch { return; }
-    if (!boundaries.length) return;
+    if (!guides.length) return;
 
     function curve(offset: number, cross: number) {
         return centre + offset * Math.sqrt(Math.max(0, 1 - ((cross - centre) / radius) ** 2));
     }
-    function distance(boundary: Boundary, x: number, y: number) {
-        if (boundary.axis === 'rings') return (x - centre) ** 2 + (y - centre) ** 2 - boundary.offset ** 2;
-        const vertical = boundary.axis === 'columns';
-        return (vertical ? x : y) - (boundary.curved
-            ? curve(boundary.offset, vertical ? y : x) : centre + boundary.offset);
-    }
-    const signature = JSON.stringify(boundaries.map(({ axis, offset, curved }) => [axis, offset, curved]));
-    for (const boundary of boundaries) boundary.positive = distance(boundary, point.x, point.y) >= 0;
+    const distance = (boundary: Boundary, x: number, y: number) => gridBoundaryDistance(boundary, centre, radius, x, y);
+    const signature = gridAreaSignature(guides);
+    const boundaries = guides.map((guide) => ({ ...guide, positive: distance(guide, point.x, point.y) >= 0 }));
+    type SignedBoundary = typeof boundaries[number];
+    const edgeKey = (boundary: SignedBoundary) => signedGridBoundaryId(boundary, boundary.positive);
+    const insideCircle = (x: number, y: number) => (x - centre) ** 2 + (y - centre) ** 2 <= radiusSquared + epsilon;
+    const insideEdge = (boundary: SignedBoundary, x: number, y: number) =>
+        distance(boundary, x, y) * (boundary.positive ? 1 : -1) >= -epsilon;
 
     function matches(x: number, y: number) {
-        if ((x - centre) ** 2 + (y - centre) ** 2 > radiusSquared + epsilon) return false;
-        return boundaries.every((boundary) => boundary.positive
-            ? distance(boundary, x, y) >= -epsilon : distance(boundary, x, y) <= epsilon);
+        return insideCircle(x, y) && boundaries.every((boundary) => insideEdge(boundary, x, y));
     }
     // Straight boundaries supply a candidate continuous rectangle. Curved and
     // circular constraints may be redundant, but must not trim any of its interior.
     let rectangleLeft = 0, rectangleRight = size, rectangleTop = 0, rectangleBottom = size;
+    const straightEdges: (string | undefined)[] = Array(4).fill(undefined);
     for (const boundary of boundaries) {
         if (boundary.axis === 'rings' || boundary.curved && Math.abs(boundary.offset) > epsilon) continue;
         const coordinate = centre + boundary.offset;
         if (boundary.axis === 'columns') {
-            if (boundary.positive) rectangleLeft = Math.max(rectangleLeft, coordinate);
-            else rectangleRight = Math.min(rectangleRight, coordinate);
+            if (boundary.positive && coordinate > rectangleLeft) {
+                rectangleLeft = coordinate; straightEdges[0] = edgeKey(boundary);
+            } else if (!boundary.positive && coordinate < rectangleRight) {
+                rectangleRight = coordinate; straightEdges[1] = edgeKey(boundary);
+            }
         } else {
-            if (boundary.positive) rectangleTop = Math.max(rectangleTop, coordinate);
-            else rectangleBottom = Math.min(rectangleBottom, coordinate);
+            if (boundary.positive && coordinate > rectangleTop) {
+                rectangleTop = coordinate; straightEdges[2] = edgeKey(boundary);
+            } else if (!boundary.positive && coordinate < rectangleBottom) {
+                rectangleBottom = coordinate; straightEdges[3] = edgeKey(boundary);
+            }
         }
     }
     const candidateRectangle = { x: rectangleLeft, y: rectangleTop,
@@ -88,6 +125,7 @@ export function selectGridArea(size: number, inset: number, grid: GridSettings,
     let head = 0, tail = 1;
     queue[0] = start;
     visited[start] = 1;
+    const supportingEdges = new Set<SignedBoundary>();
     let left = size, right = 0, top = size, bottom = 0;
     while (head < tail) {
         const index = queue[head++];
@@ -96,12 +134,26 @@ export function selectGridArea(size: number, inset: number, grid: GridSettings,
         top = Math.min(top, y); bottom = Math.max(bottom, y + 1);
         for (const neighbour of [x > 0 ? index - 1 : -1, x + 1 < size ? index + 1 : -1,
             y > 0 ? index - size : -1, y + 1 < size ? index + size : -1]) {
-            if (neighbour < 0 || visited[neighbour]) continue;
-            visited[neighbour] = 2;
-            const nx = neighbour % size, ny = Math.floor(neighbour / size);
-            if (!matches(nx + .5, ny + .5)) continue;
-            visited[neighbour] = 1;
-            queue[tail++] = neighbour;
+            if (neighbour < 0 || visited[neighbour] === 1) continue;
+            const nx = neighbour % size + .5, ny = Math.floor(neighbour / size) + .5;
+            if (!visited[neighbour] && matches(nx, ny)) {
+                visited[neighbour] = 1;
+                queue[tail++] = neighbour;
+            } else {
+                visited[neighbour] = 2;
+                if (!insideCircle(nx, ny)) continue;
+                // At a crossing, only the guide first encountered from the interior supports this edge.
+                let closestEdge: SignedBoundary | undefined;
+                let fraction = Infinity;
+                for (const boundary of boundaries) {
+                    if (insideEdge(boundary, nx, ny)) continue;
+                    const from = distance(boundary, x + .5, y + .5);
+                    const to = distance(boundary, nx, ny);
+                    const crossing = from / (from - to);
+                    if (crossing < fraction - epsilon) { closestEdge = boundary; fraction = crossing; }
+                }
+                if (closestEdge) supportingEdges.add(closestEdge);
+            }
         }
     }
 
@@ -187,9 +239,41 @@ export function selectGridArea(size: number, inset: number, grid: GridSettings,
         ? candidateRectangle : undefined;
     const straightBounds = boundaries.every((boundary) => boundary.axis !== 'rings'
         && (!boundary.curved || Math.abs(boundary.offset) <= epsilon)) ? candidateRectangle : undefined;
+    const edges = [...supportingEdges];
+    const canDisconnect = edges.some((edge) => edge.axis === 'rings' && edge.positive
+        || edge.curved && Math.abs(edge.offset) > epsilon)
+        && new Set(edges.map((edge) => edge.axis)).size > 1;
+    // A band cut by a ring can have separate lobes with the same signed edges.
+    // Rank those connected components using only the defining guides, so an
+    // unrelated guide inside another lobe cannot change the saved reference.
+    let component = 0;
+    if (canDisconnect) {
+        const seen = new Uint8Array(size * size);
+        function visit(index: number) {
+            seen[index] = 1;
+            const x = index % size + .5, y = Math.floor(index / size) + .5;
+            return insideCircle(x, y) && edges.every((edge) => insideEdge(edge, x, y));
+        }
+        components: for (let index = 0; index < seen.length; index++) {
+            if (seen[index] || !visit(index)) continue;
+            let read = 0, write = 1;
+            queue[0] = index;
+            while (read < write) {
+                const member = queue[read++];
+                if (visited[member] === 1) break components;
+                const x = member % size, y = Math.floor(member / size);
+                for (const neighbour of [x > 0 ? member - 1 : -1, x + 1 < size ? member + 1 : -1,
+                    y > 0 ? member - size : -1, y + 1 < size ? member + size : -1]) {
+                    if (neighbour >= 0 && !seen[neighbour] && visit(neighbour)) queue[write++] = neighbour;
+                }
+            }
+            component++;
+        }
+    }
     const path = paths.join(' ');
     return { anchor: { ...point }, path, coverage, bounds: { x: left, y: top, width: right - left, height: bottom - top }, box, pixels: tail,
         ...(rectangle ? { rectangle } : {}), ...(straightBounds ? { straightBounds } : {}), geometry: { size, inset, signature },
+        subdivisionKey: gridBoundaryKey(rectangle ? straightEdges : edges.map(edgeKey), component), straightEdges,
         key: `${signature}:${boundaries.map((boundary) => Number(boundary.positive)).join('')}:${path}` };
 
 }

@@ -1,3 +1,5 @@
+import type { GridSubdivision } from './grid-subdivision.ts';
+
 /** Native-coordinate guide geometry; SVG paths themselves are browser-only annotations. */
 export interface GridSettings {
     visible: boolean;
@@ -12,6 +14,8 @@ export interface GridSettings {
     gaps?: Record<string, number>;
     /** True keeps stretched guides as unfilled mirrored edges. */
     gapMirrors?: Record<string, boolean>;
+    /** Saved rows, columns and gap for each selected area's signed guide boundaries. */
+    subdivisions?: Record<string, GridSubdivision>;
 }
 
 export const defaultGrid: GridSettings = {

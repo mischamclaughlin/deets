@@ -1,5 +1,6 @@
 import { devices, type Scene } from '../../shared/scene.ts';
 import { defaultGrid, gridLines, type GridSettings } from './grid.ts';
+import { pruneGridSubdivisions, validateGridSubdivisions } from './grid-subdivision.ts';
 import { refreshFonts, uploadFont, UploadedFontUnavailable } from './api.ts';
 import { parseLayout, type EditorLayout } from './editor-layout.ts';
 
@@ -20,7 +21,7 @@ export function parseDesign(text: string): DesignDocument {
         typeof scene.name !== 'string' || !Array.isArray(scene.elements))
         throw new Error('This file does not contain a supported watch design.');
     const grid = value.grid;
-    const allowed = new Set([...Object.keys(defaultGrid), 'edits', 'gaps', 'gapMirrors']);
+    const allowed = new Set([...Object.keys(defaultGrid), 'edits', 'gaps', 'gapMirrors', 'subdivisions']);
     if (Object.keys(grid).some((key) => !allowed.has(key)) ||
         ['visible', 'curvedRows', 'curvedColumns'].some((key) => typeof grid[key] !== 'boolean') ||
         ['edits', 'gaps', 'gapMirrors'].some((key) => grid[key] !== undefined && !object(grid[key])))
@@ -31,7 +32,8 @@ export function parseDesign(text: string): DesignDocument {
         throw new Error('This file contains invalid edge clearance.');
     // Validate hidden grids as well, using the same geometry rules as the editor.
     gridLines(size, inset, { ...grid, visible: true } as unknown as GridSettings);
-    return { scene: scene as unknown as Scene, grid: grid as unknown as GridSettings,
+    validateGridSubdivisions(grid.subdivisions);
+    return { scene: scene as unknown as Scene, grid: pruneGridSubdivisions(size, inset, grid as unknown as GridSettings),
         ...(value.layout === undefined ? {} : { layout: parseLayout(value.layout, scene.elements.map((element) => object(element) ? String(element.id) : '')) }) };
 }
 
