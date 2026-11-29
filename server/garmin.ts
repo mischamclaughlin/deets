@@ -8,7 +8,7 @@ import type { Plugin, ViteDevServer } from "vite";
 import { defaultGrid } from "../src/watch/grid.ts";
 import { parseDesign } from "../src/watch/design-file.ts";
 import type { WatchMapping } from "../shared/scene.ts";
-import { callBridge, GarminError } from "./bridge.ts";
+import { BridgeBusyError, callBridge, GarminError } from "./bridge.ts";
 import { devicePreview } from "./device-preview.ts";
 import { createWirelessSender, wirelessActions } from "./garmin-wireless.ts";
 
@@ -116,6 +116,7 @@ async function body(
 /** Same-origin local API with temporary local font assets, shared by Vite dev and preview. */
 export function garmin(): Plugin {
     let compiling = false;
+    let pendingHealth: Promise<unknown> | undefined;
     async function compile<T>(operation: () => Promise<T>): Promise<T> {
         if (compiling) throw new RequestError(409, "A Garmin export is already running.");
         compiling = true;
@@ -165,7 +166,9 @@ export function garmin(): Plugin {
                     request.method === "GET" &&
                     request.url === "/api/garmin/health"
                 ) {
-                    const health = await callBridge("health", {});
+                    pendingHealth ??= callBridge("health", {}).finally(() => { pendingHealth = undefined; });
+                    const health = await pendingHealth;
+                    if (response.destroyed) return;
                     response.writeHead(200, {
                         "Content-Type": "application/json",
                         "Cache-Control": "no-store",
@@ -330,11 +333,21 @@ export function garmin(): Plugin {
                     }
                 }
                 if (!exporting) {
-                    const result = await callBridge<WatchMapping>(
-                        action ?? (colourPresets ? "colour-presets" : elementColour ? "element-colour" : elementColourPreset ? "element-colour-preset" : presets ? "text-presets" : applyPreset ? "apply-text-preset" : defaults ? "text-defaults" : deviceChange ? "device" : refreshFonts ? "refresh-fonts" : typography ? "typography" : secondsSize ? "seconds-size" : labelText ? "label-text" : divider ? "divider" : date ? "date" : clock ? "clock" : activityGraph ? "activity-graph" : adding ? "add"
-                            : watchFont ? "watch-font" : inheritFont ? "inherit-font" : "layout"),
-                        payload,
-                    );
+                    const operation = action ?? (colourPresets ? "colour-presets" : elementColour ? "element-colour" : elementColourPreset ? "element-colour-preset" : presets ? "text-presets" : applyPreset ? "apply-text-preset" : defaults ? "text-defaults" : deviceChange ? "device" : refreshFonts ? "refresh-fonts" : typography ? "typography" : secondsSize ? "seconds-size" : labelText ? "label-text" : divider ? "divider" : date ? "date" : clock ? "clock" : activityGraph ? "activity-graph" : adding ? "add"
+                        : watchFont ? "watch-font" : inheritFont ? "inherit-font" : "layout");
+                    const controller = operation === "layout" ? new AbortController() : undefined;
+                    const disconnect = () => controller?.abort();
+                    if (controller) {
+                        response.once("close", disconnect);
+                        if (response.destroyed) disconnect();
+                    }
+                    let result: WatchMapping;
+                    try {
+                        result = await callBridge<WatchMapping>(operation, payload, controller?.signal);
+                    } finally {
+                        if (controller) response.off("close", disconnect);
+                    }
+                    if (response.destroyed) return;
                     response.writeHead(200, {
                         "Content-Type": "application/json",
                         "Cache-Control": "no-store",
@@ -353,7 +366,7 @@ export function garmin(): Plugin {
                 if (!response.headersSent)
                     sendError(
                         response,
-                        error instanceof RequestError ? error.status : error instanceof GarminError ? 400 : 500,
+                        error instanceof RequestError ? error.status : error instanceof BridgeBusyError ? 503 : error instanceof GarminError ? 400 : 500,
                         error instanceof GarminError
                             ? error.message
                             : "The Garmin operation could not complete.",

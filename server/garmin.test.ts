@@ -7,6 +7,7 @@ import { randomBytes, createHash } from "node:crypto";
 import { readFile, unlink, mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 import type { ViteDevServer } from "vite";
 import { garmin } from "./garmin.ts";
 import { devicePreview } from "./device-preview.ts";
@@ -59,18 +60,29 @@ function assertFitsContent(mapping: WatchMapping, elementId: string) {
     ], [element.x, element.y, element.x + element.width, element.y + element.height]);
 }
 
-async function requestApi(path: string, chunks: Buffer[], headers: Record<string, string> = {}, method = "POST") {
+function createApi() {
     let middleware: Middleware | undefined;
     const plugin = garmin();
     const install = plugin.configureServer;
     assert.equal(typeof install, "function");
     if (typeof install !== "function") throw new Error("Missing Vite middleware.");
-    await install.call({} as never, {
+    install.call({} as never, {
         middlewares: { use: (handler: Middleware) => { middleware = handler; } },
         httpServer: { address: () => ({ port: 5173 }) },
         config: { server: { port: 5173 } },
     } as unknown as ViteDevServer);
     assert.ok(middleware);
+    return middleware;
+}
+
+async function requestApi(
+    path: string,
+    chunks: Buffer[],
+    headers: Record<string, string> = {},
+    method = "POST",
+    middleware = createApi(),
+    signal?: AbortSignal,
+) {
     const request = Readable.from(chunks) as IncomingMessage;
     request.url = path;
     request.method = method;
@@ -86,18 +98,105 @@ async function requestApi(path: string, chunks: Buffer[], headers: Record<string
         let responseHeaders: Record<string, string> = {};
         const response = Object.assign(new EventEmitter(), {
             headersSent: false,
+            destroyed: false,
             writeHead(code: number, values: Record<string, string>) {
                 status = code;
                 responseHeaders = values;
                 this.headersSent = true;
             },
             end(text: string) {
+                signal?.removeEventListener("abort", disconnect);
                 resolve({ status, headers: responseHeaders, body: text ? JSON.parse(text) : {} });
             },
         });
-        middleware!(request, response as unknown as ServerResponse, () => resolve({ status: 404, headers: {}, body: {} }));
+        function disconnect() {
+            response.destroyed = true;
+            response.emit("close");
+            resolve({ status: 0, headers: {}, body: {} });
+        }
+        signal?.addEventListener("abort", disconnect, { once: true });
+        middleware(request, response as unknown as ServerResponse, () => resolve({ status: 404, headers: {}, body: {} }));
     });
 }
+
+test("bridge workers are bounded, abandoned layouts are cancelled and health requests share work", async (context) => {
+    const directory = await mkdtemp(join(tmpdir(), "deets-bridge-load-"));
+    const executable = join(directory, "bridge");
+    const log = join(directory, "starts");
+    const release = join(directory, "release");
+    const previous = process.env.DEETS_PYTHON;
+    await writeFile(executable, `#!/usr/bin/env node
+const fs = require("node:fs");
+let input = "";
+process.stdin.on("data", chunk => input += chunk);
+process.stdin.on("end", () => {
+    const { operation, payload } = JSON.parse(input);
+    fs.appendFileSync(${JSON.stringify(log)}, (payload.scene?.id ?? operation) + "\\n");
+    const timer = setInterval(() => {
+        if (!fs.existsSync(${JSON.stringify(release)})) return;
+        clearInterval(timer);
+        console.log(JSON.stringify({ ok: true, result: { operation } }));
+    }, 10);
+});
+`, { mode: 0o700 });
+    process.env.DEETS_PYTHON = executable;
+    const middleware = createApi();
+    const started = async () => (await readFile(log, "utf8").catch(() => "")).trim().split("\n").filter(Boolean);
+    async function waitForStarts(count: number) {
+        const deadline = Date.now() + 5_000;
+        while (Date.now() < deadline) {
+            if ((await started()).length >= count) return;
+            await delay(10);
+        }
+        assert.fail(`Expected ${count} workers to start, saw ${(await started()).join(", ")}`);
+    }
+    const requests: Promise<{ status: number }>[] = [];
+    context.after(async () => {
+        await writeFile(release, "");
+        await Promise.allSettled(requests);
+        if (previous === undefined) delete process.env.DEETS_PYTHON;
+        else process.env.DEETS_PYTHON = previous;
+        await rm(directory, { recursive: true, force: true });
+    });
+    function layout(id: string, signal?: AbortSignal) {
+        const result = requestApi("/api/garmin/layout", [Buffer.from(JSON.stringify({ scene: { id } }))], {
+            "content-type": "application/json",
+        }, "POST", middleware, signal);
+        requests.push(result);
+        return result;
+    }
+    function health() {
+        const result = requestApi("/api/garmin/health", [], {}, "GET", middleware);
+        requests.push(result);
+        return result;
+    }
+
+    const running = new AbortController();
+    const queued = new AbortController();
+    const abandoned = layout("running", running.signal);
+    const firstHealth = health();
+    const secondHealth = health();
+    layout("other-1");
+    layout("other-2");
+    await waitForStarts(4);
+    const abandonedInQueue = layout("queued", queued.signal);
+    const latest = layout("latest");
+    const overflow = Array.from({ length: 31 }, (_, index) => layout(`waiting-${index}`));
+    assert.equal((await overflow[30]).status, 503);
+    assert.deepEqual((await started()).sort(), ["health", "other-1", "other-2", "running"]);
+
+    queued.abort();
+    running.abort();
+    assert.equal((await abandonedInQueue).status, 0);
+    assert.equal((await abandoned).status, 0);
+    await waitForStarts(5);
+    assert.equal((await started()).at(-1), "latest");
+    await writeFile(release, "");
+    for (const result of [latest, firstHealth, secondHealth]) assert.equal((await result).status, 200);
+    assert.equal((await health()).status, 200);
+    assert.equal((await started()).filter((operation) => operation === "health").length, 2);
+    assert.ok(!(await started()).includes("queued"));
+});
 
 test("installed-face scans require POST, the local origin and a remembered supported watch", async () => {
     const path = "/api/garmin/wireless/faces";

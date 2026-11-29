@@ -3,18 +3,57 @@ import { fileURLToPath } from "node:url";
 
 export type Operation = "device" | "label-text" | "activity-graph" | "layout" | "export" | "wireless-export" | "health" | "refresh-fonts" | "fit-box" | "typography" | "date" | "clock" | "add" | "watch-font" | "inherit-font" | "divider" | "seconds-size" | "text-defaults" | "apply-text-defaults" | "copy-element" | "delete-element" | "text-presets" | "apply-text-preset" | "colour-presets" | "element-colour" | "element-colour-preset";
 export class GarminError extends Error {}
+export class BridgeBusyError extends GarminError {}
+
+const MAX_WORKERS = 4;
+const MAX_WAITING = 32;
+let activeWorkers = 0;
+const waiting = new Set<() => void>();
+
+function acquireWorker(signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
+    if (activeWorkers < MAX_WORKERS) {
+        activeWorkers++;
+        return Promise.resolve();
+    }
+    if (waiting.size >= MAX_WAITING)
+        throw new BridgeBusyError("The Garmin bridge is busy. Try again.");
+    return new Promise((resolve, reject) => {
+        const start = () => {
+            waiting.delete(start);
+            signal?.removeEventListener("abort", abort);
+            resolve();
+        };
+        const abort = () => {
+            waiting.delete(start);
+            reject(signal?.reason);
+        };
+        waiting.add(start);
+        signal?.addEventListener("abort", abort, { once: true });
+    });
+}
 
 /** Python owns the proven raster/compiler boundary; no shell or key contents cross it. */
-export function callBridge<T>(
+export async function callBridge<T>(
     operation: Operation,
     payload: unknown,
     signal?: AbortSignal,
 ): Promise<T> {
-    return new Promise((resolve, reject) => {
+    await acquireWorker(signal);
+    try {
         signal?.throwIfAborted();
-        // The compiler launches Java through a shell. On macOS, stop the
-        // entire process group so a cancelled compile cannot outlive Python.
-        const processGroup = !!signal && process.platform !== "win32";
+        return await runBridge<T>(operation, JSON.stringify({ operation, payload }), signal);
+    } finally {
+        const next = waiting.values().next().value;
+        if (next) next();
+        else activeWorkers--;
+    }
+}
+
+function runBridge<T>(operation: Operation, input: string, signal?: AbortSignal): Promise<T> {
+    return new Promise((resolve, reject) => {
+        // Stop native subprocesses as well as Python when the worker is terminated.
+        const processGroup = process.platform !== "win32";
         const child = spawn(
             process.env.DEETS_PYTHON ?? "python3",
             [
@@ -28,7 +67,7 @@ export function callBridge<T>(
             },
         );
         let output = "";
-        let settled = false;
+        let failure: GarminError | undefined;
         let forceStop: ReturnType<typeof setTimeout> | undefined;
         function terminate(killSignal: NodeJS.Signals) {
             if (processGroup && child.pid) {
@@ -43,8 +82,6 @@ export function callBridge<T>(
             forceStop = setTimeout(() => terminate("SIGKILL"), 1_500);
         };
         const finish = (error?: Error, result?: T) => {
-            if (settled) return;
-            settled = true;
             clearTimeout(timer);
             clearTimeout(forceStop);
             signal?.removeEventListener("abort", abort);
@@ -54,40 +91,28 @@ export function callBridge<T>(
         };
         const timer = setTimeout(
             () => {
+                failure ??= new GarminError("The Garmin operation exceeded its time limit.");
                 terminate("SIGKILL");
-                finish(
-                    new GarminError(
-                        "The Garmin operation exceeded its time limit.",
-                    ),
-                );
             },
             operation === "export" || operation === "wireless-export" ? 135_000 : 20_000,
         );
         signal?.addEventListener("abort", abort, { once: true });
         child.stdout.setEncoding("utf8");
         child.stdout.on("data", (chunk: string) => {
+            if (failure) return;
             output += chunk;
             if (output.length > 4_000_000) {
+                failure = new GarminError("The Garmin response exceeded its size limit.");
                 terminate("SIGKILL");
-                finish(
-                    new GarminError(
-                        "The Garmin response exceeded its size limit.",
-                    ),
-                );
             }
         });
         // Diagnostic machine paths and compiler output do not enter HTTP responses.
         child.stderr.resume();
-        child.once("error", () =>
-            finish(
-                new GarminError(
-                    "Python could not start the local Garmin bridge.",
-                ),
-            ),
-        );
+        child.once("error", () => {
+            failure ??= new GarminError("Python could not start the local Garmin bridge.");
+        });
         child.once("close", (code) => {
-            if (settled) return;
-            if (signal?.aborted) return finish();
+            if (signal?.aborted || failure) return finish(failure);
             if (code !== 0)
                 return finish(
                     new GarminError(
@@ -113,8 +138,11 @@ export function callBridge<T>(
             }
         });
         child.stdin.on("error", () => {
-            if (!signal?.aborted) finish(new GarminError("The Garmin bridge connection closed."));
+            if (!signal?.aborted && !failure) {
+                failure = new GarminError("The Garmin bridge connection closed.");
+                terminate("SIGKILL");
+            }
         });
-        child.stdin.end(JSON.stringify({ operation, payload }));
+        child.stdin.end(input);
     });
 }
