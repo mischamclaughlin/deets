@@ -3,11 +3,10 @@ import type { Scene } from '../../shared/scene.ts';
 import type { DesignDocument } from './design-file.ts';
 import type { GridAreaBox } from './grid-area.ts';
 import { mapWatch } from './api.ts';
-import { linkedElementIds, movementLayout, setLayerLocks, type EditorLayout, type ElementGroup } from './editor-layout.ts';
+import { linkedElementIds, movementLayout, type EditorLayout, type ElementGroup } from './editor-layout.ts';
 import { arrangeGroupMembers, arrangeLayers, groupBounds, spacingModes, type GroupArrangementOptions,
     type LayoutAction, type SpacingMode } from './layout-geometry.ts';
 import { layoutActions } from './layout-actions.ts';
-import { LockIcon } from './ElementIcon.tsx';
 import { SettingsGroup } from './SettingsGroup.tsx';
 import { SpacingControls } from './SpacingControls.tsx';
 import './LayoutPanel.css';
@@ -19,19 +18,17 @@ function selectionGeometry(scene: Scene, ids: readonly string[]): string {
     return JSON.stringify([scene.device, members.map(({ id, x, y, width, height }) => [id, x, y, width, height])]);
 }
 
-export function LayoutPanel({ scene, layout, ids, group, options, onOptionsChange, onDocumentChange, onManageGroup }: {
+export function LayoutPanel({ scene, layout, ids, group, options, onOptionsChange, onDocumentChange }: {
     scene: Scene; layout?: EditorLayout; ids: string[]; group?: ElementGroup;
     options: GroupArrangementOptions;
     onOptionsChange: Dispatch<SetStateAction<GroupArrangementOptions>>;
     onDocumentChange: Dispatch<SetStateAction<DesignDocument>>;
-    onManageGroup: () => void;
 }) {
     const [busy, setBusy] = useState(false);
     const [feedback, setFeedback] = useState<{ scene: Scene; layout?: EditorLayout; text: string; error?: boolean }>();
     const [target, setTarget] = useState<{ geometry: string; box: GridAreaBox }>();
     const request = useRef<AbortController | undefined>(undefined);
     useEffect(() => () => request.current?.abort(), []);
-    const allLocked = ids.every((id) => layout?.lockedIds.includes(id));
     const wholeGroup = group?.elementIds.length === ids.length && ids.every((id) => group.elementIds.includes(id)) ? group : undefined;
     const movement = useMemo(() => movementLayout(layout, ids), [layout, ids]);
     const members = wholeGroup?.elementIds ?? ids.flatMap((id) => linkedElementIds(scene, id, movement));
@@ -105,38 +102,20 @@ export function LayoutPanel({ scene, layout, ids, group, options, onOptionsChang
         setFeedback(undefined);
         onOptionsChange((current) => ({ ...current, ...change }));
     }
-    const groupAction = group ? 'Group settings' : 'Group…';
-    return <>
-        <header className="selection-heading multi-selection-heading">
-            <div className="selection-heading-row">
-                <h2 tabIndex={-1}>{wholeGroup?.name ?? `${ids.length} elements`}</h2>
-                <div className="element-actions" role="group" aria-label="Selection actions">
-                    <button type="button" className="group-shortcut" data-tooltip={group ? 'Edit group name and membership' : 'Group selected elements'}
-                        onClick={onManageGroup}>{groupAction}</button>
-                    <button type="button" className="element-action" aria-label="Lock selection" aria-pressed={allLocked}
-                        disabled={busy} data-tooltip={allLocked ? 'Unlock selection' : 'Lock selection'}
-                        onClick={() => onDocumentChange((document) => document.scene === scene && document.layout === layout
-                            ? { ...document, layout: setLayerLocks(layout, ids, !allLocked) } : document)}>
-                        <LockIcon locked={allLocked} size={15} />
-                    </button>
-                </div>
+    return <SettingsGroup title={wholeGroup ? 'Arrange members' : 'Arrange selection'} meta={bounds && `${bounds.width} × ${bounds.height} px`}
+        contentClassName="arrange-panel" busy={busy}>
+        <div className="arrange-row" role="group" aria-label="Align">
+            <span className="arrange-label">Align</span>
+            <div className="arrange-axes">
+                <div className="arrange-strip">{plans.alignment.slice(0, 3).map(actionButton)}</div>
+                <div className="arrange-strip">{plans.alignment.slice(3).map(actionButton)}</div>
             </div>
-        </header>
-        <SettingsGroup title={wholeGroup ? 'Arrange members' : 'Arrange selection'} meta={bounds && `${bounds.width} × ${bounds.height} px`}
-            contentClassName="arrange-panel" busy={busy}>
-            <div className="arrange-row" role="group" aria-label="Align">
-                <span className="arrange-label">Align</span>
-                <div className="arrange-axes">
-                    <div className="arrange-strip">{plans.alignment.slice(0, 3).map(actionButton)}</div>
-                    <div className="arrange-strip">{plans.alignment.slice(3).map(actionButton)}</div>
-                </div>
-            </div>
-            <SpacingControls axis={options.axis} gap={options.gap} maxGap={maxGap} disabled={busy}
-                unavailable={Object.fromEntries(spacingModes.map((mode) => [mode, plans.spacing[mode].reason]))}
-                onAxisChange={(axis) => changeOption({ axis })} onGapChange={(gap) => changeOption({ gap })}
-                onSpacing={(mode) => { const next = plans.spacing[mode].next; if (next) void apply(next, bounds); }} />
-            {feedback && feedback.scene === scene && (!feedback.layout || feedback.layout === layout) &&
-                <p className="typography-status" role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
-        </SettingsGroup>
-    </>;
+        </div>
+        <SpacingControls axis={options.axis} gap={options.gap} maxGap={maxGap} disabled={busy}
+            unavailable={Object.fromEntries(spacingModes.map((mode) => [mode, plans.spacing[mode].reason]))}
+            onAxisChange={(axis) => changeOption({ axis })} onGapChange={(gap) => changeOption({ gap })}
+            onSpacing={(mode) => { const next = plans.spacing[mode].next; if (next) void apply(next, bounds); }} />
+        {feedback && feedback.scene === scene && (!feedback.layout || feedback.layout === layout) &&
+            <p className="typography-status" role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
+    </SettingsGroup>;
 }

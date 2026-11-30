@@ -17,6 +17,26 @@ export function moveLayer(scene: Scene, elementId: string, action: LayerAction):
     return { ...scene, elements };
 }
 
+/** Move a selection relative to other layers while preserving its internal order. */
+export function moveLayers(scene: Scene, ids: readonly string[], action: LayerAction): Scene {
+    if (ids.length === 1) return moveLayer(scene, ids[0], action);
+    const selected = new Set(ids);
+    const elements = [...scene.elements];
+    if (action === "front" || action === "back") {
+        const members = elements.filter((element) => selected.has(element.id));
+        const others = elements.filter((element) => !selected.has(element.id));
+        elements.splice(0, elements.length, ...(action === "front" ? [...others, ...members] : [...members, ...others]));
+    } else {
+        const step = action === "forward" ? 1 : -1;
+        for (let index = step === 1 ? elements.length - 2 : 1; index >= 0 && index < elements.length; index -= step) {
+            const neighbour = index + step;
+            if (selected.has(elements[index].id) && elements[neighbour] && !selected.has(elements[neighbour].id))
+                [elements[index], elements[neighbour]] = [elements[neighbour], elements[index]];
+        }
+    }
+    return elements.every((element, index) => element === scene.elements[index]) ? scene : { ...scene, elements };
+}
+
 /** Place a dragged layer on either side of a row in the front-first list. */
 export function placeLayer(scene: Scene, elementId: string, targetId: string, edge: "before" | "after"): Scene {
     if (elementId === targetId || !scene.elements.some((element) => element.id === elementId)) return scene;

@@ -5,7 +5,7 @@ import type { Scene, WatchMapping } from "../shared/scene.ts";
 import { scene as initialScene } from "../src/watch/scene.ts";
 import { setTextBackground } from "../src/watch/text-background.ts";
 import { layerDragLayout } from "../src/watch/layer-drag.ts";
-import { frontToBack, moveLayer, placeLayer } from "../src/watch/layers.ts";
+import { frontToBack, moveLayer, moveLayers, placeLayer } from "../src/watch/layers.ts";
 import { preparedMapping, rememberMapping } from "../src/watch/mapping-cache.ts";
 
 const scene: Scene = { ...initialScene, name: "Layer controls", elements: ["back", "middle", "front"].map((id, index) =>
@@ -23,6 +23,15 @@ test("layer controls move only the selected layer and keep front-first presentat
     assert.equal(moveLayer(scene, "back", "backward"), scene);
     assert.equal(moveLayer(scene, "missing", "front"), scene);
     assert.deepEqual(scene, before);
+});
+
+test("a selection changes layer order without reversing its members", () => {
+    const selection = ["front", "back"];
+    assert.deepEqual(ids(moveLayers(scene, selection, "forward")), ["middle", "back", "front"]);
+    assert.deepEqual(ids(moveLayers(scene, selection, "front")), ["middle", "back", "front"]);
+    assert.deepEqual(ids(moveLayers(scene, selection, "backward")), ["back", "front", "middle"]);
+    assert.deepEqual(ids(moveLayers(scene, selection, "back")), ["back", "front", "middle"]);
+    assert.equal(moveLayers(scene, ["back", "middle", "front"], "forward"), scene);
 });
 
 test("drag placement uses either edge of a front-first row and handles no-op drops", () => {

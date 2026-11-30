@@ -1,6 +1,6 @@
 import { SettingsGroup } from "./SettingsGroup.tsx";
 import type { Scene } from "../../shared/scene.ts";
-import { moveLayer, type LayerAction } from "./layers.ts";
+import { moveLayers, type LayerAction } from "./layers.ts";
 import { useLayerChange } from "./useLayerChange.ts";
 import "./LayerPanel.css";
 import type { EditorLayout } from "./editor-layout.ts";
@@ -23,26 +23,31 @@ function LayerArrow({ action }: { action: LayerAction }) {
     </svg>;
 }
 
-export function LayerPanel({ scene, layout, elementId, disabled, onSceneChange }: {
+export function LayerPanel({ scene, layout, elementIds, disabled, onSceneChange }: {
     scene: Scene;
     layout?: EditorLayout;
-    elementId: string;
+    elementIds: readonly string[];
     disabled: boolean;
     onSceneChange: (scene: Scene) => void;
 }) {
-    const index = scene.elements.findIndex((element) => element.id === elementId);
+    const positions = scene.elements.flatMap((element, index) => elementIds.includes(element.id) ? [scene.elements.length - index] : []);
+    const multi = elementIds.length > 1;
+    const layerPosition = multi ? positions.length : positions[0] ?? "–";
     const { apply, busy, message, error } = useLayerChange(scene, onSceneChange, layout);
 
     return <SettingsGroup title="Layer order" busy={busy}>
         <div className="layer-toolbar">
-            <div className="control-heading"><span>Layer</span>
-                <output aria-label="Layer position" aria-live="polite">{index < 0 ? "–" : `${scene.elements.length - index} of ${scene.elements.length}`}</output>
+            <div className="control-heading"><span>{multi ? "Selected" : "Layer"}</span>
+                <output aria-label={multi ? "Selected layer count" : "Layer position"} aria-live="polite">{`${layerPosition} of ${scene.elements.length}`}</output>
             </div>
             <div className="layer-actions">
-                {actions.map(({ action, description }) => <button key={action} type="button"
-                    aria-label={description} data-tooltip={description}
-                    disabled={disabled || busy || index < 0 || moveLayer(scene, elementId, action) === scene}
-                    onClick={() => void apply(moveLayer(scene, elementId, action))}><LayerArrow action={action} /></button>)}
+                {actions.map(({ action, description }) => {
+                    const label = multi ? description.replace("selected element", "selected elements") : description;
+                    const next = moveLayers(scene, elementIds, action);
+                    return <button key={action} type="button" aria-label={label} data-tooltip={label}
+                        disabled={disabled || busy || next === scene}
+                        onClick={() => void apply(next)}><LayerArrow action={action} /></button>;
+                })}
             </div>
         </div>
         {message && <p className={error ? "typography-status" : "layers-announcement"} role={error ? "alert" : "status"}>{message}</p>}

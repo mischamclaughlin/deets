@@ -283,6 +283,89 @@ try {
         await waitFor(`${spacingBounds} === '59 × 40 px'`);
         console.log('Verified stable spacing, no-op Undo behaviour and fresh targets after resizing and changing selection.');
 
+        const independentIcon = { ...face.elements.find(element => element.source === 'stepsIcon')! };
+        delete independentIcon.activityId;
+        let inspectorScene = { ...spacingFixture.scene, name: 'Inspector', elements: [
+            ...spacingFixture.scene.elements.slice(0, 2).map((element, index) => ({
+                ...element, text: index ? 'B' : 'A', colour: index ? 0x0000ff : 0xff0000,
+                nightColour: index ? 0xffffff : 0x000000,
+            })),
+            independentIcon,
+        ] };
+        for (const [index, elementId] of pair.elementIds.entries()) {
+            inspectorScene = (await callBridge<WatchMapping>('typography', {
+                scene: inspectorScene, elementId,
+                typography: { ...labelTemplate.typography, size: 24 + index * 4, letterSpacing: index + 1 },
+            })).scene;
+        }
+        await importFile('Inspector.deets.json', Buffer.from(serialiseDesign({ scene: inspectorScene, grid: defaultGrid })));
+        await click(movementLayer(0));
+        await click('.elements-panel input[type=checkbox]');
+        await click(movementLayer(1));
+        await click('.elements-panel input[type=checkbox]');
+        assert.deepEqual(await evaluate(selectedLayers), pair.elementIds);
+        const textValue = '#custom-text-value';
+        const typeSize = '#inspector-selection input[aria-label="Size value (px)"]';
+        const dayHex = '#inspector-selection input[aria-label^="Day colour picker"] + input';
+        assert.equal(await evaluate(query(textValue) + '.placeholder'), 'Mixed');
+        assert.equal(await evaluate(query(typeSize) + '.placeholder'), 'Mixed');
+        assert.equal(await evaluate(query(dayHex) + '.placeholder'), 'Mixed');
+        assert.ok(await evaluate(query('.arrange-panel [role=group][aria-label=Align]') + ' !== null'));
+
+        const inspectorBaseline = await backup();
+        await fill(textValue, 'Shared');
+        await textButton('Apply text');
+        await waitFor(query(textValue) + ".value === 'Shared' && !" + query(textValue) + '.placeholder');
+        assert.deepEqual((await backup()).scene.elements.map(element => element.text), ['Shared', 'Shared', independentIcon.text]);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+
+        await commitValue(typeSize, '32');
+        const fontSource = '#inspector-selection select[data-tooltip^="Inherit the shared watch font"]';
+        await waitFor(query(typeSize) + ".value === '32' && !" + query(fontSource) + '.disabled');
+        const resized = (await backup()).scene.elements;
+        for (const [index, original] of inspectorBaseline.scene.elements.slice(0, 2).entries())
+            assert.deepEqual(resized[index].typography, { ...original.typography, size: 32 });
+        assert.deepEqual(resized[2], inspectorBaseline.scene.elements[2]);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+
+        await fill(dayHex, '#00ff00');
+        await waitFor(`${query(dayHex)}.value === '#00ff00' && !${query(dayHex)}.placeholder &&
+            ![...document.querySelectorAll('#inspector-selection [role=status]')].some(element => element.textContent.includes('Updating colours…'))`);
+        assert.deepEqual((await backup()).scene.elements, inspectorBaseline.scene.elements.map((element, index) =>
+            index < 2 ? { ...element, colour: 0x00ff00 } : element));
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+
+        await click(label('Bring selected elements to the front'));
+        const bringToFront = query(label('Bring selected elements to the front'));
+        await waitFor(`${bringToFront}.disabled && ${bringToFront}.closest('details').getAttribute('aria-busy') === 'false'`);
+        assert.deepEqual((await backup()).scene.elements.map(element => element.id), [independentIcon.id, ...pair.elementIds]);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+        await click(label('Duplicate selected elements'));
+        const duplicates = pair.elementIds.map(id => id + '-copy');
+        await waitFor(`JSON.stringify(${selectedLayers}) === JSON.stringify(${JSON.stringify(duplicates)})`);
+        assert.deepEqual((await backup()).scene.elements.map(element => element.id),
+            [...inspectorBaseline.scene.elements.map(element => element.id), ...duplicates]);
+        await click(label('Delete selected elements'));
+        await waitFor(`!${query('[data-layer-id="' + duplicates[0] + '"]')}`);
+        assert.deepEqual(await backup(), inspectorBaseline);
+        await click(label('Undo'));
+        assert.deepEqual((await backup()).scene.elements.map(element => element.id).slice(-2), duplicates);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+        await click(movementLayer(0));
+        await click('.elements-panel input[type=checkbox]');
+        await click(movementLayer(1));
+        await click(`[data-layer-id="${independentIcon.id}"] .element-choice`);
+        await click('.elements-panel input[type=checkbox]');
+        assert.equal(await evaluate(query(textValue) + ' === null'), true);
+        assert.equal(await evaluate(query(typeSize) + ' === null'), true);
+        assert.equal(await evaluate(query(dayHex) + ' !== null'), true);
+        console.log('Verified multi-selection inspector controls, mixed values, atomic edits and compatible control availability.');
+
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
         await waitFor("!document.querySelector('.file-action-notice')");
         await click(row('steps'));

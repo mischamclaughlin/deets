@@ -60,6 +60,20 @@ class TypographyTests(unittest.TestCase):
                 self.assertEqual(glyph["xadvance"], glyph["width"] + change.get("letterSpacing", 1))
         self.assertEqual(typography.generate("epix2pro47mm", SETTINGS)[0], key)
 
+    def test_selection_typography_changes_only_the_requested_properties(self):
+        scene = typography.apply(self.scene(), "clock", SETTINGS)
+        scene["elements"].append({**scene["elements"][0], "id": "second"})
+        second = {**SETTINGS, "size": 58, "width": 85}
+        scene = typography.apply(scene, "second", second)
+        before = copy.deepcopy(scene)
+        mapping = bridge.dispatch({"operation": "typography", "payload": {
+            "scene": scene, "elementIds": ["clock", "second"], "typography": {"letterSpacing": 4}}})
+        self.assertEqual([element["typography"] for element in mapping["scene"]["elements"]],
+                         [{**SETTINGS, "letterSpacing": 4}, {**second, "letterSpacing": 4}])
+        with self.assertRaises(ValueError):
+            typography.apply_selection(scene, ["clock", "missing"], {"letterSpacing": 4})
+        self.assertEqual(scene, before)
+
     def test_negative_tracking_keeps_every_valid_time_unclipped(self):
         scene = typography.apply(self.scene(), "clock", {**SETTINGS, "letterSpacing": -4})
         clock = scene["elements"][0]
