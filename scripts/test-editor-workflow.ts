@@ -364,6 +364,26 @@ try {
         assert.equal(await evaluate(query(textValue) + ' === null'), true);
         assert.equal(await evaluate(query(typeSize) + ' === null'), true);
         assert.equal(await evaluate(query(dayHex) + ' !== null'), true);
+        async function pressDelete(selector: string, key = 'Delete', repeat = false) {
+            return evaluate(query(selector) + ".dispatchEvent(new KeyboardEvent('keydown', " +
+                JSON.stringify({ key, repeat, bubbles: true, cancelable: true }) + "))");
+        }
+        await click(movementLayer(0));
+        await click('.elements-panel input[type=checkbox]');
+        await click(movementLayer(1));
+        await click('.elements-panel input[type=checkbox]');
+        await click(label('Duplicate selected elements'));
+        await waitFor(`JSON.stringify(${selectedLayers}) === JSON.stringify(${JSON.stringify(duplicates)})`);
+        assert.equal(await pressDelete(typeSize, 'Backspace'), true, 'Value fields keep their normal editing keys');
+        assert.equal(await pressDelete('.element-choice[aria-pressed="true"]', 'Backspace', true), false);
+        assert.deepEqual((await backup()).scene.elements.map(element => element.id).slice(-2), duplicates);
+        assert.equal(await pressDelete('.element-choice[aria-pressed="true"]', 'Backspace'), false);
+        await waitFor(`!${query('[data-layer-id="' + duplicates[0] + '"]')}`);
+        assert.deepEqual(await backup(), inspectorBaseline);
+        await click(label('Undo'));
+        assert.deepEqual((await backup()).scene.elements.map(element => element.id).slice(-2), duplicates);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
         console.log('Verified multi-selection inspector controls, mixed values, atomic edits and compatible control availability.');
 
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
@@ -411,6 +431,32 @@ try {
         await click(label('Open Trail'));
         await waitFor(query('.watch-editor') + ".dataset.page==='editor'");
         assert.deepEqual(await backup(), dirty);
+        await click(row('time'));
+        assert.equal(await evaluate(query(label('Delete element')) + '.disabled'), true);
+        assert.equal(await pressDelete(row('time')), false);
+        assert.deepEqual(await backup(), dirty);
+
+        const guideId = Object.keys(dirty.grid.edits ?? {}).at(-1)!;
+        const guide = 'svg.grid-editor [data-grid-id="' + guideId + '"]';
+        await waitFor(query(guide));
+        await evaluate(query(guide) + '.focus()');
+        await waitFor(query(guide) + ".getAttribute('aria-pressed') === 'true'");
+        assert.equal(await pressDelete(guide), false);
+        await waitFor(`!${query(guide)}`);
+        const deletedGuide = await backup();
+        assert.deepEqual(deletedGuide.scene, dirty.scene);
+        assert.deepEqual(deletedGuide.grid.edits, { ...dirty.grid.edits, [guideId]: null });
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), dirty);
+        await waitFor(query(guide));
+        await evaluate(query(guide) + '.focus()');
+        await textButton('Delete line');
+        await waitFor(`!${query(guide)}`);
+        assert.deepEqual(await backup(), deletedGuide);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), dirty);
+        console.log('Verified Delete and Backspace for selected layers and guides, locked layers, input guards and single-step Undo.');
+
         async function nudge(source: string, key: string) {
             await click(row(source));
             const shape = query('[data-element-id="' + id(source) + '"]');

@@ -13,8 +13,8 @@ import { prepareDesign, serialiseDesign } from "./design-file.ts";
 import { SavedDesignsPage } from "./SavedDesignsPage.tsx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
 import { devices, inheritsFont, isClockSource, isDateSource, isEditableTextSource, type Scene } from "../../shared/scene.ts";
-import { refreshFonts } from "./api.ts";
-import { addGridLine, gridLines, type LinearGridAxis } from "./grid.ts";
+import { copyElement, deleteElement, refreshFonts } from "./api.ts";
+import { addGridLine, editGridLine, gridLines, type LinearGridAxis } from "./grid.ts";
 import { guidePosition } from "./grid-details.ts";
 import { GuideLayers } from "./GuideLayers.tsx";
 import { SidebarViewFilter } from "./SidebarViewFilter.tsx";
@@ -48,10 +48,11 @@ import { ThemeToggle } from "./ThemeToggle.tsx";
 import { WatchBackgroundPanel } from "./WatchBackgroundPanel.tsx";
 
 import { useEditorHistory } from "./useEditorHistory.ts";
-import { movementLayout, selectionWithGroups } from "./editor-layout.ts";
+import { isSelectionLocked, movementLayout, selectionWithGroups } from "./editor-layout.ts";
 import { GroupPanel } from "./GroupPanel.tsx";
 import { maxEdgeClearance, type GroupArrangementOptions } from "./layout-geometry.ts";
 import { selectElement } from "./history.ts";
+import { stageSelectionEdit } from "./selection-edit.ts";
 import { LayoutPanel } from "./LayoutPanel.tsx";
 import { DraftsPage } from "./DraftsPage.tsx";
 import { useDraftRecovery } from "./useDraftRecovery.ts";
@@ -202,6 +203,48 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const setInspectedLayout = useCallback((next: typeof layout) => setDocument((current) =>
         current.scene === scene && current.layout === layout ? { ...current, layout: next } : current
     ), [scene, layout, setDocument]);
+    const selectionLocked = isSelectionLocked(selectedIds, layout);
+    const [elementAction, setElementAction] = useState<{ kind: "copy" | "delete"; revision: number; ids: string[]; scene: Scene; layout: typeof layout }>();
+    const [selectionError, setSelectionError] = useState<{ revision: number; selection: string[]; guides: string[]; message: string }>();
+    const pendingElementAction = elementAction?.revision === revision && elementAction.ids === selectedIds
+        && elementAction.scene === scene && elementAction.layout === layout ? elementAction : undefined;
+    const actionError = selectionError?.revision === revision && selectionError.selection === selection
+        && selectionError.guides === selectedGridLineIds ? selectionError.message : undefined;
+    function startElementAction(kind: "copy" | "delete") {
+        if (pendingElementAction || !selectedIds.length || (kind === "delete" && selectionLocked)) return;
+        setSelectionError(undefined);
+        setElementAction({ kind, revision, ids: selectedIds, scene, layout });
+    }
+    const restoreEditorFocus = useCallback(() => {
+        requestAnimationFrame(() => {
+            const root = editor.current;
+            if (root && root.ownerDocument.activeElement === root.ownerDocument.body) root.focus({ preventScroll: true });
+        });
+    }, []);
+    useEffect(() => {
+        if (page !== "editor" || !pendingElementAction) return;
+        const { kind, ids } = pendingElementAction;
+        const controller = new AbortController();
+        const update = kind === "copy" ? copyElement : deleteElement;
+        void stageSelectionEdit(scene, ids, async (working, id, signal) => (await update(working, id, signal)).scene, controller.signal)
+            .then((next) => {
+                if (controller.signal.aborted) return;
+                const index = scene.elements.findIndex((element) => ids.includes(element.id));
+                const neighbour = next.elements[Math.min(index, next.elements.length - 1)];
+                const selected = kind === "copy"
+                    ? next.elements.filter((element) => !scene.elements.some((original) => original.id === element.id)).map((element) => element.id)
+                    : neighbour ? [neighbour.id] : [];
+                setInspectedScene(next);
+                setInspected(selected);
+                setElementAction(undefined);
+                if (kind === "delete") restoreEditorFocus();
+            }).catch((failure) => {
+                if (controller.signal.aborted) return;
+                setElementAction(undefined);
+                setSelectionError({ revision, selection, guides: selectedGridLineIds, message: failure instanceof Error ? failure.message : "The selected elements could not be changed." });
+            });
+        return () => controller.abort();
+    }, [page, pendingElementAction, scene, revision, selection, selectedGridLineIds, setInspectedScene, setInspected, restoreEditorFocus]);
     const size = devices[scene.device];
     const inset = scene.edgeInset ?? 0;
     const maxInset = maxEdgeClearance(scene);
@@ -233,6 +276,17 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         setGridAreaSelection(areas.length ? { areas, grid, documentId, size, inset } : undefined);
     }
     const selectedGridLines = gridSelectionEnabled && grid.visible ? selectedGridLineIds.filter((id) => guideIds.has(id)) : [];
+    function deleteGridSelection() {
+        if (!selectedGridLines.length) return;
+        setSelectionError(undefined);
+        try {
+            setGrid(selectedGridLines.reduce((next, id) => editGridLine(size, inset, next, id, null), grid));
+            setSelectedGridLines([]);
+            restoreEditorFocus();
+        } catch (failure) {
+            setSelectionError({ revision, selection, guides: selectedGridLineIds, message: failure instanceof Error ? failure.message : "The selected grid lines could not be deleted." });
+        }
+    }
     const selectionTab = selectedGridLines.length ? "Selected grid lines" : selectedGridAreas?.length ? "Selected area"
         : selectedIds.length === 1 ? "Selected element" : "Selected elements";
     const areaSelectionTip = areaCollection.area?.parentArea
@@ -249,6 +303,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     });
     function showPage(next: typeof page) {
         if (page === "drafts" && next !== page) draftRecovery.cancel();
+        if (page !== next) setElementAction(undefined);
         setPage(next);
     }
     function returnToEditor(from: "designs" | "drafts") {
@@ -286,6 +341,18 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     (event.key.toLowerCase() === "z" || event.key.toLowerCase() === "y")) {
                     event.preventDefault();
                     if (fontsReady) navigate(event.shiftKey || event.key.toLowerCase() === "y" ? "redo" : "undo");
+                    return;
+                }
+                if (event.key === "Delete" || event.key === "Backspace") {
+                    if (event.defaultPrevented || editing || event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey
+                        || (event.target instanceof Element && event.target.closest("dialog, :popover-open, [data-preview='true']"))
+                        || !fontsReady || fontError) return;
+                    if (!selectedGridLines.length && !selectedIds.length && !selectedGridAreas?.length) return;
+                    event.preventDefault();
+                    if (event.repeat) return;
+                    if (selectedGridLines.length) deleteGridSelection();
+                    else if (selectedIds.length) startElementAction("delete");
+                    else setGridAreaSelection(undefined);
                     return;
                 }
                 if (event.key !== "Escape") return;
@@ -509,7 +576,8 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                         hidden={inspectorView === "group"}>
                         <div id="inspector-selection" key={selectedGridAreas?.length ? `area-${documentId}` : `selection-${revision}`}>
                             {primary && <ElementActionsPanel scene={scene} layout={layout} ids={selectedIds} key={`actions-${editKey}`}
-                                onLayoutChange={setInspectedLayout} onSceneChange={setInspectedScene} onSelect={setInspected}
+                                onLayoutChange={setInspectedLayout} onSceneChange={setInspectedScene}
+                                busy={!!pendingElementAction} onAction={startElementAction}
                                 label={multi ? (selectedGroup?.elementIds.length === selectedIds.length ? selectedGroup.name : `${selectedIds.length} elements`)
                                     : elementLabel(scene, primary.id)}
                                 groupAction={multi ? selectedGroup ? "Group settings" : "Group…" : undefined} onManageGroup={inspectGroup} />}
@@ -529,7 +597,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                                     if (parent) selectGridArea(parent);
                                 } : undefined} />}
                             {selectedGridLines.length > 0 && <GridLinePanel key={selectedGridLines.join("|")} size={size} inset={inset} grid={grid}
-                                selectedIds={selectedGridLines} onChange={setGrid} onSelect={setSelectedGridLines} onDelete={() => setSelectedGridLineId(undefined)} />}
+                                selectedIds={selectedGridLines} onChange={setGrid} onSelect={setSelectedGridLines} onDelete={deleteGridSelection} />}
                             {primary && <ActivitySettingsPanel key={`activity-${editKey}`} layout={layout} scene={scene} elementId={primary.id}
                                 elementIds={editIds} onSceneChange={multi ? setInspectedScene : setScene} onSelect={setSelectedId} onSelectElements={setInspected} />}
                             {selected && <ElementBoxPanel layout={selectedMovementLayout} key={selected.id}
@@ -551,6 +619,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             </>}
                             {primary && <ElementColourPanel key={`colours-${editKey}`} scene={scene} elementId={primary.id} elementIds={editIds}
                                 onSceneChange={multi ? setInspectedScene : setScene} />}
+                            {actionError && <p className="typography-status" role="alert">{actionError}</p>}
                             {selectedIds.length === 0 && selectedGridLines.length === 0 && !selectedGridAreas?.length && <div className="selection-empty"><h2 className="help-tooltip-label">No selection
                                 <HelpTooltip label="About selecting an element" text="Select an element on the canvas or in the Layers list to adjust its appearance and position." />
                             </h2></div>}

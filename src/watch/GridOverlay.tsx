@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { editGridLine, gridLines, moveGridLines, type GridLine, type GridSettings } from "./grid.ts";
+import { gridLines, moveGridLines, type GridLine, type GridSettings } from "./grid.ts";
 import { gridBoxOutline, mergeGridAreas } from "./grid-area-selection.ts";
 import { getGridSubdivision, gridSubdivisionAreas, gridSubdivisionCells, gridSubdivisionSeams, moveGridSubdivisionSeam, refreshGridAreaSelection,
     resizeGridSubdivision, setGridSubdivision, type GridSubdivision, type GridSubdivisionAxis } from "./grid-subdivision.ts";
@@ -229,6 +229,7 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
                 if (!area) return;
                 event.preventDefault();
                 event.stopPropagation();
+                event.currentTarget.querySelector<SVGCircleElement>(".grid-area-hit")?.focus({ preventScroll: true });
                 keyboardPoint.current = { grid, point: { x: start.x, y: start.y } };
                 onSelectArea(area, additive);
                 return;
@@ -315,7 +316,10 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
                             if (svg?.hasPointerCapture(id)) svg.releasePointerCapture(id);
                             return;
                         }
-                        if (drag.current) return;
+                        if (drag.current) {
+                            if (event.key === "Delete" || event.key === "Backspace") event.preventDefault();
+                            return;
+                        }
                         const backward = event.key === (rows ? "ArrowUp" : "ArrowLeft");
                         const forward = event.key === (rows ? "ArrowDown" : "ArrowRight");
                         const step = event.shiftKey ? 10 : 1;
@@ -351,12 +355,8 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
                     event.currentTarget.blur();
                     return;
                 }
-                if (drag.current) return;
-                if (["Delete", "Backspace"].includes(event.key)) {
-                    event.preventDefault();
-                    const ids = selectedIds.includes(line.id) ? selectedIds : [line.id];
-                    onChange(ids.reduce((next, id) => editGridLine(size, inset, next, id, null, mirror), grid));
-                    onSelect(undefined);
+                if (drag.current) {
+                    if (event.key === "Delete" || event.key === "Backspace") event.preventDefault();
                     return;
                 }
                 if (event.key === "Enter" || event.key === " ") {

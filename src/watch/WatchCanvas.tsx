@@ -287,7 +287,7 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, sho
                                 role="button"
                                 aria-pressed={selected}
                                 aria-label={label}
-                                aria-keyshortcuts={onMoveSelection ? "ArrowLeft ArrowRight ArrowUp ArrowDown" : undefined}
+                                aria-keyshortcuts={onMoveSelection ? "Delete Backspace ArrowLeft ArrowRight ArrowUp ArrowDown" : undefined}
                                 className={selected ? "area selected" : "area"}
                                 data-group-member={groupedSelection.has(area.id) || undefined}
                                 onFocus={() => {
@@ -297,6 +297,10 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, sho
                                 }}
                                 onClick={(event) => { if (event.detail === 0) { setActive(area.id); onSelectElement?.(area.id, event.shiftKey); } }}
                                 onKeyDown={(event) => {
+                                    if (drag.current && (event.key === "Delete" || event.key === "Backspace")) {
+                                        event.preventDefault();
+                                        return;
+                                    }
                                     const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
                                     const element = scene.elements.find((item) => item.id === area.id);
                                     if (onMoveSelection && element && direction) {
