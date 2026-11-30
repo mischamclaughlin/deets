@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { Scene, WatchMapping } from '../shared/scene.ts';
 import { groupLayers } from '../src/watch/editor-layout.ts';
-import { arrangeGroupMembers, groupBounds, spacingSlots, type LayoutAction, type SpacingMode } from '../src/watch/layout-geometry.ts';
+import { arrangeGroupMembers, arrangeLayers, groupBounds, spacingSlots, type LayoutAction, type SpacingMode } from '../src/watch/layout-geometry.ts';
 import { callBridge } from './bridge.ts';
 
 const scene: Scene = { version: 2, name: 'Group arrangement', device: 'epix2pro47mm', background: 0, edgeInset: 16,
@@ -58,7 +58,7 @@ test('fractional slots round cumulatively and preserve the outer edge and config
         { start: 0, size: 36 }, { start: 42, size: 37 }, { start: 85, size: 36 },
     ]);
     assert.throws(() => spacingSlots([20, 20, 20], 120, 'evenly', 16), /reduce the gap/);
-    assert.throws(() => spacingSlots([20, 20, 20], 120, 'fill', 60), /each box gets at least one pixel/);
+    assert.throws(() => spacingSlots([20, 20, 20], 120, 'fill', 60), /at least one pixel/);
 });
 
 test('all six group alignment commands use the bounds captured before arranging', () => {
@@ -78,7 +78,7 @@ test('all six group alignment commands use the bounds captured before arranging'
     }
 });
 
-test('every group alignment rejects overlapping results atomically, including linked members', () => {
+test('every group alignment rejects overlapping independent members atomically', () => {
     for (const action of ['left', 'centreX', 'right', 'top', 'centreY', 'bottom'] as const) {
         const horizontal = ['left', 'centreX', 'right'].includes(action);
         const original: Scene = { ...scene, elements: scene.elements.map((element, index) =>
@@ -88,10 +88,6 @@ test('every group alignment rejects overlapping results atomically, including li
         assert.throws(() => arrangeGroupMembers(original, layout, groupId, action), /overlap group members/);
         assert.deepEqual(original, before);
     }
-    const linked: Scene = { ...scene, elements: scene.elements.map((element, index) => index === 0
-        ? { ...element, source: 'steps' } : index === 1
-            ? { ...element, source: 'stepsIcon', activityId: ids[0], x: 105, y: 185 } : element) };
-    assert.throws(() => arrangeGroupMembers(linked, layout, groupId, 'top'), /overlap group members/);
 });
 
 test('group alignment permits touching edges without overlapping native boxes', () => {
@@ -162,6 +158,60 @@ test('Fill marks automatic text boxes fixed and requires enough room for an unch
     const filled = arrangeGroupMembers(automatic, layout, groupId, 'distributeX', { spacing: 'fill', gap: 1 });
     assert.deepEqual(filled.elements.map(({ boxSizing, width }) => [boxSizing, width]), [['fixed', 56], ['fixed', 56], ['fixed', 56]]);
     assert.deepEqual((await callBridge<WatchMapping>('layout', { scene: filled })).scene, filled);
-    assert.throws(() => arrangeGroupMembers(liveScene, layout, groupId, 'distributeX', { spacing: 'fill' }),
-        /fit the linked layers|overlap/);
+    assert.throws(() => arrangeGroupMembers(liveScene, layout, groupId, 'distributeX', { spacing: 'fill' },
+        { x: 100, y: 100, width: 112, height: 120 }), /fit rigid items/);
+});
+
+const mixedScene: Scene = { ...scene, elements: scene.elements.map((element, index) => ({
+    ...element, x: [100, 110, 200][index], y: [120, 130, 200][index], width: 20,
+    ...(index === 0 ? { source: 'steps' as const, moveTogether: true } :
+        index === 1 ? { source: 'stepsIcon' as const, activityId: ids[0], boxSizing: undefined } : {}),
+})) };
+
+test('Fill reserves actual linked extents and gives the rest to flexible boxes', async () => {
+    const next = arrangeGroupMembers(mixedScene, layout, groupId, 'distributeX', { spacing: 'fill', gap: 8 });
+    assert.deepEqual(next.elements.map(({ x, width }) => [x, width]), [[100, 20], [110, 20], [138, 82]]);
+    assert.deepEqual(next.elements.map((element, index) =>
+        ({ ...element, x: mixedScene.elements[index].x, width: mixedScene.elements[index].width })), mixedScene.elements);
+    const mapped = await callBridge<WatchMapping>('layout', { scene: next });
+    assert.deepEqual(mapped.scene, JSON.parse(JSON.stringify(next)));
+});
+
+test('vertical Fill keeps a middle rigid pair intact and divides odd pixels across flexible boxes', () => {
+    const first = { ...mixedScene.elements[2], id: 'first', y: 100 };
+    const original = { ...mixedScene, elements: [first, ...mixedScene.elements] };
+    const grouped = groupLayers(original, undefined, original.elements.map(({ id }) => id), 'Stats');
+    const target = { x: 100, y: 100, width: 120, height: 121 };
+    const next = arrangeGroupMembers(original, grouped, grouped.groups[0].id, 'distributeY', { spacing: 'fill', gap: 8 }, target);
+    assert.deepEqual(next.elements.map(({ y, height }) => [y, height]), [[100, 38], [146, 20], [156, 20], [184, 37]]);
+    assert.equal(next.elements[2].x - next.elements[1].x, 10);
+});
+
+test('Fill with only rigid units requires an exact extent while distribution remains available', () => {
+    const original: Scene = { ...mixedScene, elements: mixedScene.elements.map((element, index) =>
+        index === 2 ? { ...element, source: 'heartIcon', boxSizing: undefined } : element) };
+    const target = { x: 100, y: 100, width: 120, height: 120 };
+    assert.throws(() => arrangeGroupMembers(original, layout, groupId, 'distributeX', { spacing: 'fill', gap: 8 }, target),
+        /needs a resizable item/);
+    const exact = arrangeGroupMembers(original, layout, groupId, 'distributeX',
+        { spacing: 'fill', gap: 8 }, { ...target, width: 58 });
+    assert.deepEqual(exact.elements.map(({ x, width }) => [x, width]), [[100, 20], [110, 20], [138, 20]]);
+    assert.doesNotThrow(() => arrangeGroupMembers(original, layout, groupId, 'distributeX', { spacing: 'between', gap: 8 }, target));
+});
+
+test('alignment permits internal linked overlap and rejects collisions between independent units', () => {
+    for (const [action, positions] of [['left', [100, 110, 100]], ['centreX', [145, 155, 150]],
+        ['right', [190, 200, 200]]] as const) {
+        const next = arrangeGroupMembers(mixedScene, layout, groupId, action);
+        assert.deepEqual(next.elements.map(({ x }) => x), positions);
+    }
+    const colliding = { ...mixedScene, elements: mixedScene.elements.map((element, index) =>
+        index === 2 ? { ...element, y: 125 } : element) };
+    const before = structuredClone(colliding);
+    assert.throws(() => arrangeGroupMembers(colliding, layout, groupId, 'left'), /overlap group members/);
+    assert.throws(() => arrangeLayers(colliding, ids, 'left'), /overlap group members/);
+    assert.deepEqual(colliding, before);
+    const clearCorner = { ...mixedScene, elements: mixedScene.elements.map((element, index) =>
+        index === 2 ? { ...element, y: 140, height: 10, width: 10 } : element) };
+    assert.doesNotThrow(() => arrangeGroupMembers(clearCorner, layout, groupId, 'left'));
 });

@@ -25,19 +25,33 @@ export function groupBounds(scene: Scene, ids: readonly string[]): GridAreaBox |
 }
 
 /** Round cumulative boundaries once, so fractional shares never accumulate pixel drift. */
-export function spacingSlots(sizes: readonly number[], extent: number, mode: SpacingMode, gap: number) {
+export function spacingSlots(sizes: readonly number[], extent: number, mode: SpacingMode, gap: number,
+    rigid: readonly boolean[] = []) {
     if (!sizes.length || ![extent, ...sizes].every((size) => Number.isSafeInteger(size) && size > 0))
         throw new Error('Choose a target with room for each item.');
     if (!Number.isSafeInteger(gap) || gap < 0) throw new Error('Enter a whole-pixel gap of zero or more.');
     if (!spacingModes.includes(mode)) throw new Error('Choose a spacing mode.');
     const count = sizes.length;
     if (mode === 'fill') {
-        const available = extent - gap * (count - 1);
-        if (available < count) throw new Error('Reduce the gap or enlarge the target so each box gets at least one pixel.');
-        return sizes.map((_, index) => {
-            const start = Math.round(index * available / count);
-            const end = Math.round((index + 1) * available / count);
-            return { start: start + index * gap, size: end - start };
+        const resizableCount = sizes.filter((_, index) => !rigid[index]).length;
+        const reserved = sizes.reduce((sum, size, index) => sum + (rigid[index] ? size : 0), 0);
+        const available = extent - gap * (count - 1) - reserved;
+        if (!resizableCount && available !== 0)
+            throw new Error('Fill needs a resizable item or a target that fits the rigid items and exact gaps.');
+        if (available < resizableCount)
+            throw new Error('Reduce the gap or enlarge the target to fit rigid items and give each resizable box at least one pixel.');
+        let start = 0;
+        let resizableIndex = 0, allocated = 0;
+        return sizes.map((original, index) => {
+            let size = original;
+            if (!rigid[index]) {
+                const boundary = Math.round(++resizableIndex * available / resizableCount);
+                size = boundary - allocated;
+                allocated = boundary;
+            }
+            const slot = { start, size };
+            start += size + gap;
+            return slot;
         });
     }
     const free = extent - sizes.reduce((sum, size) => sum + size, 0);
@@ -83,17 +97,7 @@ export function groupMemberUnits(scene: Scene, layout: EditorLayout | undefined,
 export function arrangeGroupMembers(scene: Scene, layout: EditorLayout | undefined, groupId: string,
     action: LayoutAction, options: SpacingOptions = {}, target?: GridAreaBox): Scene {
     const units = groupMemberUnits(scene, layout, groupId);
-    const next = arrange(scene, units, action, options, target);
-    // Spacing separates the rigid units along one axis. Internal activity offsets,
-    // including any deliberate overlap, remain as they were.
-    if (action === 'distributeX' || action === 'distributeY') return next;
-    const ids = new Set(units.flatMap((unit) => unit.members.map((member) => member.id)));
-    const members = next.elements.filter((element) => ids.has(element.id));
-    if (members.some((element, index) => members.slice(index + 1).some((other) =>
-        element.x < other.x + other.width && element.x + element.width > other.x &&
-        element.y < other.y + other.height && element.y + element.height > other.y)))
-        throw new Error('This arrangement would overlap group members. Space them apart first.');
-    return next;
+    return arrange(scene, units, action, options, target);
 }
 
 export function spaceGroupMembers(scene: Scene, layout: EditorLayout | undefined, groupId: string, action: SpacingAction): Scene {
@@ -124,16 +128,14 @@ function arrange(scene: Scene, units: ReturnType<typeof layoutUnits>, action: La
     if (action === 'distributeX' || action === 'distributeY') {
         // Array sort is stable, so ties follow the existing layer order.
         units.sort((a, b) => a[axis] - b[axis] || a[cross] - b[cross]);
-        const slots = spacingSlots(units.map((unit) => unit[extent]), bounds[extent], spacing, gap);
+        const rigid = units.map(({ members }) => members.length > 1 || members[0].source.endsWith('Icon'));
+        const slots = spacingSlots(units.map((unit) => unit[extent]), bounds[extent], spacing, gap, rigid);
         units.forEach((unit, index) => {
             const slot = slots[index];
-            if (unit.members.length > 1 && slot.size < unit[extent])
-                throw new Error('Enlarge the target or reduce the gap to fit the linked layers together.');
             if (target && unit[crossExtent] > target[crossExtent])
                 throw new Error('Choose a larger area or reduce the item size on the other axis.');
-            const resize = spacing === 'fill' && unit.members.length === 1;
-            const padding = resize ? 0 : Math.floor((slot.size - unit[extent]) / 2);
-            const delta = bounds[axis] + slot.start + padding - unit[axis];
+            const resize = spacing === 'fill' && !rigid[index];
+            const delta = bounds[axis] + slot.start - unit[axis];
             const crossDelta = target ? target[cross] + Math.floor((target[crossExtent] - unit[crossExtent]) / 2) - unit[cross] : 0;
             for (const element of unit.members) {
                 updated.set(element.id, { ...element, [axis]: element[axis] + delta, [cross]: element[cross] + crossDelta,
@@ -141,12 +143,20 @@ function arrange(scene: Scene, units: ReturnType<typeof layoutUnits>, action: La
             }
         });
     } else {
-        for (const unit of units) {
+        const placedUnits = units.map((unit) => {
             const space = bounds[extent] - unit[extent];
             const offset = ['left', 'top'].includes(action) ? 0 : ['right', 'bottom'].includes(action) ? space : Math.round(space / 2);
-            for (const element of unit.members)
-                updated.set(element.id, { ...element, [axis]: element[axis] + bounds[axis] + offset - unit[axis] });
-        }
+            return unit.members.map((element) => {
+                const placed = { ...element, [axis]: element[axis] + bounds[axis] + offset - unit[axis] };
+                updated.set(element.id, placed);
+                return placed;
+            });
+        });
+        if (placedUnits.some((members, index) => placedUnits.slice(index + 1).some((others) =>
+            members.some((element) => others.some((other) =>
+                element.x < other.x + other.width && element.x + element.width > other.x &&
+                element.y < other.y + other.height && element.y + element.height > other.y)))))
+            throw new Error('This arrangement would overlap group members. Space them apart first.');
     }
     return { ...scene, elements: scene.elements.map((element) => updated.get(element.id) ?? element) };
 }
