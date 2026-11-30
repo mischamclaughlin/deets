@@ -472,6 +472,45 @@ try {
         await checkDisabledFormats('Seconds display', ['Digits', 'Outer ring']);
         console.log('Verified single-selection format controls and highlighted read-only time and date variants in multi-selection.');
 
+        await chooseView('document', 'styles');
+        const styles = query('#sidebar-styles');
+        for (const groupTitle of ['Text presets', 'Colour presets']) {
+            const summary = `[...${styles}.querySelectorAll('summary')].find(item => item.textContent.trim() === ${JSON.stringify(groupTitle)})`;
+            await evaluate(`if (!(${summary}).parentElement.open) (${summary}).click()`);
+        }
+        const textList = '#sidebar-styles .preset-list[aria-label="Text presets"]';
+        const colourList = '#sidebar-styles .preset-list[aria-label="Colour presets"]';
+        await clickElement(byText('New text preset', styles));
+        const textRow = textList + ' button.preset-row[aria-expanded="true"]';
+        await waitFor(query(textRow));
+        await fill(textList + ' .preset-editor:not([hidden]) input[type="text"]', 'Document text');
+        await waitFor(`!${query('#sidebar-styles .preset-library [role="status"]')}`);
+        assert.ok((await backup()).scene.textPresets?.some(item => item.name === 'Document text'));
+        await click(textRow);
+        await waitFor(`!${query(textList + ' .preset-editor:not([hidden])')}`);
+        await click(textList + ' button[aria-label="Document text"]');
+        await waitFor(query(textRow));
+        await clickElement(byText('Delete text preset', query(textList)));
+        await waitFor(`!${query('#sidebar-styles .preset-library [role="status"]')}`);
+        assert.ok(!(await backup()).scene.textPresets?.some(item => item.name === 'Document text'));
+
+        const savedColourRow = colourList + ' button[aria-label="Single layer preset"]';
+        await waitFor(query(savedColourRow));
+        assert.equal(await evaluate(query(savedColourRow) + ".querySelectorAll('.preset-swatch').length"), 2);
+        await clickElement(byText('New colour preset', styles));
+        const colourRow = colourList + ' button.preset-row[aria-expanded="true"]';
+        await waitFor(query(colourRow));
+        await fill(colourList + ' .preset-editor:not([hidden]) input[type="text"]', 'Document colour');
+        await waitFor(`!${query('#sidebar-styles .preset-library [role="status"]')}`);
+        assert.deepEqual((await backup()).scene.colourPresets?.map(item => item.name), ['Single layer preset', 'Document colour']);
+        await click(savedColourRow);
+        assert.equal(await evaluate(query(colourRow) + ".getAttribute('aria-label')"), 'Single layer preset');
+        assert.equal(await evaluate(query(colourList) + ".querySelectorAll('.preset-editor:not([hidden])').length"), 1);
+        await click(savedColourRow);
+        await waitFor(`!${query(colourList + ' .preset-editor:not([hidden])')}`);
+        await chooseView('document', 'all');
+        console.log('Verified browsing, expanding, renaming and deleting presets in the Document lists.');
+
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
         await waitFor("!document.querySelector('.file-action-notice')");
         await click(row('steps'));

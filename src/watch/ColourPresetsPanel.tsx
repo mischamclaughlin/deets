@@ -4,10 +4,12 @@ import { useEffect, useState, type SetStateAction } from "react";
 import type { ColourPreset, Scene } from "../../shared/scene.ts";
 import { setColourPresets, setElementsColourPreset } from "./api.ts";
 import { ColourInput } from "./ColourInput.tsx";
+import { PresetList } from "./PresetList.tsx";
+import { WorkspaceIcon } from "./WorkspaceIcon.tsx";
 import { newColourPreset } from "./colour-presets.ts";
 
 type PresetChange =
-    | { kind: "edit"; presets: ColourPreset[] }
+    | { kind: "edit"; base: string; presets: ColourPreset[] }
     | { kind: "apply"; elementIds: string[]; presetId: string };
 
 export function ColourPresetsPanel({ scene, elementId, onSceneChange }: {
@@ -17,15 +19,21 @@ export function ColourPresetsPanel({ scene, elementId, onSceneChange }: {
 }) {
     const [pending, setPending] = useState<PresetChange>();
     const [error, setError] = useState<string>();
+    const savedKey = JSON.stringify(scene.colourPresets ?? []);
     const presets = pending?.kind === "edit" ? pending.presets : scene.colourPresets ?? [];
-    const [selectedId, setSelectedId] = usePresetSelection(elementId, elementPresetIds(scene, elementId).colour, presets[0]?.id);
-    const selected = presets.find((preset) => preset.id === selectedId) ?? presets[0];
+    const [selectedId, setSelectedId] = usePresetSelection(elementId, elementPresetIds(scene, elementId).colour);
+    const selected = presets.find((preset) => preset.id === selectedId);
     const applying = pending?.kind === "apply";
 
     useEffect(() => {
         if (!pending) return;
         const controller = new AbortController();
         const timer = setTimeout(() => {
+            if (pending.kind === "edit" && pending.base !== savedKey) {
+                setPending(undefined);
+                setError("Colour presets changed. Try that edit again.");
+                return;
+            }
             const request = pending.kind === "edit"
                 ? setColourPresets(scene, pending.presets, controller.signal)
                 : setElementsColourPreset(scene, pending.elementIds, "both", pending.presetId, controller.signal);
@@ -41,10 +49,10 @@ export function ColourPresetsPanel({ scene, elementId, onSceneChange }: {
             });
         }, pending.kind === "edit" ? 200 : 0);
         return () => { clearTimeout(timer); controller.abort(); };
-    }, [pending, scene, onSceneChange]);
+    }, [pending, savedKey, scene, onSceneChange]);
 
     function updatePresets(next: ColourPreset[]) {
-        setPending({ kind: "edit", presets: next });
+        setPending((current) => ({ kind: "edit", base: current?.kind === "edit" ? current.base : savedKey, presets: next }));
         setError(undefined);
     }
 
@@ -52,41 +60,44 @@ export function ColourPresetsPanel({ scene, elementId, onSceneChange }: {
         updatePresets(presets.map((preset) => preset.id === selected?.id ? { ...preset, ...changes } : preset));
     }
 
-    return <>
-        {selected && <>
-            <label className="font-choice">Preset
-                <select value={selected.id} disabled={applying} onChange={(event) => setSelectedId(event.target.value)}>
-                    {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-                </select>
-            </label>
-            <label className="font-choice">Name
-                <input type="text" value={selected.name} maxLength={40} disabled={applying}
-                    onChange={(event) => edit({ name: event.target.value })} />
-            </label>
-            <ColourInput label="Day colour" value={selected.colour} disabled={applying}
-                onChange={(colour) => edit({ colour, nightColour: selected.nightColour ?? selected.colour })} />
-            <ColourInput label="Night colour" value={selected.nightColour ?? selected.colour} disabled={applying}
-                onChange={(nightColour) => edit({ nightColour })} />
-            <button type="button" className="add-element" disabled={!!pending || !scene.elements.length}
-                data-tooltip="Link both colours to every existing element, including chart bands. You can customise individual colours afterwards."
-                onClick={() => {
-                    setPending({ kind: "apply", elementIds: scene.elements.map((element) => element.id), presetId: selected.id });
-                    setError(undefined);
-                }}>Apply to all elements</button>
-        </>}
+    return <div className="preset-library">
         <button type="button" className="add-element" disabled={applying || presets.length >= 20} onClick={() => {
-            const preset = newColourPreset(presets, selected?.colour, selected?.nightColour);
+            const source = selected ?? presets[0];
+            const preset = newColourPreset(presets, source?.colour, source?.nightColour);
             updatePresets([...presets, preset]);
             setSelectedId(preset.id);
-        }} data-tooltip="Save Day and Night colours to update linked elements together.">New preset</button>
-        <button type="button" className="add-element preset-delete" disabled={applying || !selected} onClick={() => {
-            const remaining = presets.filter((preset) => preset.id !== selected?.id);
-            updatePresets(remaining);
-            setSelectedId(remaining[0]?.id);
-        }}>Delete colour preset</button>
+        }} data-tooltip="Save Day and Night colours to update linked elements together.">New colour preset</button>
+        <PresetList label="Colour presets" presets={presets} expandedId={selected?.id} onToggle={setSelectedId} disabled={applying}
+            preview={(preset) => <span className="preset-swatches" aria-hidden="true">
+                <WorkspaceIcon kind="sun" />
+                <span className="preset-swatch" style={{ backgroundColor: `#${preset.colour.toString(16).padStart(6, "0")}` }} />
+                <WorkspaceIcon kind="moon" />
+                <span className="preset-swatch" style={{ backgroundColor: `#${(preset.nightColour ?? preset.colour).toString(16).padStart(6, "0")}` }} />
+            </span>}>
+            {selected && <>
+                <label className="font-choice">Name
+                    <input type="text" value={selected.name} maxLength={40} disabled={applying}
+                        onChange={(event) => edit({ name: event.target.value })} />
+                </label>
+                <ColourInput label="Day colour" value={selected.colour} disabled={applying}
+                    onChange={(colour) => edit({ colour, nightColour: selected.nightColour ?? selected.colour })} />
+                <ColourInput label="Night colour" value={selected.nightColour ?? selected.colour} disabled={applying}
+                    onChange={(nightColour) => edit({ nightColour })} />
+                <button type="button" className="add-element" disabled={!!pending || !scene.elements.length}
+                    data-tooltip="Link both colours to every existing element, including chart bands. You can customise individual colours afterwards."
+                    onClick={() => {
+                        setPending({ kind: "apply", elementIds: scene.elements.map((element) => element.id), presetId: selected.id });
+                        setError(undefined);
+                    }}>Apply to all elements</button>
+                <button type="button" className="add-element preset-delete" disabled={applying} onClick={() => {
+                    updatePresets(presets.filter((preset) => preset.id !== selected.id));
+                    setSelectedId(undefined);
+                }}>Delete colour preset</button>
+            </>}
+        </PresetList>
         {pending && !error && <p className="typography-status" role="status">
-            {applying ? "Applying colour preset…" : "Updating colour preset…"}
+            {applying ? "Applying colour preset…" : "Updating colour presets…"}
         </p>}
         {error && <p className="typography-status" role="alert">{error}</p>}
-    </>;
+    </div>;
 }
