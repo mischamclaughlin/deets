@@ -71,7 +71,7 @@ export function setGridSubdivision(grid: GridSettings, area: GridArea, subdivisi
     if (current.rows === subdivision.rows && current.columns === subdivision.columns && current.gap === subdivision.gap) return grid;
     const { rows, columns, gap } = subdivision;
     const placementAnchor = current.placementAnchor ?? area.placementAnchor;
-    return writeGridSubdivision(grid, key, rows === 1 && columns === 1 && !gap ? undefined
+    return writeGridSubdivision(grid, key, rows === 1 && columns === 1 && !gap && !placementAnchor ? undefined
         : { rows, columns, gap, ...(placementAnchor ? { placementAnchor } : {}) });
 }
 

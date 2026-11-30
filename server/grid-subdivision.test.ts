@@ -165,7 +165,7 @@ test('an annulus reuses the configured placement box from another side and after
         gridSubdivisionCells(top.box, subdivision));
 });
 
-test('a placement anchor persists at default subdivision settings without changing the cell', () => {
+test('a placement anchor survives resetting rows to their default and reopening the design', () => {
     const ringGrid = { ...defaultGrid, visible: true, edits: { 'rings-1': .6 } };
     const legacy = parseDesign(serialiseDesign({ scene, grid: ringGrid }));
     const topPoint = { x: centre, y: centre - radius * .8 };
@@ -181,7 +181,18 @@ test('a placement anchor persists at default subdivision settings without changi
     assert.equal(rememberGridPlacementAnchor(anchored, right), anchored);
     assert.equal(legacy.grid.subdivisions, undefined);
 
-    const reopened = parseDesign(serialiseDesign({ scene, grid: anchored }));
+    let state = reduceEditor(createEditorState(scene), { type: 'import', document: { scene, grid: anchored } });
+    for (const rows of [2, 1]) {
+        state = reduceEditor(state, { type: 'edit', change: (document) => ({ ...document,
+            grid: setGridSubdivision(document.grid, top, { rows, columns: 1, gap: 0 }),
+        }) });
+        assert.equal(state.history.present.scene, scene);
+    }
+    const reset = state.history.present;
+    assert.deepEqual(getGridSubdivision(reset.grid, top), getGridSubdivision(anchored, top));
+    assert.deepEqual(selectGridArea(size, inset, reset.grid, rightPoint)?.box, top.box);
+
+    const reopened = parseDesign(serialiseDesign(reset));
     const reselected = selectGridArea(size, inset, reopened.grid, rightPoint)!;
     assert.deepEqual(reselected.box, top.box);
     assert.deepEqual(gridSubdivisionCells(reselected.box, getGridSubdivision(reopened.grid, reselected)), [top.box]);
