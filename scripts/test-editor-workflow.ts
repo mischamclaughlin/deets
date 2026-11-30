@@ -14,7 +14,7 @@ import { scene } from '../src/watch/scene.ts';
 import { defaultGrid } from '../src/watch/grid.ts';
 import { parseDesign, serialiseDesign } from '../src/watch/design-file.ts';
 import { readPrgDesign } from '../src/watch/prg-design.ts';
-import type { WatchMapping } from '../shared/scene.ts';
+import { devices, type WatchMapping } from '../shared/scene.ts';
 import { bluetoothProducts } from '../shared/wireless-sync.ts';
 
 const native = async (operation: 'add' | 'label-text', payload: unknown) =>
@@ -98,6 +98,18 @@ try {
                 Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
                 input.dispatchEvent(new Event('input', {bubbles:true})); })()`);
         }
+        async function chooseOption(selector: string, name: string) {
+            await waitFor(`${query(selector)} && [...${query(selector)}.options].some(option => option.textContent.trim() === ${JSON.stringify(name)})`);
+            await evaluate(`(() => { const select = ${query(selector)};
+                select.value = [...select.options].find(option => option.textContent.trim() === ${JSON.stringify(name)}).value;
+                select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+        }
+        async function commitValue(selector: string, value: string) {
+            await waitFor(query(selector));
+            await evaluate(query(selector) + '.focus()');
+            await fill(selector, value);
+            await evaluate(query(selector) + ".dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, key: 'Enter' }))");
+        }
         async function save(name: string) {
             await click(label('Save design'));
             await fill('#saved-design-name', name);
@@ -139,6 +151,221 @@ try {
         }
         const row = (source: string, control = '.element-choice') => `[data-layer-id="${id(source)}"] ${control}`;
         await save('Baseline');
+
+        const labelTemplate = face.elements.find(element => element.source === 'label')!;
+        const spacingFixture = { scene: { ...face, name: 'Spacing', elements: [100, 135, 200].map((x, index) => ({
+            ...labelTemplate, id: `spacing-${index}`, text: 'A', x, y: 180, width: 20, height: 40, boxSizing: 'fixed' as const,
+        })) }, grid: defaultGrid };
+        const movementIds = spacingFixture.scene.elements.map(element => element.id);
+        const movementLayer = (index: number) => `[data-layer-id="${movementIds[index]}"] .element-choice`;
+        const movementArea = (index: number) => `[data-element-id="${movementIds[index]}"]`;
+        const selectedLayers = "[...document.querySelectorAll('.element-choice[aria-pressed=true]')].map(button => button.closest('[data-layer-id]').dataset.layerId).sort()";
+        const canvasPositions = `[${movementIds.map((_, index) => `${query(movementArea(index) + ' rect')}?.getAttribute('x')`).join(', ')}]`;
+        const originalPositions = spacingFixture.scene.elements.map(element => element.x);
+        const assertCanvasOffset = (offset: number) => waitFor(`JSON.stringify(${canvasPositions}) === JSON.stringify(${JSON.stringify(originalPositions.map(x => String(x + offset)))})`);
+        const redoDisabled = query(label('Redo')) + ".getAttribute('aria-disabled') === 'true'";
+        const withOffset = (offset: number) => ({ ...spacingFixture.scene,
+            elements: spacingFixture.scene.elements.map(element => ({ ...element, x: element.x + offset })),
+        });
+        const mouse = (type: string, point: { x: number; y: number }, modifiers = 0) =>
+            cdp.request('Input.dispatchMouseEvent', { type, ...point, modifiers, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }, session);
+        async function movementPoints(index: number, offset: number) {
+            const area = query(movementArea(index));
+            await waitFor(area);
+            const points = await evaluate(`(() => {
+                const rect = ${area}.querySelector('rect');
+                const x = rect.x.baseVal.value + rect.width.baseVal.value / 2;
+                const y = rect.y.baseVal.value + rect.height.baseVal.value / 2;
+                return [0, ${offset}].map(dx => {
+                    const point = new DOMPoint(x + dx, y).matrixTransform(rect.getScreenCTM());
+                    return { x: point.x, y: point.y };
+                });
+            })()`) as { x: number; y: number }[];
+            assert.equal(await evaluate(`document.elementFromPoint(${points[0].x}, ${points[0].y})?.closest('[data-element-id]')?.dataset.elementId`), movementIds[index]);
+            return points;
+        }
+
+        const pair = { id: 'pair', name: 'Pair', elementIds: movementIds.slice(0, 2) };
+        for (const selection of ['loose', 'grouped', 'locked']) {
+            const layout = selection === 'loose' ? undefined : {
+                groups: [pair],
+                lockedIds: selection === 'locked' ? [movementIds[2]] : [],
+            };
+            const fixture = { ...spacingFixture, layout };
+            await importFile('Movement.deets.json', Buffer.from(serialiseDesign(fixture)));
+            await assertCanvasOffset(0);
+            await click(movementLayer(0));
+            for (const index of [1, 2]) {
+                const [point] = await movementPoints(index, 0);
+                await mouse('mousePressed', point, 8);
+                await mouse('mouseReleased', point, 8);
+            }
+            assert.deepEqual(await evaluate(selectedLayers), movementIds);
+
+            const [start, end] = await movementPoints(0, 10);
+            const offset = selection === 'locked' ? 0 : 10;
+            await mouse('mousePressed', start);
+            assert.deepEqual(await evaluate(selectedLayers), movementIds);
+            await mouse('mouseMoved', end);
+            await assertCanvasOffset(offset);
+            await mouse('mouseReleased', end);
+            assert.deepEqual((await backup()).scene, withOffset(offset));
+            if (offset) await click(label('Undo'));
+            assert.deepEqual(await backup(), parseDesign(serialiseDesign(fixture)));
+            assert.equal(await evaluate(redoDisabled), !offset);
+
+            await assertCanvasOffset(0);
+            const [point] = await movementPoints(0, 0);
+            await mouse('mousePressed', point);
+            await mouse('mouseReleased', point);
+            assert.equal(await evaluate('document.activeElement?.dataset.elementId'), movementIds[0]);
+            await cdp.request('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', modifiers: 8 }, session);
+            await cdp.request('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', modifiers: 8 }, session);
+            assert.deepEqual(await evaluate(selectedLayers), movementIds);
+            assert.deepEqual((await backup()).scene, withOffset(offset));
+            if (offset) await click(label('Undo'));
+            assert.deepEqual(await backup(), parseDesign(serialiseDesign(fixture)));
+            assert.equal(await evaluate(redoDisabled), !offset);
+        }
+        await click(movementLayer(0));
+        assert.deepEqual(await evaluate(selectedLayers), [movementIds[0]]);
+        const singleX = '.element-box-fields label:first-child input';
+        await waitFor(query(singleX));
+        await evaluate(query(singleX) + '.focus()');
+        await fill(singleX, '123');
+        await cdp.request('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' }, session);
+        assert.equal(await evaluate(query(singleX) + '.value'), String(originalPositions[0]));
+        assert.deepEqual(await evaluate(selectedLayers), [movementIds[0]]);
+        assert.equal(await evaluate(redoDisabled), true);
+        assert.deepEqual((await backup()).scene, spacingFixture.scene);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), parseDesign(serialiseDesign({ ...spacingFixture, layout: { groups: [pair], lockedIds: [] } })));
+        console.log('Verified loose and grouped canvas selections, locked moves, single-step Undo and geometry Escape cancellation.');
+
+        await importFile('Spacing.deets.json', Buffer.from(serialiseDesign(spacingFixture)));
+        await click('[data-layer-id="spacing-0"] .element-choice');
+        await click('.elements-panel input[type=checkbox]');
+        await click('[data-layer-id="spacing-1"] .element-choice');
+        await click('[data-layer-id="spacing-2"] .element-choice');
+        await click('.elements-panel input[type=checkbox]');
+        const spacingBounds = query('#inspector-selection .document-group-meta') + '?.textContent';
+        const spacingStatus = query('.arrange-panel [role=status]') + '?.textContent';
+        const positions = async () => (await backup()).scene.elements.map(element => element.x);
+        const applySpacing = async (mode: string) => {
+            const button = label(mode);
+            await waitFor(query(button) + "?.getAttribute('aria-disabled')==='false'");
+            await click(button);
+            await waitFor(spacingStatus);
+        };
+        assert.equal(await evaluate(spacingBounds), '120 × 40 px');
+        await applySpacing('Space evenly');
+        assert.deepEqual(await positions(), [115, 150, 185]);
+        await applySpacing('Space evenly');
+        assert.deepEqual(await positions(), [115, 150, 185], 'Repeated spacing must keep the original target');
+        assert.equal(await evaluate(spacingStatus), 'Already in this arrangement.');
+        await commitValue('.arrange-panel input[aria-label="Spacing gap value (px)"]', '4');
+        assert.equal(await evaluate(spacingBounds), '120 × 40 px');
+        await applySpacing('Space between');
+        assert.deepEqual(await positions(), [100, 150, 200]);
+        await click(label('Undo'));
+        assert.deepEqual(await positions(), [115, 150, 185]);
+        assert.equal(await evaluate(spacingBounds), '90 × 40 px');
+        await click(label('Undo'));
+        assert.deepEqual(await positions(), [100, 135, 200], 'Repeated spacing must add no undo entry');
+        await commitValue('.arrange-panel input[aria-label="Spacing gap value (px)"]', '0');
+        await applySpacing('Space evenly');
+        await textButton('Each layer');
+        await commitValue('.batch-box-panel input[aria-label="Each layer Width value (px)"]', '24');
+        await waitFor(`${spacingBounds} === '94 × 40 px'`);
+        await click('.elements-panel input[type=checkbox]');
+        await click('[data-layer-id="spacing-2"] .element-choice');
+        await click('.elements-panel input[type=checkbox]');
+        await waitFor(`${spacingBounds} === '59 × 40 px'`);
+        console.log('Verified stable spacing, no-op Undo behaviour and fresh targets after resizing and changing selection.');
+
+        const independentIcon = { ...face.elements.find(element => element.source === 'stepsIcon')! };
+        delete independentIcon.activityId;
+        let inspectorScene = { ...spacingFixture.scene, name: 'Inspector', elements: [
+            ...spacingFixture.scene.elements.slice(0, 2).map((element, index) => ({
+                ...element, text: index ? 'B' : 'A', colour: index ? 0x0000ff : 0xff0000,
+                nightColour: index ? 0xffffff : 0x000000,
+            })),
+            independentIcon,
+        ] };
+        for (const [index, elementId] of pair.elementIds.entries()) {
+            inspectorScene = (await callBridge<WatchMapping>('typography', {
+                scene: inspectorScene, elementId,
+                typography: { ...labelTemplate.typography, size: 24 + index * 4, letterSpacing: index + 1 },
+            })).scene;
+        }
+        await importFile('Inspector.deets.json', Buffer.from(serialiseDesign({ scene: inspectorScene, grid: defaultGrid })));
+        await click(movementLayer(0));
+        await click('.elements-panel input[type=checkbox]');
+        await click(movementLayer(1));
+        await click('.elements-panel input[type=checkbox]');
+        assert.deepEqual(await evaluate(selectedLayers), pair.elementIds);
+        const textValue = '#custom-text-value';
+        const typeSize = '#inspector-selection input[aria-label="Size value (px)"]';
+        const dayHex = '#inspector-selection input[aria-label^="Day colour picker"] + input';
+        assert.equal(await evaluate(query(textValue) + '.placeholder'), 'Mixed');
+        assert.equal(await evaluate(query(typeSize) + '.placeholder'), 'Mixed');
+        assert.equal(await evaluate(query(dayHex) + '.placeholder'), 'Mixed');
+        assert.ok(await evaluate(query('.arrange-panel [role=group][aria-label=Align]') + ' !== null'));
+
+        const inspectorBaseline = await backup();
+        await fill(textValue, 'Shared');
+        await textButton('Apply text');
+        await waitFor(query(textValue) + ".value === 'Shared' && !" + query(textValue) + '.placeholder');
+        assert.deepEqual((await backup()).scene.elements.map(element => element.text), ['Shared', 'Shared', independentIcon.text]);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+
+        await commitValue(typeSize, '32');
+        const fontSource = '#inspector-selection select[data-tooltip^="Inherit the shared watch font"]';
+        await waitFor(query(typeSize) + ".value === '32' && !" + query(fontSource) + '.disabled');
+        const resized = (await backup()).scene.elements;
+        for (const [index, original] of inspectorBaseline.scene.elements.slice(0, 2).entries())
+            assert.deepEqual(resized[index].typography, { ...original.typography, size: 32 });
+        assert.deepEqual(resized[2], inspectorBaseline.scene.elements[2]);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+
+        await fill(dayHex, '#00ff00');
+        await waitFor(`${query(dayHex)}.value === '#00ff00' && !${query(dayHex)}.placeholder &&
+            ![...document.querySelectorAll('#inspector-selection [role=status]')].some(element => element.textContent.includes('Updating colours…'))`);
+        assert.deepEqual((await backup()).scene.elements, inspectorBaseline.scene.elements.map((element, index) =>
+            index < 2 ? { ...element, colour: 0x00ff00 } : element));
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+
+        await click(label('Bring selected elements to the front'));
+        const bringToFront = query(label('Bring selected elements to the front'));
+        await waitFor(`${bringToFront}.disabled && ${bringToFront}.closest('details').getAttribute('aria-busy') === 'false'`);
+        assert.deepEqual((await backup()).scene.elements.map(element => element.id), [independentIcon.id, ...pair.elementIds]);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+        await click(label('Duplicate selected elements'));
+        const duplicates = pair.elementIds.map(id => id + '-copy');
+        await waitFor(`JSON.stringify(${selectedLayers}) === JSON.stringify(${JSON.stringify(duplicates)})`);
+        assert.deepEqual((await backup()).scene.elements.map(element => element.id),
+            [...inspectorBaseline.scene.elements.map(element => element.id), ...duplicates]);
+        await click(label('Delete selected elements'));
+        await waitFor(`!${query('[data-layer-id="' + duplicates[0] + '"]')}`);
+        assert.deepEqual(await backup(), inspectorBaseline);
+        await click(label('Undo'));
+        assert.deepEqual((await backup()).scene.elements.map(element => element.id).slice(-2), duplicates);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+        await click(movementLayer(0));
+        await click('.elements-panel input[type=checkbox]');
+        await click(movementLayer(1));
+        await click(`[data-layer-id="${independentIcon.id}"] .element-choice`);
+        await click('.elements-panel input[type=checkbox]');
+        assert.equal(await evaluate(query(textValue) + ' === null'), true);
+        assert.equal(await evaluate(query(typeSize) + ' === null'), true);
+        assert.equal(await evaluate(query(dayHex) + ' !== null'), true);
+        console.log('Verified multi-selection inspector controls, mixed values, atomic edits and compatible control availability.');
+
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
         await waitFor("!document.querySelector('.file-action-notice')");
         await click(row('steps'));
@@ -166,7 +393,7 @@ try {
         assert.deepEqual(baseline.layout?.lockedIds, [id('time')]);
         assert.ok(Object.keys(baseline.grid.edits ?? {}).length);
         await click(label('Add vertical line'));
-        const dirty = await backup();
+        let dirty = await backup();
         assert.notDeepEqual(dirty.grid, baseline.grid);
         await click(label('Saved designs'));
         await click(label('Open Baseline'));
@@ -206,6 +433,318 @@ try {
             await click(label('Open Trail'));
             await waitFor(query('.watch-editor') + ".dataset.page==='editor'");
         }
+        await chooseView('inspector', 'all');
+        async function selectGridArea(x: number, y: number) {
+            const target = query('svg.grid-editor .grid-area-hit');
+            await waitFor(target);
+            await evaluate(`(() => {
+                const target = ${target};
+                const point = new DOMPoint(${x}, ${y}).matrixTransform(target.getScreenCTM());
+                target.dispatchEvent(new PointerEvent('pointerdown', {
+                    bubbles: true, button: 0, pointerId: 1, clientX: point.x, clientY: point.y,
+                }));
+            })()`);
+            await waitFor(query('.grid-area-panel'));
+        }
+        const rows = '.grid-area-subdivision label:first-of-type select';
+        const gap = '.grid-area-panel input[aria-label="Gap value (px)"]';
+        const previewCells = "[...document.querySelectorAll('.grid-area-cell')]";
+        const checkCellGap = (expected: number) => waitFor(`(() => {
+            const [first, second, extra] = ${previewCells};
+            return first && second && !extra && Number(second.getAttribute('y')) -
+                Number(first.getAttribute('y')) - Number(first.getAttribute('height')) === ${expected};
+        })()`);
+        await selectGridArea(220, 220);
+        await chooseOption(rows, '2');
+        await checkCellGap(0);
+        await commitValue(gap, '3 * 2');
+        await checkCellGap(6);
+        const subdivided = await backup();
+        assert.deepEqual(subdivided.scene, dirty.scene);
+        assert.notDeepEqual(subdivided.grid, dirty.grid);
+        const groupPicker = '.grid-area-panel select:has(optgroup[label="Groups"])';
+        await chooseOption(groupPicker, 'Clock');
+        await textButton('Place group');
+        await waitFor(`${query('.grid-area-panel [role=alert]')}?.textContent.includes('Unlock every group member')`);
+        assert.deepEqual(await backup(), subdivided);
+        await chooseOption(groupPicker, 'Activity');
+        await chooseOption('.grid-area-panel select:has(option[value="keep"])', 'Use cells');
+        await textButton('Place group');
+        await waitFor(byText('Place again'));
+        const placed = await backup();
+        assert.deepEqual(placed.layout, subdivided.layout);
+        assert.deepEqual(placed.grid, subdivided.grid);
+        const translations = (before: typeof face, after: typeof face) => {
+            assert.equal(after.elements.length, before.elements.length);
+            return after.elements.map((element, index) => {
+                const original = before.elements[index];
+                const { x, y, ...properties } = element;
+                const { x: oldX, y: oldY, ...originalProperties } = original;
+                assert.deepEqual(properties, originalProperties);
+                if (element.source !== 'steps' && element.source !== 'stepsIcon') assert.deepEqual(element, original);
+                return [x - oldX, y - oldY];
+            });
+        };
+        function assertPairMoved(before: typeof face, after: typeof face) {
+            const offsets = translations(before, after);
+            const stepOffset = offsets[before.elements.findIndex(element => element.source === 'steps')];
+            assert.notDeepEqual(stepOffset, [0, 0]);
+            assert.deepEqual(stepOffset, offsets[before.elements.findIndex(element => element.source === 'stepsIcon')]);
+        }
+        assertPairMoved(subdivided.scene, placed.scene);
+        await commitValue(gap, '14');
+        await checkCellGap(14);
+        const narrowCells = await backup();
+        assert.deepEqual(narrowCells.scene, placed.scene);
+        await textButton('Place again');
+        await waitFor(`${query('.grid-area-panel [role=alert]')}?.textContent.includes('Cell 1 needs')`);
+        assert.deepEqual(await backup(), narrowCells);
+        await commitValue(gap, '2');
+        await checkCellGap(2);
+        const changedGap = await backup();
+        assert.deepEqual(changedGap.scene, placed.scene);
+        assert.notDeepEqual(changedGap.grid, placed.grid);
+        const paintedSteps = query(`[data-element-id="${id('steps')}"]`) + "?.getAttribute('aria-label')";
+        const previousPaintedSteps = await evaluate(paintedSteps);
+        assert.equal(typeof previousPaintedSteps, 'string');
+        await textButton('Place again');
+        await waitFor(`${byText('Place again')} && ${paintedSteps} && ${paintedSteps} !== ${JSON.stringify(previousPaintedSteps)}`);
+        const replaced = await backup();
+        assert.deepEqual(replaced.layout, placed.layout);
+        assert.deepEqual(replaced.grid, changedGap.grid);
+        assertPairMoved(placed.scene, replaced.scene);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), changedGap);
+        dirty = changedGap;
+        await save('Trail');
+        await openTrail();
+        assert.deepEqual(await backup(), dirty);
+        await selectGridArea(220, 220);
+        await waitFor(`${query(rows)}?.value === '2' && ${query(gap)}?.value === '2'`);
+        await selectGridArea(160, 160);
+        await waitFor(`${query(rows)}?.value === '1' && ${query(gap)}?.value === '0'`);
+        await evaluate(query('.watch-editor') + ".dispatchEvent(new KeyboardEvent('keydown', { bubbles:true, key:'Escape' }))");
+        console.log('Verified grid subdivision previews, locked group rejection, linked placement, explicit replacement and independent Undo through saved reopen.');
+
+        await cdp.request('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }, session);
+        const size = devices[face.device], centre = size / 2, radius = centre - (face.edgeInset ?? 0);
+        const seamGrid = { ...defaultGrid, visible: true, edits: {
+            'rows-1': -.4, 'rows-2': .4, 'columns-1': -.4, 'columns-2': .6, 'columns-3': .4,
+        } };
+        await importFile('Seam.deets.json', Buffer.from(serialiseDesign({ ...dirty, grid: seamGrid })));
+        await selectGridArea(centre + 1, centre);
+        await chooseOption(rows, '2');
+        const columns = '.grid-area-subdivision label:nth-of-type(2) select';
+        await chooseOption(columns, '3');
+        await commitValue(gap, '6');
+        await waitFor(`${previewCells}.length === 6 && ${query(gap)}?.value === '6'`);
+        await chooseOption(groupPicker, 'Activity');
+        const repeatPlacement = async () => {
+            await textButton('Place again');
+            await waitFor(`${byText('Place again')} &&
+                ${query('.grid-area-panel')}?.closest('details').getAttribute('aria-busy') === 'false'`);
+            assert.equal(await evaluate(query('.grid-area-panel [role="alert"]') + '?.textContent'), undefined);
+        };
+        await textButton('Place group');
+        await waitFor(byText('Place again'));
+        const previewBox = query('.grid-area-selection > rect:not(.grid-area-cell)');
+        const readPlacementBox = `['x', 'y', 'width', 'height'].map(key => ${previewBox}?.getAttribute(key))`;
+        const readCells = `${previewCells}.map(cell => ['x', 'y', 'width', 'height'].map(key => cell.getAttribute(key)))`;
+        const box = await evaluate(readPlacementBox);
+        const cells = await evaluate(readCells);
+        const beforeDrag = await backup();
+        assertPairMoved(dirty.scene, beforeDrag.scene);
+        async function dragGuide(from: number, to: number, preview: () => Promise<void>) {
+            const target = query('svg.grid-editor [data-grid-id="columns-2"] .grid-line-hit');
+            const path = target + "?.getAttribute('d')";
+            const originalPath = await evaluate(path);
+            const points = await evaluate(`[${from}, ${to}].map(x => {
+                const p = new DOMPoint(x, ${centre}).matrixTransform(${target}.getScreenCTM());
+                return { x: p.x, y: p.y };
+            })`) as { x: number; y: number }[];
+            const hit = await evaluate(`document.elementFromPoint(${points[0].x}, ${points[0].y})?.closest('[data-grid-id]')?.dataset.gridId`);
+            assert.equal(hit, 'columns-2', 'The guide must receive the drag');
+            await cdp.request('Input.dispatchMouseEvent', { type: 'mouseMoved', ...points[0] }, session);
+            await cdp.request('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...points[0] }, session);
+            await cdp.request('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, ...points[1] }, session);
+            await waitFor(`${path} && ${path} !== ${JSON.stringify(originalPath)}`);
+            await preview();
+            await cdp.request('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...points[1] }, session);
+        }
+        async function assertSubdivisionUnchanged() {
+            assert.deepEqual(await evaluate(readPlacementBox), box);
+            assert.deepEqual(await evaluate(readCells), cells);
+            await waitFor(`${query(rows)}?.value === '2' && ${query(columns)}?.value === '3' && ${query(gap)}?.value === '6'`);
+        }
+        const seamX = centre + .6 * radius;
+        await dragGuide(seamX, centre, assertSubdivisionUnchanged);
+        const through = await backup();
+        assert.ok(Math.abs(through.grid.edits!['columns-2']!) < .01);
+        assert.deepEqual(through.scene, beforeDrag.scene);
+        assert.deepEqual(through.grid.subdivisions, beforeDrag.grid.subdivisions);
+        await repeatPlacement();
+        assert.deepEqual(await backup(), through);
+        await dragGuide(centre, seamX, assertSubdivisionUnchanged);
+        await assertSubdivisionUnchanged();
+        const afterDrag = await backup();
+        assert.ok(Math.abs(afterDrag.grid.edits!['columns-2']! - .6) < .01);
+        assert.deepEqual(afterDrag.scene, beforeDrag.scene);
+        assert.deepEqual(afterDrag.grid.subdivisions, beforeDrag.grid.subdivisions);
+        await repeatPlacement();
+        assert.deepEqual(await backup(), afterDrag);
+        console.log('Verified dragging through and back out of a selected 2 × 3 area keeps its outer box, gap and Place again target.');
+
+        const subdivisionAlignment = await evaluate(`(() => {
+            const labels = [...document.querySelectorAll('.grid-area-subdivision > *')].map(element => element.getBoundingClientRect().top);
+            const controls = [...document.querySelectorAll('.grid-area-subdivision :is(select, .slider-value)')]
+                .map(element => element.getBoundingClientRect());
+            return [labels, controls.map(rect => rect.top), controls.map(rect => rect.height)];
+        })()`) as number[][];
+        for (const values of subdivisionAlignment) {
+            assert.equal(values.length, 3);
+            assert.ok(Math.max(...values) - Math.min(...values) < 1, JSON.stringify(subdivisionAlignment));
+        }
+        const wheelPoint = await evaluate(`(() => {
+            const rect = ${previewBox};
+            const point = new DOMPoint(rect.x.baseVal.value + 12, rect.y.baseVal.value + 12).matrixTransform(rect.getScreenCTM());
+            return { x: point.x, y: point.y };
+        })()`) as { x: number; y: number };
+        const wheel = (deltaY: number, modifiers = 0) => cdp.request('Input.dispatchMouseEvent', {
+            type: 'mouseWheel', ...wheelPoint, deltaX: 0, deltaY, modifiers,
+        }, session);
+        const waitForCounts = (rowCount: number, columnCount: number) => waitFor(
+            `${query(rows)}?.value === '${rowCount}' && ${query(columns)}?.value === '${columnCount}' &&
+                ${previewCells}.length === ${rowCount * columnCount}`,
+        );
+        await cdp.request('Input.dispatchMouseEvent', { type: 'mouseMoved', ...wheelPoint }, session);
+        await wheel(20);
+        await wheel(20);
+        assert.equal(await evaluate(`${query(rows)}?.value`), '2');
+        await wheel(20);
+        await waitForCounts(3, 3);
+        await delay(120);
+        await wheel(-80);
+        await waitForCounts(2, 3);
+        await delay(120);
+        await wheel(80, 8);
+        await waitForCounts(2, 4);
+        await delay(120);
+        await wheel(-80, 8);
+        await waitForCounts(2, 3);
+        await delay(120);
+        await wheel(80);
+        await waitForCounts(3, 3);
+        const beforeSubdivisionDrag = await backup();
+        assert.deepEqual(beforeSubdivisionDrag.scene, beforeDrag.scene);
+        const originalCells = (await evaluate(readCells) as string[][]).map(cell => cell.map(Number));
+        const rowHandle = '[data-subdivision-axis="rows"][data-subdivision-index="0"]';
+        const rowSeamY = (originalCells[0][1] + originalCells[0][3] + originalCells[3][1]) / 2;
+        const points = await evaluate(`[0, 8].map(delta => {
+            const watch = ${previewBox};
+            const point = new DOMPoint(watch.x.baseVal.value + watch.width.baseVal.value / 2, ${rowSeamY} + delta)
+                .matrixTransform(watch.getScreenCTM());
+            return { x: point.x, y: point.y };
+        })`) as { x: number; y: number }[];
+        assert.ok(await evaluate(`Boolean(document.elementFromPoint(${points[0].x}, ${points[0].y})?.closest(${JSON.stringify(rowHandle)}))`));
+        await mouse('mousePressed', points[0]);
+        await mouse('mouseMoved', points[1]);
+        await waitFor(`Number(${previewCells}[0]?.getAttribute('height')) === ${originalCells[0][3] + 8}`);
+        await mouse('mouseReleased', points[1]);
+        const movedCells = (await evaluate(readCells) as string[][]).map(cell => cell.map(Number));
+        const expectedCells = originalCells.map(([x, y, width, height], index) =>
+            index < 3 ? [x, y, width, height + 8] : index < 6 ? [x, y + 8, width, height - 8] : [x, y, width, height]);
+        assert.deepEqual(movedCells, expectedCells);
+        for (const [index, [x, y, width, height]] of movedCells.entries()) {
+            if (index % 3 < 2) assert.equal(movedCells[index + 1][0] - x - width, 6);
+            if (index < 6) assert.equal(movedCells[index + 3][1] - y - height, 6);
+        }
+        assert.deepEqual(await evaluate(readPlacementBox), box);
+        const afterSubdivisionDrag = await backup();
+        assert.notDeepEqual(afterSubdivisionDrag.grid, beforeSubdivisionDrag.grid);
+        assert.deepEqual(afterSubdivisionDrag.scene, beforeSubdivisionDrag.scene);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), beforeSubdivisionDrag);
+        console.log('Verified wheel subdivision counts, draggable seams, uniform gaps and atomic Undo.');
+
+        const ringGrid = { ...defaultGrid, visible: true, edits: { 'rings-1': .5 } };
+        const unplacedRing = { ...dirty, grid: ringGrid };
+        await importFile('Ring.deets.json', Buffer.from(serialiseDesign(unplacedRing)));
+        const top = { x: centre, y: centre - .8 * radius };
+        const right = { x: centre + .8 * radius, y: centre };
+        await selectGridArea(top.x, top.y);
+        const topBox = await evaluate(readPlacementBox);
+        await waitFor(`${query(rows)}?.value === '1' && ${query(columns)}?.value === '1' && ${query(gap)}?.value === '0'`);
+        await chooseOption(groupPicker, 'Clock');
+        await textButton('Place group');
+        await waitFor(`${query('.grid-area-panel [role=alert]')}?.textContent.includes('Unlock every group member')`);
+        assert.deepEqual(await backup(), unplacedRing);
+        await chooseOption(groupPicker, 'Activity');
+        await textButton('Place group');
+        await waitFor(byText('Place again'));
+        const ringPlaced = await backup();
+        assertPairMoved(dirty.scene, ringPlaced.scene);
+        const [savedRing] = Object.values(ringPlaced.grid.subdivisions ?? {});
+        assert.ok(savedRing?.placementAnchor);
+        assert.deepEqual(savedRing, { rows: 1, columns: 1, gap: 0, placementAnchor: savedRing.placementAnchor });
+        await selectGridArea(right.x, right.y);
+        assert.deepEqual(await evaluate(readPlacementBox), topBox);
+        await repeatPlacement();
+        assert.deepEqual(await backup(), ringPlaced);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), unplacedRing);
+        await click(label('Redo'));
+        assert.deepEqual(await backup(), ringPlaced);
+        await selectGridArea(top.x, top.y);
+        await chooseOption(rows, '2');
+        await waitFor(`${previewCells}.length === 2`);
+        assert.deepEqual((await backup()).scene, ringPlaced.scene);
+        await chooseOption(rows, '1');
+        await waitFor(`${query(rows)}?.value === '1' && ${query(gap)}?.value === '0'`);
+        await selectGridArea(right.x, right.y);
+        assert.deepEqual(await evaluate(readPlacementBox), topBox);
+        assert.deepEqual(await backup(), ringPlaced);
+        const reopenedRing = { ...ringPlaced, scene: { ...ringPlaced.scene, name: 'Ring reset' } };
+        await save(reopenedRing.scene.name);
+        await click(label('Saved designs'));
+        await click(label('Open Ring reset'));
+        await waitFor(query('.watch-editor') + ".dataset.page==='editor'");
+        await selectGridArea(right.x, right.y);
+        assert.deepEqual(await evaluate(readPlacementBox), topBox);
+        await chooseOption(groupPicker, 'Activity');
+        await textButton('Place group');
+        await waitFor(byText('Place again'));
+        assert.deepEqual(await backup(), reopenedRing);
+        const ringPrg = await download('.prg', () => click(label('Export Garmin')));
+        assert.deepEqual(await readPrgDesign(ringPrg.bytes), reopenedRing);
+        const ringJson = await download('.deets.json', async () => {
+            await click(label('Save design'));
+            await textButton('Download editable design');
+            await textButton('Cancel');
+        });
+        assert.deepEqual(parseDesign(ringJson.bytes.toString()), reopenedRing);
+        for (const file of [ringJson, ringPrg]) {
+            await importFile(file.name, file.bytes);
+            await selectGridArea(right.x, right.y);
+            assert.deepEqual(await evaluate(readPlacementBox), topBox);
+            await chooseOption(groupPicker, 'Activity');
+            await textButton('Place group');
+            await waitFor(byText('Place again'));
+            await repeatPlacement();
+            assert.deepEqual(await backup(), reopenedRing);
+        }
+        const positionedWithoutAnchor = { ...ringPlaced, grid: ringGrid };
+        await importFile('Positioned ring.deets.json', Buffer.from(serialiseDesign(positionedWithoutAnchor)));
+        await selectGridArea(top.x, top.y);
+        await chooseOption(groupPicker, 'Activity');
+        await textButton('Place group');
+        await waitFor(byText('Place again'));
+        assert.deepEqual(await backup(), ringPlaced);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), positionedWithoutAnchor);
+        await openTrail();
+        assert.deepEqual(await backup(), dirty);
+        console.log('Verified ring placement, locked rejection, atomic Undo and anchor stability after resetting rows, reopening and re-importing.');
+
         for (const selection of ['none', 'member', 'group']) {
             if (selection !== 'none') await click(row('label'));
             if (selection === 'group') {

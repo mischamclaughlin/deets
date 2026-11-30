@@ -1,30 +1,45 @@
 import { SettingsGroup } from "./SettingsGroup.tsx";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ActivityAddOptions, Scene } from "../../shared/scene.ts";
-import { addElement, previewWatch } from "./api.ts";
+import { addElement, mapWatch } from "./api.ts";
 import type { GridArea } from "./grid-area.ts";
-import { placeElementsInArea } from "./grid-area-placement.ts";
+import { placeElementsInArea, placeGroupInArea, type GroupAreaPlacement } from "./grid-area-placement.ts";
 import { elementName } from "./element-name.ts";
 import { ElementPicker } from "./ElementPicker.tsx";
 import { ColourInput } from "./ColourInput.tsx";
 import { fillGridArea } from "./grid-area-fill.ts";
 import type { LibrarySource } from "./library-catalogue.ts";
+import type { GridSettings } from "./grid.ts";
+import { getGridSubdivision, gridAreaSubdivisionKey, gridSubdivisionCells, maxGridSubdivisionCount, maxGridSubdivisionGap,
+    rememberGridPlacementAnchor, resizeGridSubdivision, setGridSubdivision, type GridSubdivision } from "./grid-subdivision.ts";
+import { SliderValue } from "./SliderValue.tsx";
+import { SpacingControls } from "./SpacingControls.tsx";
+import type { SpacingMode } from "./layout-geometry.ts";
+import type { DesignDocument } from "./design-file.ts";
 import "./ElementPicker.css";
 import "./GridAreaPanel.css";
-import { expandGroups, isSelectionLocked, type EditorLayout } from "./editor-layout.ts";
+import { isSelectionLocked, linkedElementIds, type EditorLayout } from "./editor-layout.ts";
 
-export function GridAreaPanel({ scene, layout, area, areas, selectionError, onSceneChange, onSelect }: {
+type PlacementMode = GroupAreaPlacement["mode"];
+
+export function GridAreaPanel({ scene, layout, grid, revision, area, areas, selectionError, onGridChange, onDocumentChange, onSelect }: {
     scene: Scene;
     layout?: EditorLayout;
+    grid: GridSettings;
+    revision: number;
     area?: GridArea;
     areas: readonly GridArea[];
     selectionError?: string;
-    onSceneChange: (scene: Scene) => void;
+    onGridChange: (grid: GridSettings) => void;
+    onDocumentChange: (update: (document: DesignDocument) => DesignDocument) => void;
     onSelect: (id: string) => void;
 }) {
     const areaCount = areas.length;
     const placementHint = `${areaCount > 1 ? "Use the combined rectangle" : "Use this area"} as the element’s box. Text size stays unchanged.`;
     const [existing, setExisting] = useState("");
+    const [mode, setMode] = useState<PlacementMode>("keep");
+    const [spacing, setSpacing] = useState<SpacingMode>("between");
+    const [lastPlacement, setLastPlacement] = useState<{ choice: string; areaKey?: string }>();
     const [open, setOpen] = useState(false);
     const [adding, setAdding] = useState<LibrarySource>();
     const [pending, setPending] = useState<"fill" | "place">();
@@ -34,9 +49,28 @@ export function GridAreaPanel({ scene, layout, area, areas, selectionError, onSc
     const [followEdges, setFollowEdges] = useState(true);
     const fillFollowsEdges = !area || followEdges;
     const request = useRef<AbortController | undefined>(undefined);
-    const latest = useRef({ scene, areas, layout });
-    useLayoutEffect(() => { latest.current = { scene, areas, layout }; }, [scene, areas, layout]);
+    const latest = useRef({ scene, areas, layout, revision, grid });
+    useLayoutEffect(() => { latest.current = { scene, areas, layout, revision, grid }; }, [scene, areas, layout, revision, grid]);
     useEffect(() => () => request.current?.abort(), []);
+
+    const subdivision = area && getGridSubdivision(grid, area);
+    const cells = area && subdivision ? gridSubdivisionCells(area.box, subdivision) : [];
+    const maxGap = area && subdivision ? maxGridSubdivisionGap(area.box, subdivision.rows, subdivision.columns) : 0;
+    const group = layout?.groups.find((item) => existing === `group:${item.id}`);
+    const element = scene.elements.find((item) => existing === `element:${item.id}`);
+    const elementLocked = element && isSelectionLocked(linkedElementIds(scene, element.id), layout);
+    const areaKey = area && gridAreaSubdivisionKey(area);
+    const placeAgain = lastPlacement?.choice === existing && lastPlacement.areaKey === areaKey;
+
+    function changeSubdivision(change: Partial<Pick<GridSubdivision, "rows" | "columns" | "gap">>) {
+        if (!area || !subdivision) return;
+        try {
+            onGridChange(setGridSubdivision(grid, area, resizeGridSubdivision(area.box, subdivision, change)));
+            setError(undefined);
+        } catch (failure) {
+            setError(failure instanceof Error ? failure.message : "The subdivision could not be saved.");
+        }
+    }
 
     function dismiss() {
         request.current?.abort();
@@ -45,7 +79,8 @@ export function GridAreaPanel({ scene, layout, area, areas, selectionError, onSc
         setAdding(undefined);
         setPending(undefined);
     }
-    async function validateEdit(action: "fill" | "place", edit: (signal: AbortSignal) => Promise<{ next: Scene; id: string }>, source?: LibrarySource) {
+    async function validateEdit(action: "fill" | "place",
+        edit: (signal: AbortSignal) => Promise<{ next: Scene; nextGrid?: GridSettings; id?: string }>, source?: LibrarySource) {
         if (request.current) return;
         const controller = new AbortController();
         request.current = controller;
@@ -53,13 +88,24 @@ export function GridAreaPanel({ scene, layout, area, areas, selectionError, onSc
         setAdding(source);
         setError(undefined);
         try {
-            const { next, id } = await edit(controller.signal);
-            const placed = await previewWatch(next, false, controller.signal);
+            const { next, nextGrid = grid, id } = await edit(controller.signal);
+            const placed = next === scene ? scene : (await mapWatch(next, false, controller.signal)).scene;
             if (controller.signal.aborted) return;
-            if (latest.current.scene !== scene || latest.current.areas !== areas || latest.current.layout !== layout)
-                throw new Error("The canvas or grid area changed. Select the area and try again.");
-            onSceneChange(placed.scene);
-            onSelect(id);
+            const current = latest.current;
+            if (current.scene !== scene || current.areas !== areas || current.layout !== layout ||
+                current.grid !== grid || current.revision !== revision)
+                throw new Error("The canvas or grid area changed. Try placing it again.");
+            if (placed !== scene || nextGrid !== grid) {
+                let accepted = false;
+                onDocumentChange((document) => {
+                    if (document.scene !== scene || document.grid !== grid || document.layout !== layout) return document;
+                    accepted = true;
+                    return { ...document, scene: placed, grid: nextGrid };
+                });
+                if (!accepted) throw new Error("The canvas or grid area changed. Try placing it again.");
+            }
+            if (id) onSelect(id);
+            else if (group) setLastPlacement({ choice: existing, areaKey });
         } catch (failure) {
             if (!controller.signal.aborted) setError(failure instanceof Error ? failure.message : "The grid area could not be edited.");
         } finally {
@@ -73,8 +119,18 @@ export function GridAreaPanel({ scene, layout, area, areas, selectionError, onSc
     function place(source?: LibrarySource, options?: ActivityAddOptions) {
         if (!area) return;
         return validateEdit("place", async (signal) => {
+            if (group && !source) {
+                if (mode === "cells" && !cells.length)
+                    throw new Error("Reduce Rows, Columns or Gap until the cells fit.");
+                const placement: GroupAreaPlacement = mode === "keep" ? { mode }
+                    : mode === "cells" ? { mode, cells }
+                    : { mode, spacing, gap: subdivision?.gap ?? 0 };
+                const next = placeGroupInArea(scene, layout, group.id, area.box, placement);
+                return { next, nextGrid: rememberGridPlacementAnchor(grid, area) };
+            }
             const next = source ? (await addElement(scene, source, signal, options)).scene : scene;
-            const ids = source ? next.elements.filter((element) => !scene.elements.some((item) => item.id === element.id)).map((item) => item.id) : [existing];
+            const ids = source ? next.elements.filter((item) => !scene.elements.some((element) => element.id === item.id)).map((item) => item.id)
+                : element ? [element.id] : [];
             return { next: placeElementsInArea(next, ids, area.box, layout), id: ids[0] };
         }, source);
     }
@@ -85,18 +141,60 @@ export function GridAreaPanel({ scene, layout, area, areas, selectionError, onSc
         });
     }
     return <SettingsGroup title={areaCount > 1 ? `${areaCount} grid areas selected` : "Selected grid area"}
-        meta={area && `${area.box.width} × ${area.box.height} px`} contentClassName="grid-area-panel" busy={busy}>
+        meta={area && `${area.box.width} × ${area.box.height} px`} contentClassName="grid-area-panel" busy={busy}
+        tooltip={area && "Scroll over the placement box to adjust rows, or hold Shift to adjust columns. Drag a divider to resize the adjoining cells."}>
         {selectionError && <p className="grid-area-selection-status" role="status">{selectionError}</p>}
-        <label className="font-choice">Existing element
-            <select value={existing} disabled={busy || !area} onChange={(event) => setExisting(event.target.value)}>
-                <option value="">Choose an element…</option>
-                {scene.elements.filter((element) => element.source !== "secondsRing").map((element) =>
-                    <option key={element.id} value={element.id} disabled={isSelectionLocked(expandGroups([element.id], layout), layout)}>{elementName(scene, element.id)}</option>)}
+        {area && subdivision && <div className="grid-area-subdivision" role="group" aria-label="Grid area subdivisions">
+            {(["rows", "columns"] as const).map((axis) => {
+                const maximum = Math.max(subdivision[axis], Math.min(maxGridSubdivisionCount, axis === "rows" ? area.box.height : area.box.width));
+                return <label className="font-choice" key={axis}>{axis === "rows" ? "Rows" : "Columns"}
+                    <select value={subdivision[axis]} disabled={busy} onChange={(event) => changeSubdivision({ [axis]: Number(event.currentTarget.value) })}>
+                        {Array.from({ length: maximum }, (_, index) => <option key={index}>{index + 1}</option>)}
+                    </select>
+                </label>;
+            })}
+            <div className="grid-area-gap"><span>Gap</span>
+                <SliderValue label="Gap" value={subdivision.gap} min={0} max={maxGap} disabled={busy}
+                    onChange={(gap) => changeSubdivision({ gap })} />
+            </div>
+        </div>}
+        {subdivision && !cells.length && <p className="grid-area-selection-status" role="status">Reduce Rows, Columns or Gap until the cells fit.</p>}
+        <label className="font-choice">Existing element or group
+            <select value={group || element ? existing : ""} disabled={busy || !area} onChange={(event) => {
+                setExisting(event.currentTarget.value);
+                setMode("keep");
+                setSpacing("between");
+                setError(undefined);
+            }}>
+                <option value="">Choose an element or group…</option>
+                {!!layout?.groups.length && <optgroup label="Groups">
+                    {layout.groups.map((item) => <option key={item.id} value={`group:${item.id}`}>{item.name}</option>)}
+                </optgroup>}
+                <optgroup label="Elements">
+                    {scene.elements.filter((item) => item.source !== "secondsRing").map((item) =>
+                        <option key={item.id} value={`element:${item.id}`} disabled={isSelectionLocked(linkedElementIds(scene, item.id), layout)}>{elementName(scene, item.id)}</option>)}
+                </optgroup>
             </select>
         </label>
+        {group && <label className="font-choice">Placement layout
+            <select value={mode === "row" || mode === "column" ? "spacing" : mode} disabled={busy || !area} onChange={(event) => {
+                const choice = event.currentTarget.value;
+                setMode(choice === "keep" || choice === "cells" ? choice : "row");
+                setError(undefined);
+            }}>
+                <option value="keep">Keep arrangement</option>
+                <option value="cells">Use cells</option>
+                <option value="spacing">Space in a row or column</option>
+            </select>
+        </label>}
+        {group && (mode === "row" || mode === "column") && <SpacingControls axis={mode} selected={spacing} disabled={busy || !area}
+            onAxisChange={(axis) => { setMode(axis); setError(undefined); }}
+            onSpacing={(choice) => { setSpacing(choice); setError(undefined); }} />}
         <div className="grid-area-actions">
-            <button type="button" disabled={busy || !area || !existing || isSelectionLocked(expandGroups([existing], layout), layout)} data-tooltip={placementHint}
-                onClick={() => void place()}>{pending === "place" && !adding ? "Placing…" : "Place element"}</button>
+            <button type="button" disabled={busy || !area || (!group && (!element || elementLocked))}
+                data-tooltip={group ? "Place the selected group in this area." : placementHint}
+                onClick={() => void place()}>{pending === "place" && !adding ? "Placing…" : group ? (placeAgain ? "Place again" : "Place group") : "Place element"}</button>
+            {!open && error && <p className="grid-area-selection-status" role="alert">{error}</p>}
             <button type="button" disabled={busy || !area || scene.elements.length >= 40} aria-haspopup="dialog" aria-expanded={open} data-tooltip={placementHint}
                 onClick={() => { setError(undefined); setOpen(true); }}>Add from library</button>
         </div>
@@ -112,7 +210,6 @@ export function GridAreaPanel({ scene, layout, area, areas, selectionError, onSc
             <button type="button" disabled={busy || scene.elements.length >= 40}
                 onClick={() => void fill()}>{pending === "fill" ? "Filling…" : "Fill area"}</button>
         </div>
-        {!open && error && <p className="typography-status" role="alert">{error}</p>}
         {open && <ElementPicker scene={scene} adding={adding} error={error} onAdd={(source, options) => void place(source, options)} onDismiss={dismiss} />}
     </SettingsGroup>;
 }

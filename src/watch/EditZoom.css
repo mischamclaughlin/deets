@@ -1,5 +1,5 @@
 .edit-zoom-control { display: flex; align-items: center; gap: 4px; min-width: 0; }
-.edit-zoom-control input[type="range"] { width: clamp(48px, 9vw, 110px); min-width: 28px; margin: 0; accent-color: var(--accent-text); }
+.edit-zoom-control input[type="range"] { width: clamp(48px, 9vw, 110px); min-width: 28px; margin: 0; }
 .edit-zoom-control .slider-value-group { flex: none; max-width: none; position: relative; }
 .edit-zoom-control :where(.slider-value) {
     min-height: var(--control-height);

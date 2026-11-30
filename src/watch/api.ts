@@ -143,6 +143,9 @@ export async function sendWirelessDesign(
 export const setTypography = (scene: Scene, elementId: string, typography: Typography, signal?: AbortSignal) =>
     post<WatchMapping>("typography", { scene, elementId, typography }, signal);
 
+export const setSelectionTypography = (scene: Scene, elementIds: readonly string[], typography: Partial<Typography>, signal?: AbortSignal) =>
+    post<WatchMapping>("typography", { scene, elementIds, typography }, signal);
+
 export async function uploadFont(file: File, signal?: AbortSignal): Promise<{ id: string; name: string }> {
     if (!/\.(ttf|otf)$/i.test(file.name) || file.size > 5 * 1024 * 1024)
         throw new Error("Choose a TTF or OTF font up to 5 MB.");

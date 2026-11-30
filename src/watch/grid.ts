@@ -1,3 +1,5 @@
+import type { GridSubdivision } from './grid-subdivision.ts';
+
 /** Native-coordinate guide geometry; SVG paths themselves are browser-only annotations. */
 export interface GridSettings {
     visible: boolean;
@@ -12,6 +14,8 @@ export interface GridSettings {
     gaps?: Record<string, number>;
     /** True keeps stretched guides as unfilled mirrored edges. */
     gapMirrors?: Record<string, boolean>;
+    /** Subdivision settings and optional ring placement preference keyed by signed guide boundaries. */
+    subdivisions?: Record<string, GridSubdivision>;
 }
 
 export const defaultGrid: GridSettings = {
@@ -36,6 +40,16 @@ export interface GridLine {
 type LinePosition = Omit<GridLine, "path" | "bandPath">;
 
 const lineIdPattern = /^(rows|columns|rings)-[1-9]\d*(?:-mirror)*$/;
+const maxStoredRingSpacing = 100;
+
+function ringSpacingLimit(radius: number, count: number): number {
+    return radius / (count + 1);
+}
+
+/** Include the first whole-pixel step that reaches the fitted spacing. */
+export function maxGridRingSpacing(size: number, inset: number, count: number): number {
+    return Math.min(maxStoredRingSpacing, Math.max(1, Math.ceil(ringSpacingLimit(size / 2 - inset, count))));
+}
 
 function validateGapMirrors(mirrors: Record<string, boolean> | undefined) {
     const entries = Object.entries(mirrors ?? {});
@@ -65,11 +79,11 @@ function positions(size: number, inset: number, grid: GridSettings): LinePositio
     const result: LinePosition[] = [];
     if (!Number.isInteger(grid.circumferences) || grid.circumferences < 0 || grid.circumferences > 24)
         throw new RangeError("Extra circumferences must be an integer from 0 to 24.");
-    if (!Number.isInteger(grid.circumferenceSpacing) || grid.circumferenceSpacing < 1 || grid.circumferenceSpacing > 100)
+    if (!Number.isInteger(grid.circumferenceSpacing) || grid.circumferenceSpacing < 1 || grid.circumferenceSpacing > maxStoredRingSpacing)
         throw new RangeError("Circumference spacing must be an integer from 1 to 100.");
     if (grid.circumferenceStart !== "inside" && grid.circumferenceStart !== "outside")
         throw new RangeError("Choose an inside or outside circumference start.");
-    const spacing = Math.min(grid.circumferenceSpacing, radius / (grid.circumferences + 1));
+    const spacing = Math.min(grid.circumferenceSpacing, ringSpacingLimit(radius, grid.circumferences));
     for (let index = 1; index <= grid.circumferences; index++) {
         const distance = spacing * index;
         result.push({ id: `rings-${index}`, axis: "rings",
@@ -259,7 +273,7 @@ export function gridPaths(size: number, inset: number, grid: GridSettings): stri
 
 export function gridRadii(size: number, inset: number, grid: GridSettings): number[] {
     const radius = size / 2 - inset;
-    const spacing = Math.min(grid.circumferenceSpacing, radius / (grid.circumferences + 1));
+    const spacing = Math.min(grid.circumferenceSpacing, ringSpacingLimit(radius, grid.circumferences));
     return positions(size, inset, grid).filter((line) => line.axis === "rings").flatMap((line) => {
         const distance = spacing * Number(line.id.slice(6));
         const centre = grid.edits?.[line.id] !== undefined ? line.value * radius

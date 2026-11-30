@@ -1,15 +1,14 @@
 import { elementName } from "./element-name.ts";
 import type { PreviewScenario } from "./preview-scenario.ts";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { devices, type Scene, type SceneElement, type WatchMapping } from "../../shared/scene.ts";
 import { previewWatch } from "./api.ts";
 import { preparedMapping } from "./mapping-cache.ts";
 import { gridLines, type GridSettings } from "./grid.ts";
 import type { GridArea } from "./grid-area.ts";
 import { GridOverlay } from "./GridOverlay.tsx";
-import { moveElement, moveSceneElement } from "./snapping.ts";
+import { moveSceneElement } from "./snapping.ts";
 import type { EditorLayout } from "./editor-layout.ts";
-import { linkedElementIds } from "./snapping.ts";
 import { groupBounds } from "./layout-geometry.ts";
 import { paintWatch } from "./raster.ts";
 import "./watch.css";
@@ -40,13 +39,16 @@ interface Props {
     selectedElementId?: string;
     selectedElementIds?: string[];
     onSelectElement?: (id: string | undefined, additive?: boolean) => void;
-    onMoveElement?: (id: string, position: { x: number; y: number }) => void;
+    onMoveSelection?: (base: Scene, moved: Scene) => void;
 }
 interface Drag {
     pointerId: number;
     element: SceneElement;
     start: { x: number; y: number };
-    position: { x: number; y: number };
+    selectedIds: readonly string[];
+    base: Scene;
+    layout?: EditorLayout;
+    moved: Scene;
 }
 
 /** Project pointer input into the SVG's native coordinate system. */
@@ -66,7 +68,7 @@ interface Result {
 }
 
 /** Native watch pixels with browser-only area and circumference annotations. */
-export function WatchCanvas({ scene, layout, night = false, previewScenario, showAreas = true, showCircumference = false, showGuideLines = false, grid, mirrorGrid = false, selectedGridLineIds, selectedGridArea, selectedGridAreas, onSelectGridArea, onSelectGridLine, onChangeGrid, snapEnabled = false, snapToGrid = true, snapToGuides = true, snapToElements = false, snapGridToElements = true, outlineMode = "selected", onMoveElement, onSelectElement, selectedElementId, selectedElementIds }: Props) {
+export function WatchCanvas({ scene, layout, night = false, previewScenario, showAreas = true, showCircumference = false, showGuideLines = false, grid, mirrorGrid = false, selectedGridLineIds, selectedGridArea, selectedGridAreas, onSelectGridArea, onSelectGridLine, onChangeGrid, snapEnabled = false, snapToGrid = true, snapToGuides = true, snapToElements = false, snapGridToElements = true, outlineMode = "selected", onMoveSelection, onSelectElement, selectedElementId, selectedElementIds }: Props) {
     const size = devices[scene.device];
     const canvas = useRef<HTMLCanvasElement>(null);
     const areas = useRef<SVGSVGElement>(null);
@@ -78,9 +80,9 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, sho
     const [preview, setPreview] = useState<Drag>();
     const [active, setActive] = useState<string>();
     const selectedId = onSelectElement ? selectedElementId : active;
-    const pixelScene = useMemo(() => preview
-        ? moveSceneElement(scene, preview.element.id, preview.position, { enabled: false, showGuideLines: false, layout })
-        : scene, [scene, preview, layout]);
+    const activePreview = preview?.base === scene && preview.layout === layout ? preview : undefined;
+    const pixelScene = activePreview?.moved ?? scene;
+    const movementOptions = { layout, snapToGrid, snapToGuides, snapToElements, night, showGuideLines, grid };
     const selectedGroups = (layout?.groups ?? []).filter((group) => group.elementIds.length >= 2 &&
         group.elementIds.every((id) => selectedElementIds?.includes(id)));
     const groupedSelection = new Set(selectedGroups.flatMap((group) => group.elementIds));
@@ -139,7 +141,7 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, sho
     }, [pendingMapping, signature, pixelScene, night, previewScenario]);
 
     useEffect(() => {
-        if (onSelectElement && restoreFocus.current !== selectedElementId) {
+        if (onSelectElement && restoreFocus.current && !(selectedElementIds?.includes(restoreFocus.current) ?? restoreFocus.current === selectedElementId)) {
             restoreFocus.current = undefined;
             return;
         }
@@ -148,27 +150,23 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, sho
             .find((element) => element.dataset.elementId === restoreFocus.current);
         target?.focus();
         restoreFocus.current = undefined;
-    }, [ready, mapping, painted, signature, selectedElementId, onSelectElement]);
+    }, [ready, mapping, painted, signature, selectedElementId, selectedElementIds, onSelectElement]);
 
     function movePointer(event: ReactPointerEvent<SVGSVGElement>) {
         const currentDrag = drag.current;
-        if (!currentDrag || currentDrag.pointerId !== event.pointerId) return;
+        if (!currentDrag || currentDrag.pointerId !== event.pointerId || currentDrag.base !== scene || currentDrag.layout !== layout) return;
         const point = nativePointer(event);
         if (!point) return;
-        const position = moveElement(scene, currentDrag.element, {
-            x: currentDrag.element.x + point.x - currentDrag.start.x,
-            y: currentDrag.element.y + point.y - currentDrag.start.y,
+        const { element, start, selectedIds } = currentDrag;
+        const moved = point.x === start.x && point.y === start.y ? scene : moveSceneElement(scene, element.id, {
+            x: element.x + point.x - start.x,
+            y: element.y + point.y - start.y,
         }, {
-            layout,
+            ...movementOptions,
+            selectedIds,
             enabled: snapEnabled && !event.altKey,
-            snapToGrid,
-            snapToGuides,
-            snapToElements,
-            night,
-            showGuideLines,
-            grid,
         });
-        drag.current = { ...currentDrag, position };
+        drag.current = { ...currentDrag, moved };
         setPreview(drag.current);
     }
 
@@ -180,8 +178,8 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, sho
         setPreview(undefined);
         if (event.currentTarget.hasPointerCapture(event.pointerId))
             event.currentTarget.releasePointerCapture(event.pointerId);
-        if (commit && finished && (finished.position.x !== finished.element.x || finished.position.y !== finished.element.y))
-            onMoveElement?.(finished.element.id, finished.position);
+        if (commit && finished?.base === scene && finished.layout === layout && finished.moved !== scene)
+            onMoveSelection?.(scene, finished.moved);
     }
 
     return (
@@ -237,22 +235,24 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, sho
                 <svg
                     ref={areas}
                     data-outline-mode={outlineMode}
-                    className={onMoveElement ? "watch-areas editable" : "watch-areas"}
+                    className={onMoveSelection ? "watch-areas editable" : "watch-areas"}
                     onPointerDown={(event) => {
-                        if (!onMoveElement || event.button !== 0 || drag.current) return;
+                        if (!onMoveSelection || event.button !== 0 || drag.current) return;
                         const target = event.target instanceof Element ? event.target.closest("[data-element-id]") : null;
                         const element = scene.elements.find((item) => item.id === target?.getAttribute("data-element-id"));
                         const start = nativePointer(event);
                         if (!element || !start) return;
                         event.preventDefault();
                         setActive(element.id);
-                        onSelectElement?.(element.id, event.shiftKey);
+                        if (event.shiftKey || !selectedElementIds?.includes(element.id))
+                            onSelectElement?.(element.id, event.shiftKey);
                         pointerSelecting.current = true;
                         target?.closest("g")?.focus();
                         pointerSelecting.current = false;
-                        if (event.shiftKey || element.source === "secondsRing" || linkedElementIds(scene, element.id, layout).some((id) => layout?.lockedIds.includes(id))) return;
+                        if (event.shiftKey || element.source === "secondsRing") return;
                         event.currentTarget.setPointerCapture(event.pointerId);
-                        drag.current = { pointerId: event.pointerId, element, start, position: { x: element.x, y: element.y } };
+                        const selectedIds = selectedElementIds?.includes(element.id) ? selectedElementIds : [element.id];
+                        drag.current = { pointerId: event.pointerId, element, start, selectedIds, base: scene, layout, moved: scene };
                         setPreview(drag.current);
                     }}
                     onPointerMove={movePointer}
@@ -266,7 +266,8 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, sho
                     aria-label="Translated watch areas"
                 >
                     {mapping.areas.map((area) => {
-                        const position = preview?.element.id === area.id ? preview.position : area;
+                        const position = activePreview
+                            ? pixelScene.elements.find((element) => element.id === area.id) ?? area : area;
                         const selected = selectedElementIds?.includes(area.id) ?? area.id === selectedId;
                         const ring = scene.elements.find((element) => element.id === area.id);
                         const clearance = scene.edgeInset ?? 0;
@@ -286,22 +287,29 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, sho
                                 role="button"
                                 aria-pressed={selected}
                                 aria-label={label}
-                                aria-keyshortcuts={onMoveElement ? "ArrowLeft ArrowRight ArrowUp ArrowDown" : undefined}
+                                aria-keyshortcuts={onMoveSelection ? "ArrowLeft ArrowRight ArrowUp ArrowDown" : undefined}
                                 className={selected ? "area selected" : "area"}
                                 data-group-member={groupedSelection.has(area.id) || undefined}
-                                onFocus={() => { if (!pointerSelecting.current) { setActive(area.id); onSelectElement?.(area.id); } }}
+                                onFocus={() => {
+                                    if (pointerSelecting.current) return;
+                                    setActive(area.id);
+                                    if (!selected) onSelectElement?.(area.id);
+                                }}
                                 onClick={(event) => { if (event.detail === 0) { setActive(area.id); onSelectElement?.(area.id, event.shiftKey); } }}
                                 onKeyDown={(event) => {
                                     const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
                                     const element = scene.elements.find((item) => item.id === area.id);
-                                    if (onMoveElement && element && direction) {
+                                    if (onMoveSelection && element && direction) {
                                         event.preventDefault();
-                                        restoreFocus.current = element.id;
                                         const step = event.shiftKey ? 10 : 1;
-                                        onMoveElement(element.id, moveElement(scene, element, {
+                                        const moved = moveSceneElement(scene, element.id, {
                                             x: element.x + direction[0] * step,
                                             y: element.y + direction[1] * step,
-                                        }, { layout, enabled: snapEnabled && !event.altKey, snapToGrid, snapToGuides, snapToElements, night, showGuideLines, grid }));
+                                        }, { ...movementOptions, selectedIds: selectedElementIds, enabled: snapEnabled && !event.altKey });
+                                        if (moved !== scene) {
+                                            restoreFocus.current = element.id;
+                                            onMoveSelection(scene, moved);
+                                        }
                                     }
                                     if (event.key === "Escape") {
                                         const cancelled = drag.current;

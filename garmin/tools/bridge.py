@@ -197,7 +197,9 @@ def dispatch(request):
             raise ValueError("Choose a scene and text element to fit its box.")
         return layout({"scene": fit_text_box(payload["scene"], payload["elementId"])})
     if operation == "typography":
-        from designer_typography import apply
+        from designer_typography import apply, apply_selection
+        if set(payload) == {"scene", "elementIds", "typography"}:
+            return layout({"scene": apply_selection(payload["scene"], payload["elementIds"], payload["typography"])})
         if set(payload) != {"scene", "elementId", "typography"}:
             raise ValueError("Choose a scene, element and typography settings.")
         return layout({"scene": apply(payload["scene"], payload["elementId"], payload["typography"])})

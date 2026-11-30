@@ -1,6 +1,6 @@
 import { devices, isEditableTextSource, type Scene } from '../../shared/scene.ts';
 import { mapWatch } from './api.ts';
-import { isSelectionLocked, linkedElementIds, movementLayout, type EditorLayout } from './editor-layout.ts';
+import { isSelectionLocked, selectedMovementIds, type EditorLayout } from './editor-layout.ts';
 import { groupBounds } from './layout-geometry.ts';
 
 export type BoxField = 'x' | 'y' | 'width' | 'height';
@@ -9,8 +9,7 @@ interface BoxOptions { scope: BoxScope; layout?: EditorLayout }
 
 /** Bounds include every layer that follows the selection during a rigid move. */
 export function batchMovement(scene: Scene, ids: readonly string[], layout?: EditorLayout) {
-    const movement = movementLayout(layout, ids);
-    const members = new Set(ids.flatMap((id) => linkedElementIds(scene, id, movement)));
+    const members = selectedMovementIds(scene, ids, layout);
     const bounds = groupBounds(scene, [...members]);
     let unavailable: string | undefined;
     if (!bounds || ids.some((id) => !members.has(id))) unavailable = 'Select the layers again before moving them.';

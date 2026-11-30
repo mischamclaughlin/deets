@@ -7,13 +7,13 @@ macOS.
 
 ## Screenshots
 
-### Preview mode
-
-![Deets picture: light theme, preview mode](./public/screenshots/deets-light-preview.png)
-
 ### Edit mode
 
-![Deets picture: dark theme, edit mode](./public/screenshots/deets-dark-edit.png)
+![Deets picture: light theme, edit mode](./public/screenshots/deets-light-edit.png)
+
+### Preview mode
+
+![Deets picture: dark theme, edit mode](./public/screenshots/deets-dark-preview.png)
 
 ## Run locally
 

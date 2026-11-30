@@ -1,5 +1,5 @@
 import { SettingsGroup } from "./SettingsGroup.tsx";
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { isEditableTextSource, type Scene } from "../../shared/scene.ts";
 import { previewWatch, fitElementBox } from "./api.ts";
 import { moveSceneElement } from "./snapping.ts";
@@ -10,27 +10,41 @@ import { isSelectionLocked, linkedElementIds, type EditorLayout } from "./editor
 const fields = ["x", "y", "width", "height"] as const;
 type Field = typeof fields[number];
 
-function BoxInput({ field, value, onCommit, invalid, disabled }: {
+function BoxInput({ field, value, onCommit, onCancel, invalid, disabled }: {
     field: Field;
     value: number;
     onCommit: (field: Field, expression: string) => void;
+    onCancel: () => void;
     invalid: boolean;
     disabled: boolean;
 }) {
     const [draft, setDraft] = useState(String(value));
+    const cancelled = useRef(false);
     return <label>
         {field === "x" || field === "y" ? field.toUpperCase() : field === "width" ? "Width" : "Height"}
         <input type="text" value={draft} spellCheck={false} autoComplete="off"
             disabled={disabled} aria-invalid={invalid ? true : undefined}
             onChange={(event) => setDraft(event.target.value)}
             onBlur={() => {
+                if (cancelled.current) {
+                    cancelled.current = false;
+                    return;
+                }
                 if (draft === String(value)) return;
                 try { setDraft(String(evaluatePixelExpression(draft))); } catch { /* The parent reports invalid input. */ }
                 onCommit(field, draft);
             }}
             onKeyDown={(event) => {
-                if (event.key === "Enter") event.currentTarget.blur();
-                if (event.key === "Escape") { setDraft(String(value)); }
+                if (event.key === "Enter" || event.key === "Escape") {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    if (event.key === "Escape") {
+                        cancelled.current = true;
+                        setDraft(String(value));
+                        onCancel();
+                    }
+                    event.currentTarget.blur();
+                }
             }} />
     </label>;
 }
@@ -70,6 +84,7 @@ export function ElementBoxPanel({ scene, layout, elementId, onSceneChange }: {
             <legend className="element-box-legend">Position and size in native pixels</legend>
             <div className="element-box-fields">
                 {fields.map((field) => <BoxInput key={`${field}-${element[field]}`} field={field} value={element[field]}
+                    onCancel={() => setError(undefined)}
                     disabled={moveLocked && (field === "x" || field === "y")} invalid={error !== undefined} onCommit={(changed, expression) => {
                         try {
                             const value = evaluatePixelExpression(expression);

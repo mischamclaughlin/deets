@@ -298,7 +298,7 @@ export function garmin(wirelessTransport?: WirelessTransport): Plugin {
                         : action ? ["scene", "elementId"]
                         : refreshFonts ? ["scene"]
                         : deviceChange ? ["scene", "device"]
-                        : typography ? ["scene", "elementId", "typography"]
+                        : typography ? ["scene", "elementId", "elementIds", "typography"]
                         : secondsSize ? ["scene", "elementId", "size"]
                         : labelText ? ["scene", "elementId", "text"]
                         : divider ? ["scene", "elementId", "symbol"]
@@ -320,7 +320,7 @@ export function garmin(wirelessTransport?: WirelessTransport): Plugin {
                     (applyPreset && (!("elementId" in payload) || !("presetId" in payload))) ||
                     (defaults && !("defaults" in payload)) ||
                     (action && !("elementId" in payload)) ||
-                    (typography && (!("elementId" in payload) || !("typography" in payload))) ||
+                    (typography && (("elementId" in payload) === ("elementIds" in payload) || !("typography" in payload))) ||
                     ((clock || date) && (!("elementId" in payload) || !("source" in payload))) ||
                     (secondsSize && (!("elementId" in payload) || !("size" in payload))) ||
                     (labelText && (!("elementId" in payload) || !("text" in payload))) ||

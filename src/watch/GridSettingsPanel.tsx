@@ -1,13 +1,21 @@
 import { SliderValue } from "./SliderValue.tsx";
-import { configureGridRings, type GridSettings, type LinearGridAxis } from './grid.ts';
+import { configureGridRings, maxGridRingSpacing, type GridSettings, type LinearGridAxis } from './grid.ts';
 import './GridSettingsPanel.css';
 
-export function GridSettingsPanel({ grid, onChange, canAddLine, onAddLine }: {
+export function GridSettingsPanel({ grid, size, inset, onChange, canAddLine, onAddLine }: {
     grid: GridSettings;
+    size: number;
+    inset: number;
     onChange: (grid: GridSettings) => void;
     canAddLine: boolean;
     onAddLine: (axis: LinearGridAxis) => void;
 }) {
+    const maxSpacing = maxGridRingSpacing(size, inset, grid.circumferences);
+    const spacing = {
+        min: 1, max: maxSpacing, value: Math.min(grid.circumferenceSpacing, maxSpacing),
+        disabled: grid.circumferences === 0 || maxSpacing === 1,
+    };
+    const changeSpacing = (value: number) => onChange(configureGridRings(grid, { circumferenceSpacing: value }));
     return <div className="grid-settings">
         <div className="grid-axis-controls">
             {(['rows', 'columns'] as const).map((axis) => <div className="grid-axis" key={axis}>
@@ -37,13 +45,10 @@ export function GridSettingsPanel({ grid, onChange, canAddLine, onAddLine }: {
         </div>
         <div className="control-heading">
             <label htmlFor="circumference-spacing">Spacing</label>
-            <SliderValue label="Spacing" value={grid.circumferenceSpacing} min={1} max={100}
-                disabled={grid.circumferences === 0}
-                onChange={(value) => onChange(configureGridRings(grid, { circumferenceSpacing: value }))} />
+            <SliderValue label="Spacing" {...spacing} onChange={changeSpacing} />
         </div>
-        <input id="circumference-spacing" type="range" min={1} max={100} step={1}
-            disabled={grid.circumferences === 0} value={grid.circumferenceSpacing}
-            onChange={(event) => onChange(configureGridRings(grid, { circumferenceSpacing: Number(event.target.value) }))}
-            data-tooltip="Spacing reduces automatically to fit all rings." />
+        <input id="circumference-spacing" type="range" {...spacing} step={1}
+            onChange={(event) => changeSpacing(event.currentTarget.valueAsNumber)}
+            data-tooltip="At the upper limit, spacing adjusts to fit all rings inside the usable radius." />
     </div>;
 }

@@ -20,6 +20,7 @@ export function GridLinePanel({ size, inset, grid, selectedIds, onChange, onDele
     const widths = selectedIds.map((id) => gridLineGap(size, inset, grid, id));
     const width = widths.every((value) => value === widths[0]) ? widths[0] : undefined;
     const maximum = maxGridLineGap(size, inset, grid, selectedIds);
+    const stretch = { min: 0, max: maximum, disabled: maximum === 0 };
     const change = (value: number) => onChange(setGridLineGaps(size, inset, grid, selectedIds, value));
     const details = gridLineDetails(size, inset, grid, selectedIds);
     const hasCopyCapacity = (lines: typeof details) => Object.keys(grid.edits ?? {}).length + lines.length <= 256 &&
@@ -61,9 +62,9 @@ export function GridLinePanel({ size, inset, grid, selectedIds, onChange, onDele
             <div className="help-tooltip-label"><label htmlFor="grid-gap-width">Stretch</label>
                 <HelpTooltip label="About stretching grid lines" text="Stretch a shaded band, or enable Mirror for two clear edges. Drag to move both edges together." />
             </div>
-            <SliderValue label="Stretch" value={width} min={0} max={maximum} onChange={change} />
+            <SliderValue label="Stretch" value={width} {...stretch} onChange={change} />
         </div>
-        <input id="grid-gap-width" type="range" min={0} max={maximum} step={1} value={width ?? 0}
+        <input id="grid-gap-width" type="range" {...stretch} step={1} value={width ?? 0}
             onChange={(event) => change(Number(event.target.value))} />
         <div className="element-box-actions">
         <button type="button" disabled={copyDisabled} data-tooltip={copyDisabled ? 'Delete unused grid lines before copying more.' : 'Copy at the same position, then drag the selected copy.'}

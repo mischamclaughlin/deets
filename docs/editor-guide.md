@@ -118,40 +118,39 @@ whole group; clicking a member then keeps the group selected. Shift-click toggle
 individual members. Edit a group's name on Enter or blur; Escape cancels the draft name.
 Groups can be duplicated or ungrouped from this panel, and keep their relative positions
 when dragged or aligned. Linked activity icons and values move as one unit too.
-The outer seconds ring cannot join a movable group. Alignment offers left,
-centre, right, top, middle and bottom edges; spacing requires at least three
-independent layers or groups. Invalid arrangements are rejected as a whole.
-The **Group** panel separates member selection from **Arrange members**. Align
-members to the left, centre, right, top, middle or bottom of the bounds shown in
-the panel. **Space horizontally** and **Space vertically** offer **Equal gaps**
-between element boxes or **Equal centres** between their midpoints. Each command
-uses the bounds captured before arranging; moving members updates those bounds.
-**Keep linked parts together** is enabled by default; turn it off to arrange
-activity icons and values individually without changing their movement link.
-Group spacing and alignment require at least two independent members. Spacing
-keeps at least 8 native pixels between items and rejects overlapping results in
-both modes. If the current bounds are too small, choose **Expand to fit** under
-**Spacing bounds**. This grows the arrangement along the chosen axis and shifts
-it inside the watch's content boundary without resizing elements. If the items
-cannot fit, reduce their sizes or change their arrangement. Overlapping linked
-parts must be arranged separately with **Keep linked parts together** off.
-Spacing mode, bounds and linked-part preferences stay selected when leaving a
-group or navigating undo/redo. They are workspace preferences, outside document
-history. Arrangement feedback clears when later edits change the scene.
-All group arrangement commands, including alignment, reject results where
-member boxes overlap. Unavailable alignment commands explain the conflict;
-the accepted design remains unchanged.
-Unavailable commands explain why, and an unchanged arrangement reports that the
-members already match. Native validation rejects the entire arrangement on
-failure. Group membership is preserved and arrangement supports undo/redo.
+The outer seconds ring cannot join a movable group. **Arrange members** and
+**Arrange selection** offer left, centre, right, top, middle and bottom alignment.
+Choose **Row** or **Column** to set the spacing direction. The inspector shows the
+width and height of the selection used for each operation.
+
+- **Space between** puts the end items at the target edges with equal inner gaps.
+- **Space around** leaves half an inner gap at both ends.
+- **Space evenly** gives inner gaps and outer margins the same size.
+- **Fill width** or **Fill height** reserves the gap between items and divides
+  the remaining space into equal slots. Linked activity parts share one slot.
+
+The gap sets a minimum for the three spacing actions and the exact separation
+for Fill. Alignment and spacing preserve font sizes and layer order. Commands
+that cannot fit or would create overlap between independent members explain the
+conflict. A successful arrangement is one undo step.
 Locks and groups are undoable editing metadata, included in saved designs and
 editable exports without changing the watch renderer.
 
-Click a grid area to use its rectangle as an element box. Shift-click neighbouring
-areas to combine them, or Shift-click again to remove one. The area inspector
-can place an existing element or add one from the library. Text size stays
-unchanged; invalid combinations and placements are reported without applying
-partial scene changes.
+Click a grid area to select a safe placement rectangle. Shift-click neighbouring
+areas to combine them, or Shift-click again to remove one. Set **Rows**,
+**Columns** and **Gap** to preview cells inside the rectangle. The gap applies to
+both axes between cells. Each rectangle retains its own settings in saved and
+editable designs while its defining boundaries exist.
+
+Choose an existing element, add one from the library, or choose a named group.
+**Keep arrangement** centres the group with its existing composition. **Use cells**
+centres one member or linked activity unit per cell in visual reading order.
+**Space in a row or column** uses the dimensions of the area's safe rectangle.
+Changes to guides and subdivision settings update the preview immediately.
+Press **Place group** or **Place again** to move the artwork. Each successful
+placement is a separate undo step, so undoing a placement keeps preceding gap
+edits. The inspector reports locked layers, insufficient cells and placement
+constraints beside the action.
 
 ## Documents and viewing
 

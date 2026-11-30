@@ -1,6 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { addGridLine, configureGridRings, defaultGrid, gridPaths, gridRadii, gridLines, editGridLine, gridLineValues, gridLineGap, maxGridLineGap, setGridLineGaps, moveGridLines, type GridSettings } from "../src/watch/grid.ts";
+import { addGridLine, configureGridRings, defaultGrid, gridPaths, gridRadii, gridLines, editGridLine, gridLineValues, gridLineGap, maxGridLineGap, maxGridRingSpacing, setGridLineGaps, moveGridLines, type GridSettings } from "../src/watch/grid.ts";
+
+test("ring spacing stops at the first whole-pixel step that fits the available radius", () => {
+    assert.equal(maxGridRingSpacing(454, 0, 1), 100);
+    assert.equal(maxGridRingSpacing(416, 16, 3), 48);
+    assert.equal(maxGridRingSpacing(416, 16, 24), 8);
+    assert.equal(maxGridRingSpacing(416, 207, 24), 1);
+    const grid = { ...defaultGrid, visible: true, circumferences: 24, circumferenceSpacing: 100 };
+    const capped = { ...grid, circumferenceSpacing: maxGridRingSpacing(416, 16, grid.circumferences) };
+    assert.deepEqual(gridRadii(416, 16, capped), gridRadii(416, 16, grid));
+    assert.notDeepEqual(gridRadii(416, 16, { ...capped, circumferenceSpacing: 7 }), gridRadii(416, 16, grid));
+});
 
 const fixtureGrid = { ...defaultGrid, edits: {
     "rows-1": -0.5, "rows-2": 0, "rows-3": 0.5,

@@ -502,6 +502,29 @@ def apply(scene, element_id, value, *, cache=None):
     return _fit_clock(scene, element_id, record["font"], font=key, typography=value, inheritFont=inherited)
 
 
+def apply_selection(scene, element_ids, changes):
+    """Merge only the edited properties into each element's existing typography."""
+    from designer_model import validate_scene
+    if (not isinstance(element_ids, list) or not 1 <= len(element_ids) <= 40
+            or any(not isinstance(identity, str) for identity in element_ids)
+            or len(set(element_ids)) != len(element_ids)):
+        raise ValueError("Choose one or more distinct text elements.")
+    if not isinstance(changes, dict) or not changes or changes.keys() - {"family", "size", "thickness", "width", "letterSpacing"}:
+        raise ValueError("Choose valid typography settings.")
+    scene = validate_scene(scene)
+    targets = [_clock_target(scene, identity) for identity in element_ids]
+    if any(target["source"] == "secondsRing" for target in targets):
+        raise ValueError("The outer seconds ring uses its own size control.")
+    cache = {}
+    for target in targets:
+        original = element_settings(target, scene["device"])
+        value = {**original, **changes}
+        settings(value)
+        if value != original:
+            scene = apply(scene, target["id"], value, cache=cache)
+    return scene
+
+
 def add_time(scene):
     """Create a fresh clock using native metrics without copying another clock's state."""
     from designer_model import validate_scene, font_pack, DEVICES

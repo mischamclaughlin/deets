@@ -1,4 +1,4 @@
-import type { GridArea, GridAreaBox } from './grid-area.ts';
+import { gridBoundaryKey, type GridArea, type GridAreaBox } from './grid-area.ts';
 
 const epsilon = 1e-8;
 const identity = (area: GridArea) => area.key ?? area.path;
@@ -128,6 +128,16 @@ export function mergeGridAreas(size: number, inset: number, areas: readonly Grid
         (x - centre) ** 2 + (y - centre) ** 2 > radius ** 2 + epsilon));
     const rectangle = { x: left, y: top, width: right - left, height: bottom - top };
     const key = `${first.signature}:merged:${unique.map(identity).sort().join('|')}`;
+    const outerEdges = [left, right, top, bottom].map((coordinate, side) => {
+        const axis = side < 2 ? 'x' : 'y';
+        const span = side < 2 ? 'width' : 'height';
+        return unique.find((area) => {
+            const bounds = (area.rectangle ?? area.straightBounds)!;
+            return Math.abs(bounds[axis] + (side % 2 ? bounds[span] : 0) - coordinate) <= epsilon
+                && area.straightEdges?.[side] !== undefined;
+        })?.straightEdges?.[side];
+    });
+    const subdivisionKey = unique.every((area) => area.straightEdges) ? gridBoundaryKey(outerEdges) : undefined;
     if (clipped) {
         const box = fitClippedRectangle(rectangle, centre, radius);
         if (!box) return { error: 'Choose areas with room for a whole-pixel rectangle.' };
@@ -140,7 +150,7 @@ export function mergeGridAreas(size: number, inset: number, areas: readonly Grid
             path: unique.map((area) => area.path).join(' '),
             bounds: { x: selectionLeft, y: selectionTop, width: selectionRight - selectionLeft, height: selectionBottom - selectionTop },
             pixels: unique.reduce((total, area) => total + area.pixels, 0),
-            straightBounds: rectangle, box, geometry: first, key,
+            straightBounds: rectangle, box, geometry: first, key, subdivisionKey, straightEdges: outerEdges,
         } };
     }
     const box: GridAreaBox = { x: Math.ceil(left - epsilon), y: Math.ceil(top - epsilon),
@@ -151,5 +161,5 @@ export function mergeGridAreas(size: number, inset: number, areas: readonly Grid
     return { area: { anchor: { x: (left + right) / 2, y: (top + bottom) / 2 }, path, rectangle, box,
         bounds: { x: Math.floor(left), y: Math.floor(top), width: Math.ceil(right) - Math.floor(left), height: Math.ceil(bottom) - Math.floor(top) },
         pixels: (Math.ceil(right - .5) - Math.ceil(left - .5)) * (Math.ceil(bottom - .5) - Math.ceil(top - .5)),
-        geometry: first, key } };
+        geometry: first, key, subdivisionKey, straightEdges: outerEdges } };
 }

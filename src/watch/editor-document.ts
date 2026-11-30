@@ -1,8 +1,9 @@
 import type { SavedIdentity } from './saved-designs.ts';
-import type { Scene } from '../../shared/scene.ts';
+import { devices, type Scene } from '../../shared/scene.ts';
 import type { DesignDocument } from './design-file.ts';
 import { createHistory, recordHistory, redoHistory, undoHistory, type History } from './history.ts';
 import { defaultGrid } from './grid.ts';
+import { pruneGridSubdivisions } from './grid-subdivision.ts';
 import { tidyLayout } from './editor-layout.ts';
 
 export interface EditorDocument extends DesignDocument, SavedIdentity { recovered?: boolean; documentId: number }
@@ -57,9 +58,13 @@ export function reduceEditor(state: EditorState, action: EditorAction, expectedG
     const remember = (document: EditorDocument) => checkpoints.set(documentCheckpointKey(document), documentFingerprint(document));
     switch (action.type) {
         case 'edit': {
-            const changed = action.change(history.present);
+            const previous = history.present;
+            const changed = action.change(previous);
             const layout = tidyLayout(changed.layout, changed.scene);
-            history = recordHistory(history, { ...changed, ...(layout ? { layout } : {}) });
+            const grid = changed.grid !== previous.grid || changed.scene.device !== previous.scene.device
+                || changed.scene.edgeInset !== previous.scene.edgeInset
+                ? pruneGridSubdivisions(devices[changed.scene.device], changed.scene.edgeInset ?? 0, changed.grid) : changed.grid;
+            history = recordHistory(history, { ...changed, grid, ...(layout ? { layout } : {}) });
             if (history === state.history) return state;
             break;
         }
