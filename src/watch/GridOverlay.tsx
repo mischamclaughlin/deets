@@ -99,7 +99,7 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
 
             event.preventDefault();
             const axis: GridSubdivisionAxis = event.shiftKey ? "columns" : "rows";
-            const direction = -Math.sign(delta);
+            const direction = Math.sign(delta);
             const time = event.timeStamp;
             const previous = wheel.current;
             const gesture = previous?.key === key && previous.axis === axis && previous.direction === direction && time - previous.time < 180
