@@ -5,7 +5,8 @@ import { elementName } from "../src/watch/element-name.ts";
 import { scene } from "../src/watch/scene.ts";
 import { devices, inheritsFont, isEditableTextSource, type Scene, type WatchMapping } from "../shared/scene.ts";
 import { libraryEntries } from "../src/watch/library-catalogue.ts";
-import { activityLayout, arrangeActivity } from "../src/watch/activity-layout.ts";
+import { activityGapBounds, activityLayout, arrangeActivity } from "../src/watch/activity-layout.ts";
+import { maxEdgeClearance } from "../src/watch/layout-geometry.ts";
 import { callBridge } from "./bridge.ts";
 import { linkedElementIds, moveSceneElement } from "../src/watch/snapping.ts";
 
@@ -66,6 +67,39 @@ test("activity gap and order round-trip native validation for every activity and
     }
     const original = activityScene();
     await assert.rejects(callBridge("layout", { scene: arrangeActivity(original, "data", "above", 400) }));
+});
+
+test("activity gap bounds match the native circle at both ends of the centred placement", async () => {
+    const original = activityScene();
+    original.elements[0] = { ...original.elements[0], boxSizing: "fixed" };
+    const id = "data";
+    const layout = activityLayout(original, id)!;
+    assert.deepEqual(activityGapBounds({ ...original, edgeInset: undefined }, layout), { min: 0, max: 156 });
+    for (const position of ["above", "below"] as const) {
+        const { max } = activityGapBounds(original, { ...layout, position })!;
+        await callBridge("layout", { scene: arrangeActivity(original, id, position, max) });
+        await assert.rejects(callBridge("layout", { scene: arrangeActivity(original, id, position, max + 1) }), /circumference/);
+    }
+    const topValue = { ...layout.value, x: 200, y: 20, width: 16 };
+    const wideIcon = { ...layout.icon, width: 200 };
+    assert.deepEqual(activityGapBounds(original, { ...layout, value: topValue, icon: wideIcon, position: "below" }),
+        { min: 0, max: 297 });
+    const higherValue = { ...topValue, height: 10 };
+    assert.equal(activityGapBounds(original, { ...layout, value: higherValue, icon: wideIcon, position: "below" })?.min, 15);
+    assert.equal(activityGapBounds(original, { ...layout, value: higherValue, icon: wideIcon, position: "above" }), undefined);
+});
+
+test("edge clearance stops at the native limit of existing layer boxes", async () => {
+    const max = maxEdgeClearance(scene);
+    assert.equal(max, 80);
+    await callBridge("layout", { scene: { ...scene, edgeInset: max } });
+    await assert.rejects(callBridge("layout", { scene: { ...scene, edgeInset: max + 1 } }), /circumference/);
+    assert.equal(maxEdgeClearance({ ...scene, elements: [] }), 207);
+    const corner = { ...scene.elements[0], x: 0, y: 0 };
+    assert.equal(maxEdgeClearance({ ...scene, elements: [corner] }), 0);
+    for (const source of ["secondsRing", "areaFill"] as const) {
+        assert.equal(maxEdgeClearance({ ...scene, elements: [{ ...corner, source }] }), 207);
+    }
 });
 
 test("activity values share text controls while icons and graphs retain geometry controls", () => {

@@ -2,25 +2,30 @@ import { SettingsGroup } from "./SettingsGroup.tsx";
 import { isSelectionLocked, type EditorLayout } from "./editor-layout.ts";
 import { SliderValue } from "./SliderValue.tsx";
 import { useEffect, useId, useLayoutEffect, useRef, useState, type Dispatch, type SetStateAction } from "react";
-import { devices, type Scene } from "../../shared/scene.ts";
+import type { Scene } from "../../shared/scene.ts";
 import { previewWatch, setActivityGraph } from "./api.ts";
 import { activityParts, libraryEntries } from "./library-catalogue.ts";
-import { activityLayout, arrangeActivity, type IconPosition } from "./activity-layout.ts";
+import { activityGapBounds, activityLayout, arrangeActivity, type IconPosition } from "./activity-layout.ts";
 
-function GapInput({ gap, max, disabled, invalid, onCommit }: {
-    gap: number; max: number; disabled: boolean; invalid: boolean; onCommit: (gap: number) => void;
+function GapInput({ gap, bounds, disabled, invalid, onCommit }: {
+    gap: number; bounds: ReturnType<typeof activityGapBounds>; disabled: boolean; invalid: boolean; onCommit: (gap: number) => void;
 }) {
     const id = useId();
     const [draft, setDraft] = useState(gap);
-    const commit = () => { if (draft !== gap) onCommit(draft); };
+    const { min, max } = bounds ?? { min: gap, max: gap };
+    const unavailable = !bounds || (min === max && gap === min);
+    const limits = { min, max, disabled: disabled || unavailable };
+    const rangeValue = Math.max(min, Math.min(max, draft));
+    const commit = () => { if (draft !== gap && draft === rangeValue) onCommit(draft); };
     return <div className="typography-control">
         <div className="control-heading">
             <label htmlFor={id}>Icon–data gap</label>
-            <SliderValue label="Icon–data gap" value={draft} min={0} max={Math.max(max, gap)} disabled={disabled}
+            <SliderValue label="Icon–data gap" value={draft} {...limits}
                 onChange={(value) => { setDraft(value); if (value !== gap) onCommit(value); }} />
         </div>
-        <input id={id} type="range" min={0} max={Math.max(max, gap)} step={1} value={draft} disabled={disabled}
-            aria-invalid={invalid || undefined} aria-valuetext={`${draft} pixels`}
+        <input id={id} type="range" {...limits} step={1} value={rangeValue}
+            aria-invalid={invalid || undefined} aria-valuetext={`${rangeValue} pixels`}
+            data-tooltip={bounds ? undefined : "There is no room to centre the icon on this side of the data."}
             onChange={(event) => setDraft(Number(event.target.value))}
             onPointerUp={commit} onPointerCancel={() => setDraft(gap)} onBlur={commit}
             onKeyUp={(event) => {
@@ -90,7 +95,7 @@ export function ActivitySettingsPanel({ scene, layout: editorLayout, elementId, 
                 </select>
             </label>
             <GapInput key={`${activity.id}-${layout.position}-${layout.gap}`} gap={layout.gap}
-                max={devices[scene.device] / 2 - 1}
+                bounds={activityGapBounds(scene, layout)}
                 disabled={busy || locked} invalid={error !== undefined}
                 onCommit={(gap) => void change({ kind: "layout", position: layout.position, gap })} />
         </>}

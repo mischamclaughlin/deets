@@ -1,4 +1,4 @@
-import { isEditableTextSource, type Scene, type SceneElement } from '../../shared/scene.ts';
+import { devices, isEditableTextSource, type Scene, type SceneElement } from '../../shared/scene.ts';
 import { linkedElementIds, type EditorLayout } from './editor-layout.ts';
 import type { GridAreaBox } from './grid-area.ts';
 
@@ -9,6 +9,20 @@ export const spacingModes = ['between', 'around', 'evenly', 'fill'] as const;
 export type SpacingMode = typeof spacingModes[number];
 export interface GroupArrangementOptions { axis: SpacingAxis; gap: number }
 interface SpacingOptions { spacing?: SpacingMode; gap?: number; selectionBounds?: GridAreaBox }
+
+/** Largest inset that keeps the full native boxes inside the content circle. */
+export function maxEdgeClearance(scene: Scene): number {
+    const centre = devices[scene.device] / 2;
+    let requiredRadius = 1;
+    for (const { source, x, y, width, height } of scene.elements) {
+        // Native validation exempts the seconds ring and area fills from the inset.
+        if (source === 'secondsRing' || source === 'areaFill') continue;
+        const farX = Math.max(Math.abs(x - centre), Math.abs(x + width - centre));
+        const farY = Math.max(Math.abs(y - centre), Math.abs(y + height - centre));
+        requiredRadius = Math.max(requiredRadius, Math.sqrt(farX ** 2 + farY ** 2));
+    }
+    return Math.max(0, Math.floor(centre - requiredRadius));
+}
 
 function boundsOf(elements: SceneElement[]): GridAreaBox {
     const x = Math.min(...elements.map((element) => element.x));

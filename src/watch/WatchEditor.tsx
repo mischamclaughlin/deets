@@ -51,7 +51,7 @@ import { WatchBackgroundPanel } from "./WatchBackgroundPanel.tsx";
 import { useEditorHistory } from "./useEditorHistory.ts";
 import { movementLayout, selectionWithGroups } from "./editor-layout.ts";
 import { GroupPanel } from "./GroupPanel.tsx";
-import type { GroupArrangementOptions } from "./layout-geometry.ts";
+import { maxEdgeClearance, type GroupArrangementOptions } from "./layout-geometry.ts";
 import { selectElement } from "./history.ts";
 import { LayoutPanel } from "./LayoutPanel.tsx";
 import { DraftsPage } from "./DraftsPage.tsx";
@@ -189,6 +189,9 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const selected = scene.elements.find((element) => element.id === selectedId);
     const size = devices[scene.device];
     const inset = scene.edgeInset ?? 0;
+    const maxInset = maxEdgeClearance(scene);
+    const edgeClearance = { min: 0, max: maxInset, value: inset, disabled: maxInset === 0 };
+    const changeEdgeClearance = (value: number) => setScene((current) => ({ ...current, edgeInset: value }));
     const guides = useMemo(() => gridLines(size, inset, { ...grid, visible: true })
         .map((line) => guidePosition(size, inset, grid, line)), [size, inset, grid]);
     const guideIds = new Set(guides.map((guide) => guide.id));
@@ -426,21 +429,16 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             <SettingsGroup title="Circumference" {...disclosure("circumference")}>
                                 <div className="control-heading">
                                     <label htmlFor="edge-inset">Edge clearance</label>
-                                    <SliderValue label="Edge clearance" value={inset} min={0} max={size / 2 - 1}
-                                        onChange={(value) => setScene((current) => ({ ...current, edgeInset: value }))} />
+                                    <SliderValue label="Edge clearance" {...edgeClearance} onChange={changeEdgeClearance} />
                                 </div>
                                 <input
                                     id="edge-inset"
                                     type="range"
-                                    min={0}
-                                    max={size / 2 - 1}
+                                    {...edgeClearance}
                                     step={1}
-                                    value={inset}
-                                    onChange={(event) => setScene((current) => ({
-                                        ...current,
-                                        edgeInset: Number(event.target.value),
-                                    }))}
+                                    onChange={(event) => changeEdgeClearance(event.currentTarget.valueAsNumber)}
                                     aria-describedby="canvas-dimensions"
+                                    data-tooltip="The clearance limit keeps existing layers inside the usable circumference."
                                 />
                                 <label className="guide-toggle">
                                     <input
@@ -452,7 +450,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                                 </label>
                             </SettingsGroup>
                             <SettingsGroup title="Grid" {...disclosure("grid")}>
-                                <GridSettingsPanel grid={grid} onChange={setGrid} canAddLine={canAddLine} onAddLine={addGuide} />
+                                <GridSettingsPanel grid={grid} size={size} inset={inset} onChange={setGrid} canAddLine={canAddLine} onAddLine={addGuide} />
                             </SettingsGroup>
                         </div>
                     </SidebarViewSection>
