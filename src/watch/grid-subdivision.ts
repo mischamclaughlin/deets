@@ -149,16 +149,31 @@ export function gridSubdivisionSeams(box: GridAreaBox, subdivision: GridSubdivis
     return geometry?.cuts.slice(1, -1).map((cut, index) => geometry.start + cut + (index + .5) * subdivision.gap) ?? [];
 }
 
-/** Resize the two cells bordering the seam without moving other seams or changing the gap. */
+/** Move one seam, or a reflected pair, while preserving the gap and at least one pixel per cell. */
 export function moveGridSubdivisionSeam(box: GridAreaBox, subdivision: GridSubdivision,
-    axis: GridSubdivisionAxis, index: number, position: number): GridSubdivision {
+    axis: GridSubdivisionAxis, index: number, position: number, mirror = false): GridSubdivision {
     const geometry = subdivisionAxes(box, subdivision)?.[axis];
     if (!geometry || !wholeNumber(index, 0, subdivision[axis] - 2) || !Number.isFinite(position)) return subdivision;
     const { start, cuts, length } = geometry;
     const target = Math.round(position - start - (index + .5) * subdivision.gap);
-    const next = Math.min(cuts[index + 2] - 1, Math.max(cuts[index] + 1, target));
-    if (next === cuts[index + 1]) return subdivision;
-    cuts[index + 1] = next;
+    const cut = index + 1;
+    const partner = subdivision[axis] - cut;
+    if (mirror && partner !== cut) {
+        const left = Math.min(cut, partner), right = Math.max(cut, partner);
+        const outward = Math.min(cuts[left] - cuts[left - 1], cuts[right + 1] - cuts[right]) - 1;
+        const inward = right === left + 1
+            ? Math.floor((cuts[right] - cuts[left] - 1) / 2)
+            : Math.min(cuts[left + 1] - cuts[left], cuts[right] - cuts[right - 1]) - 1;
+        const direction = cut === left ? -1 : 1;
+        const delta = Math.max(-inward, Math.min(outward, (target - cuts[cut]) * direction));
+        if (delta === 0) return subdivision;
+        cuts[left] -= delta;
+        cuts[right] += delta;
+    } else {
+        const next = Math.min(cuts[cut + 1] - 1, Math.max(cuts[cut - 1] + 1, target));
+        if (next === cuts[cut]) return subdivision;
+        cuts[cut] = next;
+    }
     const custom = cuts.slice(1, -1).map((cut) => cut / length);
     const key = axis === 'rows' ? 'rowSeams' : 'columnSeams';
     const result = { ...subdivision };

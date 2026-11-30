@@ -731,7 +731,20 @@ try {
         assert.deepEqual(afterSubdivisionDrag.scene, beforeSubdivisionDrag.scene);
         await click(label('Undo'));
         assert.deepEqual(await backup(), beforeSubdivisionDrag);
-        console.log('Verified wheel subdivision counts, draggable seams, uniform gaps and atomic Undo.');
+        const option = 1; // Chrome DevTools modifier bit for Alt/Option.
+        const mirroredCells = originalCells.map(([x, y, width, height], index) =>
+            index < 3 ? [x, y, width, height + 8] : index < 6 ? [x, y + 8, width, height - 16] : [x, y - 8, width, height + 8]);
+        await mouse('mousePressed', points[0], option);
+        await mouse('mouseMoved', points[1], option);
+        await waitFor(`Number(${previewCells}[3]?.getAttribute('height')) === ${originalCells[3][3] - 16}`);
+        await mouse('mouseReleased', points[1], option);
+        assert.deepEqual((await evaluate(readCells) as string[][]).map(cell => cell.map(Number)), mirroredCells);
+        const afterMirroredDrag = await backup();
+        assert.notDeepEqual(afterMirroredDrag.grid, beforeSubdivisionDrag.grid);
+        assert.deepEqual(afterMirroredDrag.scene, beforeSubdivisionDrag.scene);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), beforeSubdivisionDrag);
+        console.log('Verified wheel subdivision counts, independent and Option-mirrored drags, uniform gaps and atomic Undo.');
 
         async function clickSubdivisionCell(index: number) {
             await waitFor(`${previewCells}[${index}]`);

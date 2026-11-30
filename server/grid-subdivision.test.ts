@@ -58,6 +58,28 @@ test('dragged seams resize adjacent cells and keep an identical gap everywhere',
     assert.equal(moveGridSubdivisionSeam(box, clamped, 'rows', 2, 0), clamped);
 });
 
+test('mirrored seam moves clamp both dividers together and preserve fixed gaps', () => {
+    const box = { x: 10, y: 5, width: 79, height: 60 };
+    const start = { rows: 3, columns: 5, gap: 3, columnSeams: [.14, .29, .6, .85] };
+    const [top, bottom] = gridSubdivisionSeams(box, start, 'rows');
+    const inward = moveGridSubdivisionSeam(box, start, 'rows', 0, bottom, true);
+    const [movedTop, movedBottom] = gridSubdivisionSeams(box, inward, 'rows');
+    assert.equal(movedTop - top, bottom - movedBottom);
+    const middle = gridSubdivisionCells(box, inward)[5];
+    assert.equal(middle.height, 2);
+    assert.equal(movedBottom - movedTop, start.gap + middle.height);
+    assert.equal(moveGridSubdivisionSeam(box, inward, 'rows', 0, bottom, true), inward);
+
+    const outward = moveGridSubdivisionSeam(box, start, 'rows', 1, 100, true);
+    assert.deepEqual(gridSubdivisionSeams(box, outward, 'rows'), [top - 17, bottom + 17]);
+    assert.equal(gridSubdivisionCells(box, outward)[0].height, 1);
+    assert.equal(gridSubdivisionCells(box, outward)[10].height, 1);
+    const columns = gridSubdivisionSeams(box, start, 'columns');
+    const paired = moveGridSubdivisionSeam(box, start, 'columns', 0, columns[0] + 4, true);
+    assert.deepEqual(gridSubdivisionSeams(box, paired, 'columns'), [columns[0] + 4, columns[1], columns[2], columns[3] - 4]);
+    assert.deepEqual(gridSubdivisionSeams(box, paired, 'rows'), [top, bottom]);
+});
+
 test('adjusting counts and gaps keeps the other axis proportional and clamps the gap to fit', () => {
     const box = { x: 0, y: 0, width: 38, height: 52 };
     const start = { rows: 2, columns: 3, gap: 7 };

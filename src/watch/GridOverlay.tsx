@@ -157,7 +157,7 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
         if (current.kind === "subdivision") {
             const { area, subdivision, axis, index, position, start } = current;
             const delta = axis === "rows" ? point.y - start.y : point.x - start.x;
-            const next = moveGridSubdivisionSeam(area.box, subdivision, axis, index, position + Math.round(delta));
+            const next = moveGridSubdivisionSeam(area.box, subdivision, axis, index, position + Math.round(delta), event.altKey);
             current.latest = setGridSubdivision(current.grid, area, next);
             setPreview(current.latest);
             return;
@@ -304,7 +304,9 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
                     data-subdivision-axis={axis} data-subdivision-index={index} aria-orientation={rows ? "vertical" : "horizontal"}
                     aria-label={`${label} ${index + 1}`} aria-valuemin={min - offset} aria-valuemax={max - offset}
                     aria-valuenow={position - offset} aria-valuetext={`${position - offset} px`}
-                    data-tooltip={rows ? "Drag or press the up and down arrow keys to move this divider." : "Drag or press the left and right arrow keys to move this divider."}
+                    data-tooltip={index === seams.length - 1 - index
+                        ? rows ? "Drag or use the up and down arrow keys to move this divider." : "Drag or use the left and right arrow keys to move this divider."
+                        : "Hold Option while dragging or using the arrow keys to move the opposite divider by the same amount."}
                     onKeyDown={(event) => {
                         if (event.key === "Escape" && drag.current?.kind === "subdivision") {
                             event.preventDefault();
@@ -328,7 +330,7 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
                         if (target === undefined) return;
                         event.preventDefault();
                         event.stopPropagation();
-                        const next = moveGridSubdivisionSeam(box, subdivision, axis, index, target);
+                        const next = moveGridSubdivisionSeam(box, subdivision, axis, index, target, event.altKey);
                         onChange(setGridSubdivision(grid, placementArea, next));
                     }}>
                     <line className="grid-subdivision-guide" {...line} vectorEffect="non-scaling-stroke" />
