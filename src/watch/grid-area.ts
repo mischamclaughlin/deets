@@ -1,6 +1,7 @@
 import { gridLines, gridLineValues, type GridSettings } from './grid.ts';
 
 export interface GridAreaBox { x: number; y: number; width: number; height: number }
+export interface GridPlacementAnchor { x: number; y: number }
 export interface GridArea {
     anchor: { x: number; y: number };
     /** Browser-only coverage of the connected native-pixel region. */
@@ -19,6 +20,8 @@ export interface GridArea {
     geometry?: { size: number; inset: number; signature: string };
     /** Signed logical edges, independent of guide position and the click point. */
     subdivisionKey?: string;
+    /** Preferred box centre in watch-relative coordinates from 0 to 1. */
+    placementAnchor?: GridPlacementAnchor;
     /** Outermost straight guide edges in left, right, top, bottom order. */
     straightEdges?: readonly (string | undefined)[];
     key?: string;
@@ -190,11 +193,50 @@ export function selectGridArea(size: number, inset: number, grid: GridSettings,
         return true;
     }
 
+    const rectangle = candidateRectangle.width > 0 && candidateRectangle.height > 0
+        && safeRectangle(candidateRectangle.x, candidateRectangle.y, candidateRectangle.width, candidateRectangle.height)
+        ? candidateRectangle : undefined;
+    const edges = [...supportingEdges];
+    const canDisconnect = edges.some((edge) => edge.axis === 'rings' && edge.positive
+        || edge.curved && Math.abs(edge.offset) > epsilon)
+        && new Set(edges.map((edge) => edge.axis)).size > 1;
+    // A band cut by a ring can have separate lobes with the same signed edges.
+    // Rank those connected components using only the defining guides.
+    let component = 0;
+    if (canDisconnect) {
+        const seen = new Uint8Array(size * size);
+        function visit(index: number) {
+            seen[index] = 1;
+            const x = index % size + .5, y = Math.floor(index / size) + .5;
+            return insideCircle(x, y) && edges.every((edge) => insideEdge(edge, x, y));
+        }
+        components: for (let index = 0; index < seen.length; index++) {
+            if (seen[index] || !visit(index)) continue;
+            let read = 0, write = 1;
+            queue[0] = index;
+            while (read < write) {
+                const member = queue[read++];
+                if (visited[member] === 1) break components;
+                const x = member % size, y = Math.floor(member / size);
+                for (const neighbour of [x > 0 ? member - 1 : -1, x + 1 < size ? member + 1 : -1,
+                    y > 0 ? member - size : -1, y + 1 < size ? member + size : -1]) {
+                    if (neighbour >= 0 && !seen[neighbour] && visit(neighbour)) queue[write++] = neighbour;
+                }
+            }
+            component++;
+        }
+    }
+    const subdivisionKey = gridBoundaryKey(rectangle ? straightEdges : edges.map(edgeKey), component);
+    const hasInnerRing = edges.some((edge) => edge.axis === 'rings' && edge.positive);
+    const preferred = hasInnerRing ? grid.subdivisions?.[subdivisionKey]?.placementAnchor : undefined;
+    const boxTarget = preferred ? { x: preferred.x * size, y: preferred.y * size } : point;
+    const preferredX = boxTarget.x - centre, preferredY = boxTarget.y - centre;
+
     // The maximal-rectangle histogram uses only cells whose whole square is safe,
     // including curved edges and the inner hole of an annulus, not just corners.
     const heights = new Int32Array(size);
     let box: GridAreaBox | undefined;
-    let bestArea = 0, bestDistance = Infinity;
+    let bestSide = false, bestArea = 0, bestDistance = Infinity;
     const paths: string[] = [];
     const coverage: GridAreaBox[] = [];
     let openRuns = new Map<string, { x: number; y: number; width: number; height: number }>();
@@ -224,9 +266,15 @@ export function selectGridArea(size: number, inset: number, grid: GridSettings,
                 beginning = item.x;
                 const candidate = { x: item.x, y: y - item.height + 1, width: x - item.x, height: item.height };
                 const area = candidate.width * candidate.height;
-                const separation = (candidate.x + candidate.width / 2 - point.x) ** 2 + (candidate.y + candidate.height / 2 - point.y) ** 2;
-                if (area > bestArea || area === bestArea && separation < bestDistance) {
-                    box = candidate; bestArea = area; bestDistance = separation;
+                const boxX = candidate.x + candidate.width / 2, boxY = candidate.y + candidate.height / 2;
+                const separation = (boxX - boxTarget.x) ** 2 + (boxY - boxTarget.y) ** 2;
+                // Prefer boxes within 45° of the saved direction, including
+                // after guide edits make a rectangle on another side larger.
+                const radial = (boxX - centre) * preferredX + (boxY - centre) * preferredY;
+                const lateral = (boxX - centre) * preferredY - (boxY - centre) * preferredX;
+                const sameSide = preferred !== undefined && radial >= Math.abs(lateral);
+                if (sameSide !== bestSide ? sameSide : area > bestArea || area === bestArea && separation < bestDistance) {
+                    box = candidate; bestSide = sameSide; bestArea = area; bestDistance = separation;
                 }
             }
             if (!stack.length || stack[stack.length - 1].height < height) stack.push({ x: beginning, height });
@@ -234,46 +282,15 @@ export function selectGridArea(size: number, inset: number, grid: GridSettings,
     }
     for (const run of openRuns.values()) flush(run);
     if (!box) return;
-    const rectangle = candidateRectangle.width > 0 && candidateRectangle.height > 0
-        && safeRectangle(candidateRectangle.x, candidateRectangle.y, candidateRectangle.width, candidateRectangle.height)
-        ? candidateRectangle : undefined;
     const straightBounds = boundaries.every((boundary) => boundary.axis !== 'rings'
         && (!boundary.curved || Math.abs(boundary.offset) <= epsilon)) ? candidateRectangle : undefined;
-    const edges = [...supportingEdges];
-    const canDisconnect = edges.some((edge) => edge.axis === 'rings' && edge.positive
-        || edge.curved && Math.abs(edge.offset) > epsilon)
-        && new Set(edges.map((edge) => edge.axis)).size > 1;
-    // A band cut by a ring can have separate lobes with the same signed edges.
-    // Rank those connected components using only the defining guides, so an
-    // unrelated guide inside another lobe cannot change the saved reference.
-    let component = 0;
-    if (canDisconnect) {
-        const seen = new Uint8Array(size * size);
-        function visit(index: number) {
-            seen[index] = 1;
-            const x = index % size + .5, y = Math.floor(index / size) + .5;
-            return insideCircle(x, y) && edges.every((edge) => insideEdge(edge, x, y));
-        }
-        components: for (let index = 0; index < seen.length; index++) {
-            if (seen[index] || !visit(index)) continue;
-            let read = 0, write = 1;
-            queue[0] = index;
-            while (read < write) {
-                const member = queue[read++];
-                if (visited[member] === 1) break components;
-                const x = member % size, y = Math.floor(member / size);
-                for (const neighbour of [x > 0 ? member - 1 : -1, x + 1 < size ? member + 1 : -1,
-                    y > 0 ? member - size : -1, y + 1 < size ? member + size : -1]) {
-                    if (neighbour >= 0 && !seen[neighbour] && visit(neighbour)) queue[write++] = neighbour;
-                }
-            }
-            component++;
-        }
-    }
+    const placementAnchor = hasInnerRing ? preferred ?? {
+        x: (box.x + box.width / 2) / size, y: (box.y + box.height / 2) / size,
+    } : undefined;
     const path = paths.join(' ');
     return { anchor: { ...point }, path, coverage, bounds: { x: left, y: top, width: right - left, height: bottom - top }, box, pixels: tail,
         ...(rectangle ? { rectangle } : {}), ...(straightBounds ? { straightBounds } : {}), geometry: { size, inset, signature },
-        subdivisionKey: gridBoundaryKey(rectangle ? straightEdges : edges.map(edgeKey), component), straightEdges,
+        subdivisionKey, ...(placementAnchor ? { placementAnchor } : {}), straightEdges,
         key: `${signature}:${boundaries.map((boundary) => Number(boundary.positive)).join('')}:${path}` };
 
 }

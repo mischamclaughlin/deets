@@ -14,7 +14,7 @@ import { scene } from '../src/watch/scene.ts';
 import { defaultGrid } from '../src/watch/grid.ts';
 import { parseDesign, serialiseDesign } from '../src/watch/design-file.ts';
 import { readPrgDesign } from '../src/watch/prg-design.ts';
-import type { WatchMapping } from '../shared/scene.ts';
+import { devices, type WatchMapping } from '../shared/scene.ts';
 import { bluetoothProducts } from '../shared/wireless-sync.ts';
 
 const native = async (operation: 'add' | 'label-text', payload: unknown) =>
@@ -310,6 +310,114 @@ try {
         await waitFor(`${query(rows)}?.value === '1' && ${query(gap)}?.value === '0'`);
         await evaluate(query('.watch-editor') + ".dispatchEvent(new KeyboardEvent('keydown', { bubbles:true, key:'Escape' }))");
         console.log('Verified grid subdivision previews, locked group rejection, linked placement, explicit replacement and independent Undo through saved reopen.');
+
+        await cdp.request('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }, session);
+        const size = devices[face.device], centre = size / 2, radius = centre - (face.edgeInset ?? 0);
+        const seamGrid = { ...defaultGrid, visible: true, edits: {
+            'rows-1': -.4, 'rows-2': .4, 'columns-1': -.4, 'columns-2': .6, 'columns-3': .4,
+        } };
+        await importFile('Seam.deets.json', Buffer.from(serialiseDesign({ ...dirty, grid: seamGrid })));
+        await selectGridArea(centre + 1, centre);
+        await chooseOption(rows, '2');
+        const columns = '.grid-area-subdivision label:nth-of-type(2) select';
+        await chooseOption(columns, '3');
+        await commitValue(gap, '6');
+        await waitFor(`${previewCells}.length === 6 && ${query(gap)}?.value === '6'`);
+        await chooseOption(groupPicker, 'Activity');
+        const repeatPlacement = async () => {
+            await textButton('Place again');
+            await waitFor(`${byText('Place again')} &&
+                ${query('.grid-area-panel')}?.closest('details').getAttribute('aria-busy') === 'false'`);
+            assert.equal(await evaluate(query('.grid-area-panel [role="alert"]') + '?.textContent'), undefined);
+        };
+        await textButton('Place group');
+        await waitFor(byText('Place again'));
+        const previewBox = query('.grid-area-selection > rect:not(.grid-area-cell)');
+        const readPlacementBox = `['x', 'y', 'width', 'height'].map(key => ${previewBox}?.getAttribute(key))`;
+        const readCells = `${previewCells}.map(cell => ['x', 'y', 'width', 'height'].map(key => cell.getAttribute(key)))`;
+        const box = await evaluate(readPlacementBox);
+        const cells = await evaluate(readCells);
+        const beforeDrag = await backup();
+        assertPairMoved(dirty.scene, beforeDrag.scene);
+        async function dragGuide(from: number, to: number, preview: () => Promise<void>) {
+            const target = query('svg.grid-editor [data-grid-id="columns-2"] .grid-line-hit');
+            const path = target + "?.getAttribute('d')";
+            const originalPath = await evaluate(path);
+            const points = await evaluate(`[${from}, ${to}].map(x => {
+                const p = new DOMPoint(x, ${centre}).matrixTransform(${target}.getScreenCTM());
+                return { x: p.x, y: p.y };
+            })`) as { x: number; y: number }[];
+            const hit = await evaluate(`document.elementFromPoint(${points[0].x}, ${points[0].y})?.closest('[data-grid-id]')?.dataset.gridId`);
+            assert.equal(hit, 'columns-2', 'The guide must receive the drag');
+            await cdp.request('Input.dispatchMouseEvent', { type: 'mouseMoved', ...points[0] }, session);
+            await cdp.request('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...points[0] }, session);
+            await cdp.request('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, ...points[1] }, session);
+            await waitFor(`${path} && ${path} !== ${JSON.stringify(originalPath)}`);
+            await preview();
+            await cdp.request('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...points[1] }, session);
+        }
+        async function assertSubdivisionUnchanged() {
+            assert.deepEqual(await evaluate(readPlacementBox), box);
+            assert.deepEqual(await evaluate(readCells), cells);
+            await waitFor(`${query(rows)}?.value === '2' && ${query(columns)}?.value === '3' && ${query(gap)}?.value === '6'`);
+        }
+        const seamX = centre + .6 * radius;
+        await dragGuide(seamX, centre, assertSubdivisionUnchanged);
+        const through = await backup();
+        assert.ok(Math.abs(through.grid.edits!['columns-2']!) < .01);
+        assert.deepEqual(through.scene, beforeDrag.scene);
+        assert.deepEqual(through.grid.subdivisions, beforeDrag.grid.subdivisions);
+        await repeatPlacement();
+        assert.deepEqual(await backup(), through);
+        await dragGuide(centre, seamX, assertSubdivisionUnchanged);
+        await assertSubdivisionUnchanged();
+        const afterDrag = await backup();
+        assert.ok(Math.abs(afterDrag.grid.edits!['columns-2']! - .6) < .01);
+        assert.deepEqual(afterDrag.scene, beforeDrag.scene);
+        assert.deepEqual(afterDrag.grid.subdivisions, beforeDrag.grid.subdivisions);
+        await repeatPlacement();
+        assert.deepEqual(await backup(), afterDrag);
+        console.log('Verified dragging through and back out of a selected 2 × 3 area keeps its outer box, gap and Place again target.');
+
+        const ringGrid = { ...defaultGrid, visible: true, edits: { 'rings-1': .5 } };
+        await importFile('Ring.deets.json', Buffer.from(serialiseDesign({ ...dirty, grid: ringGrid })));
+        const top = { x: centre, y: centre - .8 * radius };
+        const right = { x: centre + .8 * radius, y: centre };
+        await selectGridArea(top.x, top.y);
+        const topBox = await evaluate(readPlacementBox);
+        await chooseOption(rows, '2');
+        await chooseOption(groupPicker, 'Activity');
+        await textButton('Place group');
+        await waitFor(byText('Place again'));
+        const ringPlaced = await backup();
+        assertPairMoved(dirty.scene, ringPlaced.scene);
+        assert.ok(Object.values(ringPlaced.grid.subdivisions ?? {})[0]?.placementAnchor);
+        await selectGridArea(right.x, right.y);
+        assert.deepEqual(await evaluate(readPlacementBox), topBox);
+        await repeatPlacement();
+        assert.deepEqual(await backup(), ringPlaced);
+        const ringPrg = await download('.prg', () => click(label('Export Garmin')));
+        assert.deepEqual(await readPrgDesign(ringPrg.bytes), ringPlaced);
+        const ringJson = await download('.deets.json', async () => {
+            await click(label('Save design'));
+            await textButton('Download editable design');
+            await textButton('Cancel');
+        });
+        assert.deepEqual(parseDesign(ringJson.bytes.toString()), ringPlaced);
+        for (const file of [ringJson, ringPrg]) {
+            await importFile(file.name, file.bytes);
+            await selectGridArea(right.x, right.y);
+            assert.deepEqual(await evaluate(readPlacementBox), topBox);
+            await chooseOption(groupPicker, 'Activity');
+            await textButton('Place group');
+            await waitFor(byText('Place again'));
+            await repeatPlacement();
+            assert.deepEqual(await backup(), ringPlaced);
+        }
+        await openTrail();
+        assert.deepEqual(await backup(), dirty);
+        console.log('Verified ring placement from a different side after editable JSON and compiled Garmin re-import.');
+
         for (const selection of ['none', 'member', 'group']) {
             if (selection !== 'none') await click(row('label'));
             if (selection === 'group') {

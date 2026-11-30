@@ -1,8 +1,8 @@
-import { gridAreaBoundaries, gridAreaSignature, gridBoundaryDistance, selectGridArea, signedGridBoundaryId, type GridArea, type GridAreaBox } from './grid-area.ts';
+import { gridAreaBoundaries, gridAreaSignature, gridBoundaryDistance, selectGridArea, signedGridBoundaryId, type GridArea, type GridAreaBox, type GridPlacementAnchor } from './grid-area.ts';
 import { mergeGridAreas } from './grid-area-selection.ts';
 import type { GridSettings } from './grid.ts';
 
-export interface GridSubdivision { rows: number; columns: number; gap: number }
+export interface GridSubdivision { rows: number; columns: number; gap: number; placementAnchor?: GridPlacementAnchor }
 
 export const maxGridSubdivisionCount = 40;
 const maxSavedSubdivisions = 256;
@@ -13,10 +13,17 @@ const wholeNumber = (value: unknown, minimum: number, maximum: number) =>
     typeof value === 'number' && Number.isInteger(value) && value >= minimum && value <= maximum;
 
 function validateSubdivision(value: unknown): value is GridSubdivision {
-    if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).length !== 3) return false;
-    const { rows, columns, gap } = value as Partial<GridSubdivision>;
+    if (!value || typeof value !== 'object' || Array.isArray(value)
+        || Object.keys(value).some((key) => !['rows', 'columns', 'gap', 'placementAnchor'].includes(key))) return false;
+    const { rows, columns, gap, placementAnchor } = value as Partial<GridSubdivision>;
     return wholeNumber(rows, 1, maxGridSubdivisionCount) && wholeNumber(columns, 1, maxGridSubdivisionCount)
-        && wholeNumber(gap, 0, maxGap);
+        && wholeNumber(gap, 0, maxGap) && (placementAnchor === undefined || validPlacementAnchor(placementAnchor));
+}
+
+function validPlacementAnchor(point: unknown): point is GridPlacementAnchor {
+    if (!point || typeof point !== 'object' || Array.isArray(point) || Object.keys(point).length !== 2) return false;
+    const { x, y } = point as Partial<GridPlacementAnchor>;
+    return typeof x === 'number' && x >= 0 && x <= 1 && typeof y === 'number' && y >= 0 && y <= 1;
 }
 
 function signedEdges(key: string): string[] {
@@ -66,7 +73,10 @@ export function setGridSubdivision(grid: GridSettings, area: GridArea, subdivisi
     const next = { ...subdivisions };
     const { rows, columns, gap } = subdivision;
     if (rows === 1 && columns === 1 && !gap) delete next[key];
-    else next[key] = { rows, columns, gap };
+    else {
+        const placementAnchor = current.placementAnchor ?? area.placementAnchor;
+        next[key] = { rows, columns, gap, ...(placementAnchor ? { placementAnchor } : {}) };
+    }
     if (Object.keys(next).length > maxSavedSubdivisions) throw new Error('Too many saved subdivisions. Reset another area to 1 × 1 with a 0 px gap.');
     return Object.keys(next).length ? { ...settings, subdivisions: next } : settings;
 }
@@ -100,7 +110,9 @@ export function pruneGridSubdivisions(size: number, inset: number, grid: GridSet
 export function refreshGridArea(size: number, inset: number, grid: GridSettings, area: GridArea): GridArea | undefined {
     if (!grid.visible || !area.geometry || !area.subdivisionKey) return;
     const boundaries = gridAreaBoundaries(size, inset, grid);
-    if (area.geometry.size === size && area.geometry.inset === inset && area.geometry.signature === gridAreaSignature(boundaries)) return area;
+    const preferred = grid.subdivisions?.[area.subdivisionKey]?.placementAnchor;
+    if (area.geometry.size === size && area.geometry.inset === inset && area.geometry.signature === gridAreaSignature(boundaries)
+        && (!preferred || area.placementAnchor?.x === preferred.x && area.placementAnchor.y === preferred.y)) return area;
     const byId = new Map(boundaries.flatMap((boundary) =>
         [false, true].map((positive) => [signedGridBoundaryId(boundary, positive), boundary] as const)));
     const keyEdges = signedEdges(area.subdivisionKey);
@@ -116,7 +128,11 @@ export function refreshGridArea(size: number, inset: number, grid: GridSettings,
         y: centre + (area.anchor.y - area.geometry.size / 2) * scale };
     const interior = (x: number, y: number) => (x - centre) ** 2 + (y - centre) ** 2 < radius ** 2
         && edges.every(({ boundary, sign }) => gridBoundaryDistance(boundary, centre, radius, x, y) * sign > 1e-8);
-    if (interior(anchor.x, anchor.y)) return selectGridArea(size, inset, grid, anchor);
+    const reselect = (point: GridArea['anchor']) => {
+        const selected = selectGridArea(size, inset, grid, point);
+        if (selected?.subdivisionKey === area.subdivisionKey) return selected;
+    };
+    if (interior(anchor.x, anchor.y)) return reselect(anchor);
 
     let nearest = Infinity, point: GridArea['anchor'] | undefined;
     for (let y = inset + .5; y < size - inset; y++) {
@@ -129,18 +145,60 @@ export function refreshGridArea(size: number, inset: number, grid: GridSettings,
             point = { x, y };
         }
     }
-    return point && selectGridArea(size, inset, grid, point);
+    return point && reselect(point);
 }
 
-/** If an internal seam disappears, keep the combined selection as the new single cell. */
+/** Find the current straight cells enclosed by the original rectangle's outer faces. */
+function restoreGridRectangle(size: number, inset: number, grid: GridSettings, previous: GridArea): GridArea[] | undefined {
+    if (!(previous.rectangle ?? previous.straightBounds) || !previous.straightEdges) return;
+    const boundaries = gridAreaBoundaries(size, inset, grid);
+    const centre = size / 2, radius = centre - inset, epsilon = 1e-8;
+    const straight = boundaries.filter((edge) => edge.axis !== 'rings' && (!edge.curved || Math.abs(edge.offset) <= epsilon));
+    const outer = previous.straightEdges.map((id, side) => {
+        if (id === undefined) return side % 2 ? size : 0;
+        const edge = straight.find((candidate) => signedGridBoundaryId(candidate, side % 2 === 0) === id);
+        return edge ? centre + edge.offset : NaN;
+    });
+    const [left, right, top, bottom] = outer;
+    if (!(left < right && top < bottom)) return;
+
+    const intervals = (start: number, end: number, axis: 'rows' | 'columns') => {
+        const cuts = straight.filter((edge) => edge.axis === axis).map((edge) => centre + edge.offset)
+            .filter((cut) => cut > start + epsilon && cut < end - epsilon);
+        const positions = [start, ...new Set(cuts.sort((a, b) => a - b)), end];
+        return positions.slice(1).map((position, index) => [positions[index], position] as const);
+    };
+    const columns = intervals(left, right, 'columns');
+    const cells: GridArea[] = [];
+    for (const [y, endY] of intervals(top, bottom, 'rows')) {
+        for (const [x, endX] of columns) {
+            // Sample inside each cell near the face centre, including cells clipped by the circle.
+            const point = {
+                x: Math.min(endX - epsilon, Math.max(x + epsilon, centre)),
+                y: Math.min(endY - epsilon, Math.max(y + epsilon, centre)),
+            };
+            if ((point.x - centre) ** 2 + (point.y - centre) ** 2 >= radius ** 2) continue;
+            const cell = selectGridArea(size, inset, grid, point);
+            if (!cell) return;
+            cells.push(cell);
+        }
+    }
+    const combined = mergeGridAreas(size, inset, cells).area;
+    if (combined?.subdivisionKey === previous.subdivisionKey) return cells;
+}
+
+/** Follow the outer region when guides introduce or remove internal seams. */
 export function refreshGridAreaSelection(size: number, inset: number, grid: GridSettings, areas: readonly GridArea[],
-    previousArea?: GridArea): GridArea[] | undefined {
-    if (!areas.length) return;
+    previousArea?: GridArea,
+): GridArea[] | undefined {
+    if (!grid.visible || !areas.length) return;
     const refreshed = areas.map((area) => refreshGridArea(size, inset, grid, area));
-    if (refreshed.every((area): area is GridArea => !!area)) return refreshed;
+    if (refreshed.every((area, index) => area === areas[index])) return [...areas];
     const geometry = areas[0].geometry;
-    if (areas.length < 2 || !geometry) return;
-    const previous = previousArea ?? mergeGridAreas(geometry.size, geometry.inset, areas).area;
-    const combined = previous && refreshGridArea(size, inset, grid, previous);
-    if (combined && gridAreaSubdivisionKey(combined) === gridAreaSubdivisionKey(previous)) return [combined];
+    const previous = previousArea ?? (geometry && mergeGridAreas(geometry.size, geometry.inset, areas).area);
+    if (!previous?.subdivisionKey) return refreshed.every((area): area is GridArea => !!area) ? refreshed : undefined;
+    if (refreshed.every((area): area is GridArea => !!area)
+        && mergeGridAreas(size, inset, refreshed).area?.subdivisionKey === previous.subdivisionKey) return refreshed;
+    const combined = areas.length > 1 ? refreshGridArea(size, inset, grid, previous) : refreshed[0];
+    return combined ? [combined] : restoreGridRectangle(size, inset, grid, previous);
 }

@@ -14,7 +14,7 @@ export interface GridSettings {
     gaps?: Record<string, number>;
     /** True keeps stretched guides as unfilled mirrored edges. */
     gapMirrors?: Record<string, boolean>;
-    /** Saved rows, columns and gap for each selected area's signed guide boundaries. */
+    /** Subdivision settings and optional ring placement preference keyed by signed guide boundaries. */
     subdivisions?: Record<string, GridSubdivision>;
 }
 
