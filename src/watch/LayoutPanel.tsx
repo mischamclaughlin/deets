@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { Scene } from '../../shared/scene.ts';
 import type { DesignDocument } from './design-file.ts';
+import type { GridAreaBox } from './grid-area.ts';
 import { mapWatch } from './api.ts';
 import { linkedElementIds, movementLayout, setLayerLocks, type EditorLayout, type ElementGroup } from './editor-layout.ts';
 import { arrangeGroupMembers, arrangeLayers, groupBounds, spacingModes, type GroupArrangementOptions,
@@ -11,6 +12,13 @@ import { SettingsGroup } from './SettingsGroup.tsx';
 import { SpacingControls } from './SpacingControls.tsx';
 import './LayoutPanel.css';
 
+function selectionGeometry(scene: Scene, ids: readonly string[]): string {
+    const included = new Set(ids);
+    const members = scene.elements.filter((element) => included.has(element.id))
+        .sort((left, right) => left.id.localeCompare(right.id));
+    return JSON.stringify([scene.device, members.map(({ id, x, y, width, height }) => [id, x, y, width, height])]);
+}
+
 export function LayoutPanel({ scene, layout, ids, group, options, onOptionsChange, onDocumentChange, onManageGroup }: {
     scene: Scene; layout?: EditorLayout; ids: string[]; group?: ElementGroup;
     options: GroupArrangementOptions;
@@ -20,18 +28,23 @@ export function LayoutPanel({ scene, layout, ids, group, options, onOptionsChang
 }) {
     const [busy, setBusy] = useState(false);
     const [feedback, setFeedback] = useState<{ scene: Scene; layout?: EditorLayout; text: string; error?: boolean }>();
+    const [target, setTarget] = useState<{ geometry: string; box: GridAreaBox }>();
     const request = useRef<AbortController | undefined>(undefined);
     useEffect(() => () => request.current?.abort(), []);
     const allLocked = ids.every((id) => layout?.lockedIds.includes(id));
     const wholeGroup = group?.elementIds.length === ids.length && ids.every((id) => group.elementIds.includes(id)) ? group : undefined;
     const movement = useMemo(() => movementLayout(layout, ids), [layout, ids]);
-    const bounds = groupBounds(scene, wholeGroup?.elementIds ?? ids.flatMap((id) => linkedElementIds(scene, id, movement)));
+    const members = wholeGroup?.elementIds ?? ids.flatMap((id) => linkedElementIds(scene, id, movement));
+    const geometry = selectionGeometry(scene, members);
+    // Only a spacing command can carry the target forward across a geometry change.
+    if (target && target.geometry !== geometry) setTarget(undefined);
+    const bounds = target?.geometry === geometry ? target.box : groupBounds(scene, members);
     const maxGap = bounds?.[options.axis === 'row' ? 'width' : 'height'] ?? 0;
 
     const plans = useMemo(() => {
         function plan(action: LayoutAction, spacing?: SpacingMode) {
             try {
-                const settings = spacing ? { spacing, gap: options.gap } : undefined;
+                const settings = spacing ? { spacing, gap: options.gap, selectionBounds: bounds } : undefined;
                 const next = wholeGroup ? arrangeGroupMembers(scene, layout, wholeGroup.id, action, settings)
                     : arrangeLayers(scene, ids, action, movement, settings);
                 return { next, reason: undefined };
@@ -44,9 +57,9 @@ export function LayoutPanel({ scene, layout, ids, group, options, onOptionsChang
             alignment: layoutActions.map((control) => ({ ...control, ...plan(control.action) })),
             spacing: Object.fromEntries(spacingModes.map((mode) => [mode, plan(direction, mode)])) as Record<SpacingMode, ReturnType<typeof plan>>,
         };
-    }, [scene, layout, ids, movement, wholeGroup, options.axis, options.gap]);
+    }, [scene, layout, ids, movement, wholeGroup, options.axis, options.gap, bounds]);
 
-    async function apply(next: Scene) {
+    async function apply(next: Scene, spacingTarget?: GridAreaBox) {
         if (request.current) return;
         if (next.elements.every((element, index) => {
             const previous = scene.elements[index];
@@ -63,8 +76,14 @@ export function LayoutPanel({ scene, layout, ids, group, options, onOptionsChang
         try {
             const mapped = await mapWatch(next, false, controller.signal);
             if (controller.signal.aborted) return;
-            onDocumentChange((document) => document.scene === scene && document.layout === layout
-                ? { ...document, scene: mapped.scene } : document);
+            let accepted = false;
+            onDocumentChange((document) => {
+                if (document.scene !== scene || document.layout !== layout) return document;
+                accepted = true;
+                return { ...document, scene: mapped.scene };
+            });
+            if (!accepted) return;
+            if (spacingTarget) setTarget({ geometry: selectionGeometry(mapped.scene, members), box: spacingTarget });
             setFeedback({ scene: mapped.scene, text: 'Arrangement updated.' });
         } catch (failure) {
             if (!controller.signal.aborted) setFeedback({ scene, layout, error: true,
@@ -115,7 +134,7 @@ export function LayoutPanel({ scene, layout, ids, group, options, onOptionsChang
             <SpacingControls axis={options.axis} gap={options.gap} maxGap={maxGap} disabled={busy}
                 unavailable={Object.fromEntries(spacingModes.map((mode) => [mode, plans.spacing[mode].reason]))}
                 onAxisChange={(axis) => changeOption({ axis })} onGapChange={(gap) => changeOption({ gap })}
-                onSpacing={(mode) => { const next = plans.spacing[mode].next; if (next) void apply(next); }} />
+                onSpacing={(mode) => { const next = plans.spacing[mode].next; if (next) void apply(next, bounds); }} />
             {feedback && feedback.scene === scene && (!feedback.layout || feedback.layout === layout) &&
                 <p className="typography-status" role={feedback.error ? 'alert' : 'status'}>{feedback.text}</p>}
         </SettingsGroup>

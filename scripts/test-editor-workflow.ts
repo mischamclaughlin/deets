@@ -151,6 +151,52 @@ try {
         }
         const row = (source: string, control = '.element-choice') => `[data-layer-id="${id(source)}"] ${control}`;
         await save('Baseline');
+
+        const labelTemplate = face.elements.find(element => element.source === 'label')!;
+        const spacingFixture = { scene: { ...face, name: 'Spacing', elements: [100, 135, 200].map((x, index) => ({
+            ...labelTemplate, id: `spacing-${index}`, text: 'A', x, y: 180, width: 20, height: 40, boxSizing: 'fixed' as const,
+        })) }, grid: defaultGrid };
+        await importFile('Spacing.deets.json', Buffer.from(serialiseDesign(spacingFixture)));
+        await click('[data-layer-id="spacing-0"] .element-choice');
+        await click('.elements-panel input[type=checkbox]');
+        await click('[data-layer-id="spacing-1"] .element-choice');
+        await click('[data-layer-id="spacing-2"] .element-choice');
+        await click('.elements-panel input[type=checkbox]');
+        const spacingBounds = query('#inspector-selection .document-group-meta') + '?.textContent';
+        const spacingStatus = query('.arrange-panel [role=status]') + '?.textContent';
+        const positions = async () => (await backup()).scene.elements.map(element => element.x);
+        const applySpacing = async (mode: string) => {
+            const button = label(mode);
+            await waitFor(query(button) + "?.getAttribute('aria-disabled')==='false'");
+            await click(button);
+            await waitFor(spacingStatus);
+        };
+        assert.equal(await evaluate(spacingBounds), '120 × 40 px');
+        await applySpacing('Space evenly');
+        assert.deepEqual(await positions(), [115, 150, 185]);
+        await applySpacing('Space evenly');
+        assert.deepEqual(await positions(), [115, 150, 185], 'Repeated spacing must keep the original target');
+        assert.equal(await evaluate(spacingStatus), 'Already in this arrangement.');
+        await commitValue('.arrange-panel input[aria-label="Spacing gap value (px)"]', '4');
+        assert.equal(await evaluate(spacingBounds), '120 × 40 px');
+        await applySpacing('Space between');
+        assert.deepEqual(await positions(), [100, 150, 200]);
+        await click(label('Undo'));
+        assert.deepEqual(await positions(), [115, 150, 185]);
+        assert.equal(await evaluate(spacingBounds), '90 × 40 px');
+        await click(label('Undo'));
+        assert.deepEqual(await positions(), [100, 135, 200], 'Repeated spacing must add no undo entry');
+        await commitValue('.arrange-panel input[aria-label="Spacing gap value (px)"]', '0');
+        await applySpacing('Space evenly');
+        await textButton('Each layer');
+        await commitValue('.batch-box-panel input[aria-label="Each layer Width value (px)"]', '24');
+        await waitFor(`${spacingBounds} === '94 × 40 px'`);
+        await click('.elements-panel input[type=checkbox]');
+        await click('[data-layer-id="spacing-2"] .element-choice');
+        await click('.elements-panel input[type=checkbox]');
+        await waitFor(`${spacingBounds} === '59 × 40 px'`);
+        console.log('Verified stable spacing, no-op Undo behaviour and fresh targets after resizing and changing selection.');
+
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
         await waitFor("!document.querySelector('.file-action-notice')");
         await click(row('steps'));

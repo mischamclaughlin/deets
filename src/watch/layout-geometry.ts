@@ -8,7 +8,7 @@ export type SpacingAxis = 'row' | 'column';
 export const spacingModes = ['between', 'around', 'evenly', 'fill'] as const;
 export type SpacingMode = typeof spacingModes[number];
 export interface GroupArrangementOptions { axis: SpacingAxis; gap: number }
-interface SpacingOptions { spacing?: SpacingMode; gap?: number }
+interface SpacingOptions { spacing?: SpacingMode; gap?: number; selectionBounds?: GridAreaBox }
 
 function boundsOf(elements: SceneElement[]): GridAreaBox {
     const x = Math.min(...elements.map((element) => element.x));
@@ -114,7 +114,7 @@ export function arrangeLayers(scene: Scene, ids: readonly string[], action: Layo
 }
 
 function arrange(scene: Scene, units: ReturnType<typeof layoutUnits>, action: LayoutAction,
-    { spacing = 'between', gap = 0 }: SpacingOptions = {}, target?: GridAreaBox): Scene {
+    { spacing = 'between', gap = 0, selectionBounds }: SpacingOptions = {}, target?: GridAreaBox): Scene {
     if (!['left', 'centreX', 'right', 'top', 'centreY', 'bottom', 'distributeX', 'distributeY'].includes(action))
         throw new Error('Choose an alignment or distribution action.');
     if (target && (![target.x, target.y, target.width, target.height].every(Number.isSafeInteger) || target.width < 1 || target.height < 1))
@@ -123,7 +123,7 @@ function arrange(scene: Scene, units: ReturnType<typeof layoutUnits>, action: La
     const horizontal = ['left', 'centreX', 'right', 'distributeX'].includes(action);
     const axis = horizontal ? 'x' : 'y', extent = horizontal ? 'width' : 'height';
     const cross = horizontal ? 'y' : 'x', crossExtent = horizontal ? 'height' : 'width';
-    const bounds = target ?? boundsOf(units.flatMap((unit) => unit.members));
+    const bounds = target ?? selectionBounds ?? boundsOf(units.flatMap((unit) => unit.members));
     const updated = new Map<string, SceneElement>();
     if (action === 'distributeX' || action === 'distributeY') {
         // Array sort is stable, so ties follow the existing layer order.
