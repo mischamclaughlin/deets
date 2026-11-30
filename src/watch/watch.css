@@ -179,7 +179,8 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 .watch-sidebar .element-box-fields input { font-variant-numeric: tabular-nums; }
 .watch-sidebar input[aria-invalid="true"] { border-color: var(--danger); }
 .watch-sidebar .element-box-actions button { width: 100%; }
-.colour-preset-form .element-box-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.inspector-preset-form { margin-top: 8px; }
+.inspector-preset-form .element-box-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .watch-sidebar :is(button, input, select, summary):focus-visible { outline: 2px solid var(--accent-text); outline-offset: 2px; }
 .watch { width: min(72dvh, 100%, 640px); flex-shrink: 0; aspect-ratio: 1; position: relative; border-radius: 50%; background: #000; }
 .watch canvas { display: block; width: 100%; height: 100%; border-radius: 50%; image-rendering: pixelated; }

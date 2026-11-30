@@ -85,7 +85,7 @@ export function ElementColourPanel({ scene, elementId, elementIds, onSceneChange
                 {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
             </select>
         </label>}
-        {presetDraft ? <form aria-label="New colour preset" className="colour-channel colour-preset-form" onKeyDown={(event) => {
+        {presetDraft ? <form aria-label="New colour preset" className="inspector-preset-form" onKeyDown={(event) => {
             if (event.key !== "Escape" || creatingPreset) return;
             event.preventDefault();
             event.stopPropagation();

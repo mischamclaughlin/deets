@@ -1,21 +1,22 @@
 import { SettingsGroup, type DisclosureState } from "./SettingsGroup.tsx";
 import { SliderValue } from "./SliderValue.tsx";
-import { useEffect, useState } from "react";
-import { inheritsFont, type Scene, type SceneElement, type Typography } from "../../shared/scene.ts";
-import { setFontInheritance, setSelectionTypography, setTypography } from "./api.ts";
+import { useCallback, useEffect, useRef, useState, type SetStateAction } from "react";
+import { inheritsFont, type Scene, type SceneElement, type TextPreset, type Typography } from "../../shared/scene.ts";
+import { setFontInheritance, setSelectionTypography, setTextPresets, setTypography } from "./api.ts";
 import { TextAlignmentControls } from "./TextAlignmentControls.tsx";
-import { textPresets } from "./text-presets.ts";
+import { defaultTextPresetId, newTextPreset, nextTextPresetId, textPresets } from "./text-presets.ts";
 import { typographyControls } from "./typography.ts";
 import { FontPicker, type UploadedFont } from "./FontPicker.tsx";
 import { stageSelectionEdit } from "./selection-edit.ts";
 import { commonValue } from "./selection-values.ts";
 import { applyBatchPreset } from "./batch-presets.ts";
+import { TextPresetMetrics } from "./TextPresetMetrics.tsx";
 
 interface Props {
     scene: Scene;
     elementId: string;
     elementIds?: readonly string[];
-    onSceneChange: (scene: Scene) => void;
+    onSceneChange: (scene: SetStateAction<Scene>) => void;
     uploads: UploadedFont[];
     onUpload: (font: UploadedFont) => void;
     sections: Record<"alignment" | "font" | "metrics", DisclosureState>;
@@ -31,6 +32,9 @@ function displayedTypography(scene: Scene, element: SceneElement): Typography {
     };
 }
 
+type TextPresetDraft = Omit<TextPreset, "id">;
+type PresetChange = { kind: "apply"; id: string | null } | { kind: "create"; draft: TextPresetDraft };
+
 /** Every accepted edit comes back through the native glyph and layout validator. */
 export function TypographyPanel({ scene, elementId, elementIds, onSceneChange, uploads, onUpload, sections }: Props) {
     const element = scene.elements.find((item) => item.id === elementId)!;
@@ -41,11 +45,21 @@ export function TypographyPanel({ scene, elementId, elementIds, onSceneChange, u
     const [pendingInheritance, setPendingInheritance] = useState<boolean>();
     const [draft, setDraft] = useState<Partial<Typography>>();
     const presets = textPresets(scene);
-    const [pendingPreset, setPendingPreset] = useState<{ id: string | null }>();
-    const applyingDefaults = pendingPreset !== undefined;
+    const [pendingPreset, setPendingPreset] = useState<PresetChange>();
+    const [presetDraft, setPresetDraft] = useState<TextPresetDraft>();
+    const newPresetButton = useRef<HTMLButtonElement>(null);
+    const closePresetForm = useCallback(() => {
+        setPresetDraft(undefined);
+        requestAnimationFrame(() => {
+            const button = newPresetButton.current;
+            if (button && button.ownerDocument.activeElement === button.ownerDocument.body) button.focus({ preventScroll: true });
+        });
+    }, [setPresetDraft]);
+    const applyingDefaults = pendingPreset?.kind === "apply";
+    const creatingPreset = pendingPreset?.kind === "create";
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string>();
-    const pending = applyingDefaults || pendingInheritance !== undefined;
+    const pending = pendingPreset !== undefined || pendingInheritance !== undefined;
     const lockedMetrics = elements.some((item) => !!item.textPresetId);
     const selectedStyles = elements.map((item) => displayedTypography(scene, item).family);
     const family = fontSource === "inherit" ? scene.fontFamily ?? "time"
@@ -99,19 +113,30 @@ export function TypographyPanel({ scene, elementId, elementIds, onSceneChange, u
     useEffect(() => {
         if (pendingPreset === undefined) return;
         const controller = new AbortController();
-        void applyBatchPreset(scene, elementIds ?? [elementId], { kind: "text", presetId: pendingPreset.id }, controller.signal).then((next) => {
+        let request: Promise<Scene>;
+        if (pendingPreset.kind === "create") {
+            const existing = textPresets(scene);
+            const preset = { ...pendingPreset.draft, id: nextTextPresetId(existing) };
+            request = setTextPresets(scene, [...existing, preset], defaultTextPresetId(scene) ?? preset.id, controller.signal)
+                .then((mapping) => mapping.scene);
+        } else {
+            request = applyBatchPreset(scene, elementIds ?? [elementId], { kind: "text", presetId: pendingPreset.id }, controller.signal);
+        }
+        void request.then((next) => {
             if (controller.signal.aborted) return;
-            onSceneChange(next);
+            onSceneChange((current) => current === scene ? next : current);
+            if (pendingPreset.kind === "create") closePresetForm();
             setDraft(undefined);
             setPendingPreset(undefined);
             setError(undefined);
         }).catch((failure) => {
             if (controller.signal.aborted) return;
             setPendingPreset(undefined);
-            setError(failure instanceof Error ? failure.message : "The text preset could not be applied.");
+            setError(failure instanceof Error ? failure.message
+                : pendingPreset.kind === "create" ? "The text preset could not be created." : "The text preset could not be applied.");
         });
         return () => controller.abort();
-    }, [pendingPreset, scene, elementId, elementIds, onSceneChange]);
+    }, [pendingPreset, scene, elementId, elementIds, onSceneChange, closePresetForm]);
 
     function change(next: Partial<Typography>) {
         setDraft((current) => ({ ...current, ...next }));
@@ -126,14 +151,48 @@ export function TypographyPanel({ scene, elementId, elementIds, onSceneChange, u
             {presets.length > 0 && <label className="font-choice">
                 Text preset
                 <select data-tooltip="Typography follows the selected preset. Choose Custom to adjust these values independently."
-                    value={pendingPreset !== undefined ? pendingPreset.id ?? "" : presetId ?? "__mixed__"}
+                    value={pendingPreset?.kind === "apply" ? pendingPreset.id ?? "" : presetId ?? "__mixed__"}
                     disabled={pending || busy || !!draft}
-                    onChange={(event) => { setPendingPreset({ id: event.target.value || null }); setError(undefined); }}>
+                    onChange={(event) => { setPendingPreset({ kind: "apply", id: event.target.value || null }); setError(undefined); }}>
                     {presetId === undefined && <option value="__mixed__" disabled>Mixed</option>}
                     <option value="">Custom</option>
                     {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
                 </select>
             </label>}
+            {presetDraft ? <form aria-label="New text preset" className="inspector-preset-form" onKeyDown={(event) => {
+                if (event.key !== "Escape" || creatingPreset) return;
+                event.preventDefault();
+                event.stopPropagation();
+                setError(undefined);
+                closePresetForm();
+            }} onSubmit={(event) => {
+                event.preventDefault();
+                if (pending || busy || draft || !presetDraft.name.trim() || presets.length >= 20) return;
+                setError(undefined);
+                setPendingPreset({ kind: "create", draft: { ...presetDraft, name: presetDraft.name.trim() } });
+            }}>
+                <label className="font-choice">Preset name
+                    <input type="text" name="preset-name" autoFocus required maxLength={40} disabled={creatingPreset}
+                        value={presetDraft.name} onChange={(event) => setPresetDraft({ ...presetDraft, name: event.target.value })} />
+                </label>
+                <TextPresetMetrics metrics={presetDraft} disabled={creatingPreset} labelPrefix="Preset "
+                    onChange={(metrics) => setPresetDraft((current) => current && { ...current, ...metrics })} />
+                <div className="element-box-actions">
+                    <button type="submit" disabled={pending || busy || !!draft || !presetDraft.name.trim() || presets.length >= 20}>Save preset</button>
+                    <button type="button" disabled={creatingPreset} onClick={() => {
+                        setError(undefined);
+                        closePresetForm();
+                    }}>Cancel</button>
+                </div>
+            </form> : <button ref={newPresetButton} type="button" className="add-element" disabled={pending || busy || !!draft || presets.length >= 20}
+                data-tooltip={presets.length >= 20 ? "This design already has 20 text presets." : "Save reusable text size, thickness, width and spacing."}
+                onClick={() => {
+                    const { name, size, thickness, width, letterSpacing } = newTextPreset(presets, displayedTypography(scene, element));
+                    setPresetDraft({ name, size, thickness, width, letterSpacing });
+                    setError(undefined);
+                }}>New text preset</button>}
+            {creatingPreset && <p className="typography-status" role="status">Creating text preset…</p>}
+            {presetDraft && error && <p className="typography-status" role="alert">{error}</p>}
             <label className="font-choice">
                 Font source
                 <select data-tooltip="Inherit the shared watch font from Styles, or choose a custom font for this element."
@@ -164,9 +223,9 @@ export function TypographyPanel({ scene, elementId, elementIds, onSceneChange, u
                 </div>;
             })}
         </SettingsGroup>
-        {(busy || applyingDefaults || pendingInheritance !== undefined || error) && (
-            <p className="typography-status" role={error ? "alert" : "status"}>
-                {error ?? (applyingDefaults ? "Applying text preset…" : pendingInheritance !== undefined ? "Updating font choice…" : "Generating glyphs…")}
+        {(busy || applyingDefaults || pendingInheritance !== undefined || (!presetDraft && error)) && (
+            <p className="typography-status" role={!presetDraft && error ? "alert" : "status"}>
+                {(!presetDraft && error) || (applyingDefaults ? "Applying text preset…" : pendingInheritance !== undefined ? "Updating font choice…" : "Generating glyphs…")}
             </p>
         )}
     </>;

@@ -366,6 +366,31 @@ try {
         assert.deepEqual(await backup(), inspectorBaseline);
         console.log('Verified creating and applying a colour preset from the multi-selection inspector.');
 
+        const fontSummary = `[...document.querySelectorAll('#inspector-selection summary')].find(item => item.textContent.trim() === 'Font')`;
+        await evaluate(`if (!(${fontSummary}).parentElement.open) (${fontSummary}).click()`);
+        const textPresetForm = '#inspector-selection form[aria-label="New text preset"]';
+        await clickElement(byText('New text preset', query('#inspector-selection')));
+        await fill(textPresetForm + ' input[name="preset-name"]', 'Trail text');
+        await commitValue(textPresetForm + ' input[aria-label="Preset Size value (px)"]', '84 / 2');
+        await click(textPresetForm + ' button[type="submit"]');
+        await waitFor('!' + query(textPresetForm));
+        const withTextPreset = await backup();
+        const textPreset = withTextPreset.scene.textPresets?.find(item => item.name === 'Trail text');
+        assert.ok(textPreset);
+        assert.equal(textPreset.size, 42);
+        assert.deepEqual(withTextPreset.scene.elements, inspectorBaseline.scene.elements);
+        const textPresetSelect = '#inspector-selection select[data-tooltip^="Typography follows the selected preset"]';
+        await chooseOption(textPresetSelect, 'Trail text');
+        await waitFor(`${query(textPresetSelect)}?.value === ${JSON.stringify(textPreset.id)} && !${query(textPresetSelect)}.disabled`);
+        const linkedTypography = (await backup()).scene.elements;
+        assert.deepEqual(linkedTypography.slice(0, 2).map(item => [item.textPresetId, item.typography?.size]), [[textPreset.id, 42], [textPreset.id, 42]]);
+        assert.deepEqual(linkedTypography[2], inspectorBaseline.scene.elements[2]);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), withTextPreset);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+        console.log('Verified creating, applying and undoing a text preset from the multi-selection inspector.');
+
         await click(label('Bring selected elements to the front'));
         const bringToFront = query(label('Bring selected elements to the front'));
         await waitFor(`${bringToFront}.disabled && ${bringToFront}.closest('details').getAttribute('aria-busy') === 'false'`);
