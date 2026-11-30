@@ -934,6 +934,15 @@ try {
         const cellBaseline = await backup();
         assert.deepEqual(cellBaseline.grid, beforeCellPlacement.grid);
         assert.deepEqual(cellBaseline.scene, { ...beforeCellPlacement.scene, name: 'Nested cells' });
+        await textButton('Reset grid');
+        await waitFor(`${query(rows)}?.value === '1' && ${query(columns)}?.value === '1' &&
+            ${query(gap)}?.value === '0' && ${previewCells}.length === 0 && (${byText('Reset grid')}).disabled`);
+        await expectSelectedCell();
+        assert.deepEqual(await backup(), { ...cellBaseline, grid: beforeSubdivisionDrag.grid });
+        await click(label('Undo'));
+        await waitForCounts(2, 1);
+        assert.deepEqual(await backup(), cellBaseline);
+        console.log('Verified resetting a nested grid area preserves its parent and restores in one Undo.');
         const nestedBox = (await evaluate(readCells) as string[][])[0].map(Number);
         await clickSubdivisionCell(0);
         await expectSelectedCell(nestedBox);
