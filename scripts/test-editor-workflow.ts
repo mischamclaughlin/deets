@@ -338,6 +338,34 @@ try {
         await click(label('Undo'));
         assert.deepEqual(await backup(), inspectorBaseline);
 
+        const presetForm = '#inspector-selection form[aria-label="New colour preset"]';
+        const newPresetButton = byText('New colour preset', query('#inspector-selection'));
+        async function createColourPreset(name: string, day: string, night: string) {
+            await clickElement(newPresetButton);
+            await fill(presetForm + ' input[name="preset-name"]', name);
+            await fill(presetForm + ' input[aria-label="Preset day colour picker"] + input', day);
+            await fill(presetForm + ' input[aria-label="Preset night colour picker"] + input', night);
+            await click(presetForm + ' button[type="submit"]');
+            await waitFor('!' + query(presetForm));
+        }
+        await createColourPreset('Trail accent', '#00ff00', '#ff0000');
+        const withPreset = await backup();
+        const preset = withPreset.scene.colourPresets?.find(item => item.name === 'Trail accent');
+        assert.ok(preset);
+        assert.deepEqual([preset.colour, preset.nightColour], [0x00ff00, 0xff0000]);
+        assert.deepEqual(withPreset.scene.elements, inspectorBaseline.scene.elements);
+        const pairedPreset = '#inspector-selection select:has(option[value="__custom__"])';
+        await chooseOption(pairedPreset, 'Trail accent');
+        await waitFor(`${query(pairedPreset)}.value === ${JSON.stringify(preset.id)} && !${query(pairedPreset)}.disabled`);
+        assert.deepEqual((await backup()).scene.elements, inspectorBaseline.scene.elements.map((element, index) => index < 2
+            ? { ...element, colour: preset.colour, nightColour: preset.nightColour, colourPresetId: preset.id, nightColourPresetId: preset.id }
+            : element));
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), withPreset);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+        console.log('Verified creating and applying a colour preset from the multi-selection inspector.');
+
         await click(label('Bring selected elements to the front'));
         const bringToFront = query(label('Bring selected elements to the front'));
         await waitFor(`${bringToFront}.disabled && ${bringToFront}.closest('details').getAttribute('aria-busy') === 'false'`);

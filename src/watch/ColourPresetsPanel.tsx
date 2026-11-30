@@ -4,6 +4,7 @@ import { useEffect, useState, type SetStateAction } from "react";
 import type { ColourPreset, Scene } from "../../shared/scene.ts";
 import { setColourPresets, setElementsColourPreset } from "./api.ts";
 import { ColourInput } from "./ColourInput.tsx";
+import { newColourPreset } from "./colour-presets.ts";
 
 type PresetChange =
     | { kind: "edit"; presets: ColourPreset[] }
@@ -74,15 +75,9 @@ export function ColourPresetsPanel({ scene, elementId, onSceneChange }: {
                 }}>Apply to all elements</button>
         </>}
         <button type="button" className="add-element" disabled={applying || presets.length >= 20} onClick={() => {
-            let index = 1;
-            while (presets.some((preset) => preset.id === `colour-${index}`)) index++;
-            const id = `colour-${index}`;
-            let name = "New colour";
-            let suffix = 2;
-            while (presets.some((preset) => preset.name.trim().toLowerCase() === name.toLowerCase())) name = `New colour ${suffix++}`;
-            const colour = selected?.colour ?? 0xffffff;
-            updatePresets([...presets, { id, name, colour, nightColour: selected?.nightColour ?? colour }]);
-            setSelectedId(id);
+            const preset = newColourPreset(presets, selected?.colour, selected?.nightColour);
+            updatePresets([...presets, preset]);
+            setSelectedId(preset.id);
         }} data-tooltip="Save Day and Night colours to update linked elements together.">New preset</button>
         <button type="button" className="add-element preset-delete" disabled={applying || !selected} onClick={() => {
             const remaining = presets.filter((preset) => preset.id !== selected?.id);
