@@ -500,6 +500,27 @@ try {
             return first && second && !extra && Number(second.getAttribute('y')) -
                 Number(first.getAttribute('y')) - Number(first.getAttribute('height')) === ${expected};
         })()`);
+        await importFile('Undivided.deets.json', Buffer.from(serialiseDesign({
+            scene: { ...dirty.scene, elements: [] }, grid: defaultGrid,
+        })));
+        const emptyGridHit = query('svg.grid-editor .grid-area-hit');
+        await waitFor(emptyGridHit);
+        const wholeFacePoint = await evaluate(`(() => {
+            const hit = ${emptyGridHit};
+            const centre = hit.cx.baseVal.value;
+            const point = new DOMPoint(centre + hit.r.baseVal.value * .9, centre).matrixTransform(hit.getScreenCTM());
+            return { x: point.x, y: point.y };
+        })()`) as { x: number; y: number };
+        await cdp.request('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...wholeFacePoint }, session);
+        await cdp.request('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...wholeFacePoint }, session);
+        await waitFor(query('.grid-area-selection path') + ' && ' + query('.grid-area-panel'));
+        await chooseOption(rows, '2');
+        await checkCellGap(0);
+        assert.equal((await backup()).grid.visible, false);
+        assert.deepEqual((await backup()).grid.subdivisions, { '~0': { rows: 2, columns: 1, gap: 0 } });
+        await openTrail();
+        console.log('Verified clicking and subdividing the whole usable watch area without grid dividers.');
+
         await selectGridArea(220, 220);
         await chooseOption(rows, '2');
         await checkCellGap(0);

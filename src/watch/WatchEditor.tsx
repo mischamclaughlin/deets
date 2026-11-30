@@ -253,6 +253,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const guides = useMemo(() => gridLines(size, inset, { ...grid, visible: true })
         .map((line) => guidePosition(size, inset, grid, line)), [size, inset, grid]);
     const guideIds = new Set(guides.map((guide) => guide.id));
+    const canSelectGridArea = gridSelectionEnabled && (grid.visible || guides.length === 0);
     function selectGuideFromLayers(id: string, additive: boolean) {
         if (!grid.visible) setGrid({ ...grid, visible: true });
         setGridSelectionEnabled(true);
@@ -262,11 +263,11 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     // a later edit can create an unrelated area in its former position.
     if (gridAreaSelection && (gridAreaSelection.grid !== grid || gridAreaSelection.size !== size
         || gridAreaSelection.inset !== inset || gridAreaSelection.documentId !== documentId)) {
-        const areas = gridAreaSelection.documentId === documentId
+        const areas = canSelectGridArea && gridAreaSelection.documentId === documentId
             ? refreshGridAreaSelection(size, inset, grid, gridAreaSelection.areas) : undefined;
         setGridAreaSelection(areas ? { areas, grid, documentId, size, inset } : undefined);
     }
-    const selectedGridAreas = gridSelectionEnabled && grid.visible ? gridAreaSelection?.areas : undefined;
+    const selectedGridAreas = canSelectGridArea ? gridAreaSelection?.areas : undefined;
     const areaCollection = useMemo(() => mergeGridAreas(size, inset, selectedGridAreas ?? []), [size, inset, selectedGridAreas]);
     function selectGridArea(area: GridArea, additive = false) {
         const areas = additive && !area.parentArea && !selectedGridAreas?.some((item) => item.parentArea)
@@ -422,7 +423,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 selectedGridLineIds={selectedGridLines}
                 selectedGridArea={areaCollection.area}
                 selectedGridAreas={selectedGridAreas}
-                onSelectGridArea={selectGridArea}
+                onSelectGridArea={canSelectGridArea ? selectGridArea : undefined}
                 onSelectGridLine={gridSelectionEnabled ? setSelectedGridLineId : undefined}
                 onChangeGrid={gridSelectionEnabled ? setGrid : undefined}
                 snapEnabled={snapEnabled}

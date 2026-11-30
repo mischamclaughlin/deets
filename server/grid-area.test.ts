@@ -105,10 +105,24 @@ test('all watch sizes preserve the inset circle with curved guides, rings and ba
     }
 });
 
-test('hidden, empty, invalid or exterior selections do not produce a placement area', () => {
+test('a grid without dividers selects the whole usable circle with a stable placement box', () => {
+    const size = 100, inset = 8;
+    const centre = { x: 50, y: 50 };
+    const nearEdge = { x: 12, y: 50 };
+    const full = selectGridArea(size, inset, defaultGrid, centre)!;
+    assert.deepEqual(full.bounds, { x: 8, y: 8, width: 84, height: 84 });
+    assert.equal(full.pixels, full.coverage!.reduce((sum, run) => sum + run.width * run.height, 0));
+    assert.equal(full.rectangle, undefined);
+    insideCircle(full, size, inset);
+    for (const settings of [defaultGrid, grid({}), grid({ 'rows-1': null })]) {
+        const selected = selectGridArea(size, inset, settings, nearEdge)!;
+        assert.deepEqual(selected, { ...full, anchor: nearEdge });
+        assert.equal(selectGridArea(size, inset, settings, { x: 7, y: 50 }), undefined);
+    }
+});
+
+test('invalid or exterior selections do not produce a placement area', () => {
     const settings = grid({ 'rows-1': 0 });
-    assert.equal(selectGridArea(100, 0, defaultGrid, { x: 50, y: 50 }), undefined);
-    assert.equal(selectGridArea(100, 0, grid({}), { x: 50, y: 50 }), undefined);
     assert.equal(selectGridArea(100, 0, settings, { x: 0, y: 0 }), undefined);
     assert.equal(selectGridArea(100, 50, settings, { x: 50, y: 50 }), undefined);
     assert.equal(selectGridArea(100, -1, settings, { x: 50, y: 50 }), undefined);

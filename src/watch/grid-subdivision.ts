@@ -254,7 +254,7 @@ export function pruneGridSubdivisions(size: number, inset: number, grid: GridSet
 
 /** Re-select the region on its old side of each surviving guide after an edit. */
 export function refreshGridArea(size: number, inset: number, grid: GridSettings, area: GridArea): GridArea | undefined {
-    if (!grid.visible || !area.geometry || !area.subdivisionKey) return;
+    if (!area.geometry || !area.subdivisionKey) return;
     if (area.parentArea) {
         const previous = area.parentArea;
         const members = previous.members ?? [previous];
@@ -350,7 +350,7 @@ function restoreGridRectangle(size: number, inset: number, grid: GridSettings, p
 export function refreshGridAreaSelection(size: number, inset: number, grid: GridSettings, areas: readonly GridArea[],
     previousArea?: GridArea,
 ): GridArea[] | undefined {
-    if (!grid.visible || !areas.length) return;
+    if (!areas.length) return;
     const refreshed = areas.map((area) => refreshGridArea(size, inset, grid, area));
     if (refreshed.every((area, index) => area === areas[index])) return [...areas];
     const geometry = areas[0].geometry;

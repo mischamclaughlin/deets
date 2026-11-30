@@ -194,7 +194,7 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, sho
                     {current?.error ?? "Mapping watch pixels…"}
                 </span>
             )}
-            {grid?.visible && onChangeGrid && onSelectGridLine && (
+            {showAreas && grid && (grid.visible || onSelectGridArea) && onChangeGrid && onSelectGridLine && (
                 <GridOverlay key={`${size}-${scene.edgeInset ?? 0}`} size={size} inset={scene.edgeInset ?? 0}
                     grid={grid} mirror={mirrorGrid} selectedIds={selectedGridLineIds}
                     scene={scene} night={night} snapToElements={snapEnabled && snapGridToElements}
