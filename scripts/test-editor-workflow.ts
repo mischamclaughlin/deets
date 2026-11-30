@@ -156,6 +156,92 @@ try {
         const spacingFixture = { scene: { ...face, name: 'Spacing', elements: [100, 135, 200].map((x, index) => ({
             ...labelTemplate, id: `spacing-${index}`, text: 'A', x, y: 180, width: 20, height: 40, boxSizing: 'fixed' as const,
         })) }, grid: defaultGrid };
+        const movementIds = spacingFixture.scene.elements.map(element => element.id);
+        const movementLayer = (index: number) => `[data-layer-id="${movementIds[index]}"] .element-choice`;
+        const movementArea = (index: number) => `[data-element-id="${movementIds[index]}"]`;
+        const selectedLayers = "[...document.querySelectorAll('.element-choice[aria-pressed=true]')].map(button => button.closest('[data-layer-id]').dataset.layerId).sort()";
+        const canvasPositions = `[${movementIds.map((_, index) => `${query(movementArea(index) + ' rect')}?.getAttribute('x')`).join(', ')}]`;
+        const originalPositions = spacingFixture.scene.elements.map(element => element.x);
+        const assertCanvasOffset = (offset: number) => waitFor(`JSON.stringify(${canvasPositions}) === JSON.stringify(${JSON.stringify(originalPositions.map(x => String(x + offset)))})`);
+        const redoDisabled = query(label('Redo')) + ".getAttribute('aria-disabled') === 'true'";
+        const withOffset = (offset: number) => ({ ...spacingFixture.scene,
+            elements: spacingFixture.scene.elements.map(element => ({ ...element, x: element.x + offset })),
+        });
+        const mouse = (type: string, point: { x: number; y: number }, modifiers = 0) =>
+            cdp.request('Input.dispatchMouseEvent', { type, ...point, modifiers, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 }, session);
+        async function movementPoints(index: number, offset: number) {
+            const area = query(movementArea(index));
+            await waitFor(area);
+            const points = await evaluate(`(() => {
+                const rect = ${area}.querySelector('rect');
+                const x = rect.x.baseVal.value + rect.width.baseVal.value / 2;
+                const y = rect.y.baseVal.value + rect.height.baseVal.value / 2;
+                return [0, ${offset}].map(dx => {
+                    const point = new DOMPoint(x + dx, y).matrixTransform(rect.getScreenCTM());
+                    return { x: point.x, y: point.y };
+                });
+            })()`) as { x: number; y: number }[];
+            assert.equal(await evaluate(`document.elementFromPoint(${points[0].x}, ${points[0].y})?.closest('[data-element-id]')?.dataset.elementId`), movementIds[index]);
+            return points;
+        }
+
+        const pair = { id: 'pair', name: 'Pair', elementIds: movementIds.slice(0, 2) };
+        for (const selection of ['loose', 'grouped', 'locked']) {
+            const layout = selection === 'loose' ? undefined : {
+                groups: [pair],
+                lockedIds: selection === 'locked' ? [movementIds[2]] : [],
+            };
+            const fixture = { ...spacingFixture, layout };
+            await importFile('Movement.deets.json', Buffer.from(serialiseDesign(fixture)));
+            await assertCanvasOffset(0);
+            await click(movementLayer(0));
+            for (const index of [1, 2]) {
+                const [point] = await movementPoints(index, 0);
+                await mouse('mousePressed', point, 8);
+                await mouse('mouseReleased', point, 8);
+            }
+            assert.deepEqual(await evaluate(selectedLayers), movementIds);
+
+            const [start, end] = await movementPoints(0, 10);
+            const offset = selection === 'locked' ? 0 : 10;
+            await mouse('mousePressed', start);
+            assert.deepEqual(await evaluate(selectedLayers), movementIds);
+            await mouse('mouseMoved', end);
+            await assertCanvasOffset(offset);
+            await mouse('mouseReleased', end);
+            assert.deepEqual((await backup()).scene, withOffset(offset));
+            if (offset) await click(label('Undo'));
+            assert.deepEqual(await backup(), parseDesign(serialiseDesign(fixture)));
+            assert.equal(await evaluate(redoDisabled), !offset);
+
+            await assertCanvasOffset(0);
+            const [point] = await movementPoints(0, 0);
+            await mouse('mousePressed', point);
+            await mouse('mouseReleased', point);
+            assert.equal(await evaluate('document.activeElement?.dataset.elementId'), movementIds[0]);
+            await cdp.request('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', modifiers: 8 }, session);
+            await cdp.request('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', modifiers: 8 }, session);
+            assert.deepEqual(await evaluate(selectedLayers), movementIds);
+            assert.deepEqual((await backup()).scene, withOffset(offset));
+            if (offset) await click(label('Undo'));
+            assert.deepEqual(await backup(), parseDesign(serialiseDesign(fixture)));
+            assert.equal(await evaluate(redoDisabled), !offset);
+        }
+        await click(movementLayer(0));
+        assert.deepEqual(await evaluate(selectedLayers), [movementIds[0]]);
+        const singleX = '.element-box-fields label:first-child input';
+        await waitFor(query(singleX));
+        await evaluate(query(singleX) + '.focus()');
+        await fill(singleX, '123');
+        await cdp.request('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape' }, session);
+        assert.equal(await evaluate(query(singleX) + '.value'), String(originalPositions[0]));
+        assert.deepEqual(await evaluate(selectedLayers), [movementIds[0]]);
+        assert.equal(await evaluate(redoDisabled), true);
+        assert.deepEqual((await backup()).scene, spacingFixture.scene);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), parseDesign(serialiseDesign({ ...spacingFixture, layout: { groups: [pair], lockedIds: [] } })));
+        console.log('Verified loose and grouped canvas selections, locked moves, single-step Undo and geometry Escape cancellation.');
+
         await importFile('Spacing.deets.json', Buffer.from(serialiseDesign(spacingFixture)));
         await click('[data-layer-id="spacing-0"] .element-choice');
         await click('.elements-panel input[type=checkbox]');
@@ -453,14 +539,34 @@ try {
         assert.deepEqual(await backup(), unplacedRing);
         await click(label('Redo'));
         assert.deepEqual(await backup(), ringPlaced);
+        await selectGridArea(top.x, top.y);
+        await chooseOption(rows, '2');
+        await waitFor(`${previewCells}.length === 2`);
+        assert.deepEqual((await backup()).scene, ringPlaced.scene);
+        await chooseOption(rows, '1');
+        await waitFor(`${query(rows)}?.value === '1' && ${query(gap)}?.value === '0'`);
+        await selectGridArea(right.x, right.y);
+        assert.deepEqual(await evaluate(readPlacementBox), topBox);
+        assert.deepEqual(await backup(), ringPlaced);
+        const reopenedRing = { ...ringPlaced, scene: { ...ringPlaced.scene, name: 'Ring reset' } };
+        await save(reopenedRing.scene.name);
+        await click(label('Saved designs'));
+        await click(label('Open Ring reset'));
+        await waitFor(query('.watch-editor') + ".dataset.page==='editor'");
+        await selectGridArea(right.x, right.y);
+        assert.deepEqual(await evaluate(readPlacementBox), topBox);
+        await chooseOption(groupPicker, 'Activity');
+        await textButton('Place group');
+        await waitFor(byText('Place again'));
+        assert.deepEqual(await backup(), reopenedRing);
         const ringPrg = await download('.prg', () => click(label('Export Garmin')));
-        assert.deepEqual(await readPrgDesign(ringPrg.bytes), ringPlaced);
+        assert.deepEqual(await readPrgDesign(ringPrg.bytes), reopenedRing);
         const ringJson = await download('.deets.json', async () => {
             await click(label('Save design'));
             await textButton('Download editable design');
             await textButton('Cancel');
         });
-        assert.deepEqual(parseDesign(ringJson.bytes.toString()), ringPlaced);
+        assert.deepEqual(parseDesign(ringJson.bytes.toString()), reopenedRing);
         for (const file of [ringJson, ringPrg]) {
             await importFile(file.name, file.bytes);
             await selectGridArea(right.x, right.y);
@@ -469,7 +575,7 @@ try {
             await textButton('Place group');
             await waitFor(byText('Place again'));
             await repeatPlacement();
-            assert.deepEqual(await backup(), ringPlaced);
+            assert.deepEqual(await backup(), reopenedRing);
         }
         const positionedWithoutAnchor = { ...ringPlaced, grid: ringGrid };
         await importFile('Positioned ring.deets.json', Buffer.from(serialiseDesign(positionedWithoutAnchor)));
@@ -482,7 +588,7 @@ try {
         assert.deepEqual(await backup(), positionedWithoutAnchor);
         await openTrail();
         assert.deepEqual(await backup(), dirty);
-        console.log('Verified default ring placement, locked rejection, atomic Undo, anchor-only placement and stability after editable JSON and compiled Garmin re-import.');
+        console.log('Verified ring placement, locked rejection, atomic Undo and anchor stability after resetting rows, reopening and re-importing.');
 
         for (const selection of ['none', 'member', 'group']) {
             if (selection !== 'none') await click(row('label'));
