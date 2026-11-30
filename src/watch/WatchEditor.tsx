@@ -20,7 +20,6 @@ import { GuideLayers } from "./GuideLayers.tsx";
 import { SidebarViewFilter } from "./SidebarViewFilter.tsx";
 import { SidebarViewSection } from "./SidebarViewSection.tsx";
 import { LayersSection, type CollapsedLayers, type LayersView } from "./LayersSection.tsx";
-import { moveSceneElement } from "./snapping.ts";
 import { DividerPanel } from "./DividerPanel.tsx";
 import { DateDisplayPanel } from "./DateDisplayPanel.tsx";
 import { ClockDisplayPanel } from "./ClockDisplayPanel.tsx";
@@ -298,7 +297,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
             <WatchWorkspace
                 hidden={page !== "editor"}
                 scene={scene}
-                layout={selectedMovementLayout}
+                layout={layout}
                 editRevision={revision}
                 fileActions={<>
                     <DesignFileActions {...document} revision={revision} disabled={!fontsReady || !!fontError}
@@ -353,7 +352,8 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 onUndo={() => navigate("undo")}
                 onRedo={() => navigate("redo")}
                 onSelectElement={setSelectedId}
-                onMoveElement={fontsReady ? (id, desired) => setScene((current) => moveSceneElement(current, id, desired, { enabled: false, showGuideLines, grid, layout: selectedMovementLayout })) : undefined}
+                onMoveSelection={fontsReady ? (base, moved) => setDocument((current) =>
+                    current.scene === base && current.layout === layout ? { ...current, scene: moved } : current) : undefined}
             />
             {page === "designs" && <SavedDesignsPage onBack={() => returnToEditor("designs")}
                 onOpen={(document, id, token) => {

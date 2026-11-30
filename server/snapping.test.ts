@@ -399,3 +399,22 @@ test("linked members are excluded from snapping while external elements remain t
     const separate: Scene = { ...linked, elements: [{ ...value, moveTogether: false }, icon] };
     assert.equal(moveElement(separate, separate.elements[0], desired, elementSnaps).x, 181);
 });
+
+test("selection snapping excludes every moving layer and its linked parts", () => {
+    const value: SceneElement = { ...element, id: "value", source: "steps", moveTogether: true };
+    const icon: SceneElement = { ...element, id: "icon", source: "stepsIcon", activityId: value.id, x: 181, y: 140 };
+    const grouped = { ...element, id: "grouped", x: 182, y: 160 };
+    const loose = { ...element, id: "loose", x: 184, y: 220 };
+    const external = { ...neighbour, x: 190, y: 100 };
+    const selection: Scene = { ...scene, elements: [value, icon, grouped, loose, external] };
+    const options = { ...elementSnaps, selectedIds: [value.id, grouped.id, loose.id],
+        layout: { groups: [{ id: "pair", name: "Pair", elementIds: [value.id, grouped.id] }], lockedIds: [] } };
+    const moved = moveSceneElement(selection, value.id, { x: 186, y: 250 }, options);
+    assert.deepEqual(moved.elements, [
+        ...selection.elements.slice(0, 4).map((member) => ({ ...member, x: member.x + 10, y: member.y + 70 })),
+        external,
+    ]);
+    assert.equal(moveSceneElement(selection, value.id, { x: 186, y: 250 }, {
+        ...options, layout: { ...options.layout, lockedIds: [icon.id] },
+    }), selection);
+});

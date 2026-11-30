@@ -1,12 +1,13 @@
 import { devices, type Scene, type SceneElement } from "../../shared/scene.ts";
 import { gridLines, gridLineValues, gridRadii, type GridSettings } from "./grid.ts";
-import { linkedElementIds, type EditorLayout } from "./editor-layout.ts";
+import { linkedElementIds, selectedMovementIds, type EditorLayout } from "./editor-layout.ts";
 export { linkedElementIds } from "./editor-layout.ts";
 
 interface Point { x: number; y: number }
 export interface SnapOptions {
     enabled: boolean;
     layout?: EditorLayout;
+    selectedIds?: readonly string[];
     showGuideLines: boolean;
     snapToGrid?: boolean;
     snapToGuides?: boolean;
@@ -16,27 +17,37 @@ export interface SnapOptions {
     threshold?: number;
 }
 
-/** Apply a single bounded native-pixel translation to the selected activity. */
+function movementIds(scene: Scene, elementId: string, options: SnapOptions): Set<string> {
+    return options.selectedIds
+        ? selectedMovementIds(scene, options.selectedIds.includes(elementId) ? options.selectedIds : [elementId], options.layout)
+        : new Set(linkedElementIds(scene, elementId, options.layout));
+}
+
+/** Apply a single bounded native-pixel translation to the movement members. */
 export function moveSceneElement(scene: Scene, elementId: string, desired: Point, options: SnapOptions): Scene {
     const selected = scene.elements.find((element) => element.id === elementId);
     if (!selected) return scene;
-    const position = moveElement(scene, selected, desired, options);
+    const linked = movementIds(scene, elementId, options);
+    const position = resolvePosition(scene, selected, desired, options, linked);
     const dx = position.x - selected.x, dy = position.y - selected.y;
     if (!dx && !dy) return scene;
-    const linked = new Set(linkedElementIds(scene, elementId, options.layout));
     return { ...scene, elements: scene.elements.map((element) => linked.has(element.id)
         ? { ...element, x: element.x + dx, y: element.y + dy } : element) };
 }
 
 /** All geometry is in native pixels, independent of browser text and CSS. */
 export function moveElement(scene: Scene, element: SceneElement, desired: Point, options: SnapOptions): Point {
-    if (element.source === "secondsRing" || linkedElementIds(scene, element.id, options.layout).some((id) => options.layout?.lockedIds.includes(id))) return { x: element.x, y: element.y };
+    return resolvePosition(scene, element, desired, options, movementIds(scene, element.id, options));
+}
+
+function resolvePosition(scene: Scene, element: SceneElement, desired: Point, options: SnapOptions, linked: ReadonlySet<string>): Point {
+    const members = scene.elements.filter((item) => linked.has(item.id) && item.id !== element.id).concat(element);
+    if (members.some((member) => member.source === "secondsRing" || options.layout?.lockedIds.includes(member.id)))
+        return { x: element.x, y: element.y };
     const size = devices[scene.device];
     const centre = size / 2;
     const radius = centre - (scene.edgeInset ?? 0);
     const { width, height } = element;
-    const linked = new Set(linkedElementIds(scene, element.id, options.layout));
-    const members = scene.elements.filter((item) => linked.has(item.id) && item.id !== element.id).concat(element);
     const valid = (point: Point) => members.every((member) => {
         const x = point.x + member.x - element.x, y = point.y + member.y - element.y;
         if (x < 0 || y < 0 || x + member.width > size || y + member.height > size) return false;

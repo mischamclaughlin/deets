@@ -144,3 +144,9 @@ export function linkedElementIds(scene: Scene, elementId: string, layout?: Edito
     }
     return scene.elements.filter((element) => ids.has(element.id)).map((element) => element.id);
 }
+
+/** Include linked parts of every selected layer, with only fully selected named groups active. */
+export function selectedMovementIds(scene: Scene, ids: readonly string[], layout?: EditorLayout): Set<string> {
+    const movement = movementLayout(layout, ids);
+    return new Set(ids.flatMap((id) => linkedElementIds(scene, id, movement)));
+}
