@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { editGridLine, gridLines, moveGridLines, type GridLine, type GridSettings } from "./grid.ts";
 import { gridBoxOutline, mergeGridAreas } from "./grid-area-selection.ts";
-import { getGridSubdivision, gridSubdivisionCells, gridSubdivisionSeams, moveGridSubdivisionSeam, refreshGridAreaSelection,
+import { getGridSubdivision, gridSubdivisionAreas, gridSubdivisionCells, gridSubdivisionSeams, moveGridSubdivisionSeam, refreshGridAreaSelection,
     resizeGridSubdivision, setGridSubdivision, type GridSubdivision, type GridSubdivisionAxis } from "./grid-subdivision.ts";
 import { useGridAreaHover } from "./useGridAreaHover.ts";
 import { selectGridArea, type GridArea } from "./grid-area.ts";
@@ -51,6 +51,11 @@ function nativePoint(svg: SVGSVGElement, x: number, y: number) {
     return new DOMPoint(x, y).matrixTransform(transform.inverse());
 }
 
+function insideBox(area: GridArea, point: { x: number; y: number }): boolean {
+    const { x, y, width, height } = area.box;
+    return point.x >= x && point.y >= y && point.x < x + width && point.y < y + height;
+}
+
 const pointer = (event: ReactPointerEvent<SVGSVGElement>) => nativePoint(event.currentTarget, event.clientX, event.clientY);
 
 /** Editable annotations use native coordinates but never enter the exported scene. */
@@ -75,7 +80,24 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
         [placementArea, previewAreas]);
     const radius = size / 2 - inset;
     const clip = useId();
-    const { hoveredArea, hoverAt, clearHover } = useGridAreaHover({ size, inset, grid, scene, selectedArea, selectedAreas, enabled: !!onSelectArea });
+    const selectionLevels = useMemo(() => {
+        const levels: { area: GridArea; children: GridArea[] }[] = [];
+        for (let area = selectedArea; area; area = area.parentArea)
+            levels.push({ area, children: gridSubdivisionAreas(grid, area) });
+        return levels;
+    }, [grid, selectedArea]);
+    const parent = placementArea?.parentArea;
+    const parentCells = useMemo(() => parent ? gridSubdivisionAreas(preview ?? grid, parent) : [], [grid, parent, preview]);
+
+    function subdivisionAt(point: { x: number; y: number }): GridArea | undefined {
+        const level = selectionLevels.find(({ area }) => insideBox(area, point));
+        if (!level || (!level.children.length && !level.area.parentArea)) return;
+        return level.children.find((cell) => insideBox(cell, point)) ?? level.area;
+    }
+
+    const { hoveredArea, hoverAt, clearHover } = useGridAreaHover({
+        size, inset, grid, scene, selectedArea, selectedAreas, enabled: !!onSelectArea, subdivisionAt,
+    });
     const hover = hoveredArea?.path !== selectedArea?.path && !selectedAreas?.some((area) => (area.key ?? area.path) === (hoveredArea?.key ?? hoveredArea?.path)) ? hoveredArea : undefined;
     useEffect(() => {
         const svg = overlay.current;
@@ -202,12 +224,13 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
             const line = gridLines(size, inset, grid).find((item) => item.id === target?.dataset.gridId);
             if (!line) {
                 if (!onSelectArea) return;
-                const area = selectGridArea(size, inset, grid, start);
+                const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+                const area = (!additive ? subdivisionAt(start) : undefined) ?? selectGridArea(size, inset, grid, start);
                 if (!area) return;
                 event.preventDefault();
                 event.stopPropagation();
                 keyboardPoint.current = { grid, point: { x: start.x, y: start.y } };
-                onSelectArea(area, event.shiftKey || event.metaKey || event.ctrlKey);
+                onSelectArea(area, additive);
                 return;
             }
             event.preventDefault();
@@ -245,9 +268,13 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
                     : selectedAreas?.at(-1)?.anchor ?? selectedArea?.anchor ?? { x: size / 2, y: size / 2 };
                 const point = { x: anchor.x + (direction?.[0] ?? 0), y: anchor.y + (direction?.[1] ?? 0) };
                 if (direction) { keyboardPoint.current = { grid, point }; hoverAt(point); return; }
-                const area = selectGridArea(size, inset, grid, point);
-                if (area) { clearHover(); onSelectArea(area, event.shiftKey || event.metaKey || event.ctrlKey); }
+                const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+                const area = (!additive ? subdivisionAt(point) : undefined) ?? selectGridArea(size, inset, grid, point);
+                if (area) { clearHover(); onSelectArea(area, additive); }
             }} />}
+        {parentCells.length > 0 && <g className="grid-area-parent" aria-hidden="true">
+            {parentCells.map(({ subdivisionKey, box }) => <rect className="grid-area-parent-cell" key={subdivisionKey} {...box} />)}
+        </g>}
         {hover && <g className="grid-area-hover" clipPath={`url(#${clip})`} aria-hidden="true">
             <path d={hover.path} />
         </g>}

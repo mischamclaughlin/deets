@@ -150,7 +150,7 @@ export function mergeGridAreas(size: number, inset: number, areas: readonly Grid
             path: unique.map((area) => area.path).join(' '),
             bounds: { x: selectionLeft, y: selectionTop, width: selectionRight - selectionLeft, height: selectionBottom - selectionTop },
             pixels: unique.reduce((total, area) => total + area.pixels, 0),
-            straightBounds: rectangle, box, geometry: first, key, subdivisionKey, straightEdges: outerEdges,
+            straightBounds: rectangle, box, geometry: first, key, subdivisionKey, straightEdges: outerEdges, members: unique,
         } };
     }
     const box: GridAreaBox = { x: Math.ceil(left - epsilon), y: Math.ceil(top - epsilon),
@@ -161,5 +161,5 @@ export function mergeGridAreas(size: number, inset: number, areas: readonly Grid
     return { area: { anchor: { x: (left + right) / 2, y: (top + bottom) / 2 }, path, rectangle, box,
         bounds: { x: Math.floor(left), y: Math.floor(top), width: Math.ceil(right) - Math.floor(left), height: Math.ceil(bottom) - Math.floor(top) },
         pixels: (Math.ceil(right - .5) - Math.ceil(left - .5)) * (Math.ceil(bottom - .5) - Math.ceil(top - .5)),
-        geometry: first, key, subdivisionKey, straightEdges: outerEdges } };
+        geometry: first, key, subdivisionKey, straightEdges: outerEdges, members: unique } };
 }

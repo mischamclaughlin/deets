@@ -18,7 +18,11 @@ export interface GridArea {
     straightBounds?: GridAreaBox;
     /** Browser-only provenance and identity, independent of the click anchor. */
     geometry?: { size: number; inset: number; signature: string };
-    /** Signed logical edges, independent of guide position and the click point. */
+    /** The enclosing selection for a cell created by subdividing an area. */
+    parentArea?: GridArea;
+    /** The constituent guide areas when this selection combines a rectangle. */
+    members?: readonly GridArea[];
+    /** Logical guide edges and nested cell indices, independent of the click point. */
     subdivisionKey?: string;
     /** Preferred box centre in watch-relative coordinates from 0 to 1. */
     placementAnchor?: GridPlacementAnchor;

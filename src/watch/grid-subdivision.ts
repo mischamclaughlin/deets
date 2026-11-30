@@ -48,13 +48,33 @@ function validPlacementAnchor(point: unknown): point is GridPlacementAnchor {
     return typeof x === 'number' && x >= 0 && x <= 1 && typeof y === 'number' && y >= 0 && y <= 1;
 }
 
-function signedEdges(key: string): string[] {
-    const [list, component, ...rest] = key.split('~');
+function subdivisionReference(key: string) {
+    const [root, ...descendants] = key.split('/');
+    const [list, component, ...rest] = root.split('~');
     const edges = list ? list.split(',') : [];
     if (rest.length || !/^(0|[1-9]\d{0,5})$/.test(component ?? '') || edges.length > 560
         || edges.some((edge, index) => !signedEdgePattern.test(edge) || index > 0 && edges[index - 1] >= edge))
         throw new Error('This file contains an invalid grid area reference.');
-    return edges;
+    if (descendants.length > maxSavedSubdivisions) throw new Error('This file contains an invalid grid area reference.');
+    const levels = descendants.map((cell) => {
+        const match = /^([1-9]\d?)x([1-9]\d?):(0|[1-9]\d{0,3})$/.exec(cell);
+        const rows = Number(match?.[1]), columns = Number(match?.[2]), index = Number(match?.[3]);
+        if (rows > maxGridSubdivisionCount || columns > maxGridSubdivisionCount
+            || rows * columns < 2 || !wholeNumber(index, 0, rows * columns - 1))
+            throw new Error('This file contains an invalid grid area reference.');
+        return { cell, rows, columns };
+    });
+    return { root, edges, levels };
+}
+
+function validSubdivisionAncestors(reference: ReturnType<typeof subdivisionReference>, subdivisions: Record<string, GridSubdivision>): boolean {
+    let parentKey = reference.root;
+    for (const { cell, rows, columns } of reference.levels) {
+        const parent = subdivisions[parentKey];
+        if (parent?.rows !== rows || parent.columns !== columns) return false;
+        parentKey += '/' + cell;
+    }
+    return true;
 }
 
 export const gridAreaSubdivisionKey = (area: GridArea | undefined) => area?.subdivisionKey;
@@ -102,6 +122,27 @@ export function gridSubdivisionCells(box: GridAreaBox, subdivision: GridSubdivis
     });
 }
 
+/** Convert the saved geometry into selectable native-pixel regions. */
+export function gridSubdivisionAreas(grid: GridSettings, area: GridArea): GridArea[] {
+    const parentKey = area.subdivisionKey;
+    if (parentKey === undefined) return [];
+    const subdivision = getGridSubdivision(grid, area);
+    const { rows, columns } = subdivision;
+    if (rows * columns === 1) return [];
+
+    return gridSubdivisionCells(area.box, subdivision).map((box, index) => {
+        const { x, y, width, height } = box;
+        const subdivisionKey = `${parentKey}/${rows}x${columns}:${index}`;
+        return {
+            anchor: { x: x + width / 2, y: y + height / 2 },
+            path: `M${x} ${y}h${width}v${height}h${-width}Z`,
+            bounds: box, box, rectangle: box, coverage: [box],
+            pixels: width * height, geometry: area.geometry,
+            parentArea: area, subdivisionKey, key: subdivisionKey,
+        };
+    });
+}
+
 /** Each handle tracks the centre of the gap between the adjoining cells. */
 export function gridSubdivisionSeams(box: GridAreaBox, subdivision: GridSubdivision, axis: GridSubdivisionAxis): number[] {
     const geometry = subdivisionAxes(box, subdivision)?.[axis];
@@ -145,7 +186,8 @@ function sameSeams(left: number[] | undefined, right: number[] | undefined): boo
 
 export function setGridSubdivision(grid: GridSettings, area: GridArea, subdivision: GridSubdivision): GridSettings {
     const key = gridAreaSubdivisionKey(area);
-    if (key === undefined) throw new Error('Select a valid grid area.');
+    if (key === undefined || !validSubdivisionAncestors(subdivisionReference(key), grid.subdivisions ?? {}))
+        throw new Error('Select a valid grid area.');
     if (!validateSubdivision(subdivision)) throw new Error('Choose valid whole-pixel rows, columns and gap.');
     const current = getGridSubdivision(grid, area);
     const { rows, columns, gap, rowSeams, columnSeams } = subdivision;
@@ -167,8 +209,13 @@ export function rememberGridPlacementAnchor(grid: GridSettings, area: GridArea):
 function writeGridSubdivision(grid: GridSettings, key: string, subdivision: GridSubdivision | undefined): GridSettings {
     const { subdivisions, ...settings } = grid;
     const next = { ...subdivisions };
+    const previous = next[key];
     if (subdivision) next[key] = subdivision;
     else delete next[key];
+    if (previous && (previous.rows !== subdivision?.rows || previous.columns !== subdivision?.columns)) {
+        const subtree = key + '/';
+        for (const child of Object.keys(next)) if (child.startsWith(subtree)) delete next[child];
+    }
     if (Object.keys(next).length > maxSavedSubdivisions) throw new Error('Too many saved subdivisions. Reset another area to 1 × 1 with a 0 px gap.');
     return Object.keys(next).length ? { ...settings, subdivisions: next } : settings;
 }
@@ -178,19 +225,26 @@ export function validateGridSubdivisions(value: unknown): void {
     if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('This file contains invalid grid subdivisions.');
     const entries = Object.entries(value);
     if (entries.length > maxSavedSubdivisions) throw new Error('This file contains too many grid subdivisions.');
-    for (const [key, subdivision] of entries) {
-        signedEdges(key);
+    for (const [, subdivision] of entries) {
         if (!validateSubdivision(subdivision)) throw new Error('This file contains invalid grid subdivisions.');
+    }
+    for (const [key] of entries) {
+        if (!validSubdivisionAncestors(subdivisionReference(key), value as Record<string, GridSubdivision>))
+            throw new Error('This file contains an invalid grid area reference.');
     }
 }
 
 /** Keeping the same guide IDs lets resize and movement preserve subdivision settings. */
 export function pruneGridSubdivisions(size: number, inset: number, grid: GridSettings): GridSettings {
-    if (!grid.subdivisions) return grid;
+    const { subdivisions } = grid;
+    if (!subdivisions) return grid;
     const guides = new Set(gridAreaBoundaries(size, inset, { ...grid, visible: true })
         .flatMap((edge) => [signedGridBoundaryId(edge, false), signedGridBoundaryId(edge, true)]));
-    const entries = Object.entries(grid.subdivisions);
-    const retained = entries.filter(([key]) => signedEdges(key).every((edge) => guides.has(edge)));
+    const entries = Object.entries(subdivisions);
+    const retained = entries.filter(([key]) => {
+        const reference = subdivisionReference(key);
+        return reference.edges.every((edge) => guides.has(edge)) && validSubdivisionAncestors(reference, subdivisions);
+    });
     if (retained.length === entries.length) return grid;
     if (retained.length) return { ...grid, subdivisions: Object.fromEntries(retained) };
     const settings = { ...grid };
@@ -201,13 +255,26 @@ export function pruneGridSubdivisions(size: number, inset: number, grid: GridSet
 /** Re-select the region on its old side of each surviving guide after an edit. */
 export function refreshGridArea(size: number, inset: number, grid: GridSettings, area: GridArea): GridArea | undefined {
     if (!grid.visible || !area.geometry || !area.subdivisionKey) return;
+    if (area.parentArea) {
+        const previous = area.parentArea;
+        const members = previous.members ?? [previous];
+        const refreshed = refreshGridAreaSelection(size, inset, grid, members, previous);
+        if (!refreshed) return;
+        const parent = refreshed.length === members.length && refreshed.every((member, index) => member === members[index])
+            ? previous : mergeGridAreas(size, inset, refreshed).area;
+        if (!parent || parent.subdivisionKey !== previous.subdivisionKey) return;
+        const cell = gridSubdivisionAreas(grid, parent).find((item) => item.subdivisionKey === area.subdivisionKey);
+        if (cell && parent === previous && cell.box.x === area.box.x && cell.box.y === area.box.y
+            && cell.box.width === area.box.width && cell.box.height === area.box.height) return area;
+        return cell;
+    }
     const boundaries = gridAreaBoundaries(size, inset, grid);
     const preferred = grid.subdivisions?.[area.subdivisionKey]?.placementAnchor;
     if (area.geometry.size === size && area.geometry.inset === inset && area.geometry.signature === gridAreaSignature(boundaries)
         && (!preferred || area.placementAnchor?.x === preferred.x && area.placementAnchor.y === preferred.y)) return area;
     const byId = new Map(boundaries.flatMap((boundary) =>
         [false, true].map((positive) => [signedGridBoundaryId(boundary, positive), boundary] as const)));
-    const keyEdges = signedEdges(area.subdivisionKey);
+    const keyEdges = subdivisionReference(area.subdivisionKey).edges;
     const edges = keyEdges.flatMap((edge) => {
         const boundary = byId.get(edge);
         return boundary ? [{ boundary, sign: edge.endsWith('+') ? 1 : -1 }] : [];

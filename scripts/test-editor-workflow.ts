@@ -666,6 +666,94 @@ try {
         assert.deepEqual(await backup(), beforeSubdivisionDrag);
         console.log('Verified wheel subdivision counts, draggable seams, uniform gaps and atomic Undo.');
 
+        async function clickSubdivisionCell(index: number) {
+            await waitFor(`${previewCells}[${index}]`);
+            const point = await evaluate(`(() => {
+                const cell = ${previewCells}[${index}];
+                const centre = new DOMPoint(cell.x.baseVal.value + cell.width.baseVal.value / 2,
+                    cell.y.baseVal.value + cell.height.baseVal.value / 2).matrixTransform(cell.getScreenCTM());
+                return { x: centre.x, y: centre.y };
+            })()`) as { x: number; y: number };
+            await cdp.request('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point }, session);
+            await mouse('mousePressed', point);
+            await mouse('mouseReleased', point);
+            await waitFor(byText('Select parent area'));
+        }
+        const cellBox = originalCells[0];
+        const expectSelectedCell = (expectedBox = cellBox) =>
+            waitFor(`JSON.stringify(${readPlacementBox}) === ${JSON.stringify(JSON.stringify(expectedBox.map(String)))}`);
+        await clickSubdivisionCell(0);
+        await expectSelectedCell();
+        await waitFor(`${query(rows)}?.value === '1' && ${query(columns)}?.value === '1' &&
+            ${query(groupPicker)} && ${byText('Add from library')} && ${byText('Fill area')}`);
+        await chooseOption(rows, '2');
+        await waitFor(`${previewCells}.length === 2`);
+        const beforeCellPlacement = await backup();
+        assert.deepEqual(beforeCellPlacement.scene, beforeSubdivisionDrag.scene);
+        assert.notDeepEqual(beforeCellPlacement.grid, beforeSubdivisionDrag.grid);
+        await textButton('Select parent area');
+        await waitForCounts(3, 3);
+        assert.deepEqual(await evaluate(readPlacementBox), box);
+        await save('Nested cells');
+
+        async function openNestedCell() {
+            await click(label('Saved designs'));
+            await click(label('Open Nested cells'));
+            await waitFor(query('.watch-editor') + ".dataset.page==='editor'");
+            await selectGridArea(centre + 1, centre);
+            await waitForCounts(3, 3);
+            await clickSubdivisionCell(0);
+            await expectSelectedCell();
+            await waitForCounts(2, 1);
+        }
+        await openNestedCell();
+        const cellBaseline = await backup();
+        assert.deepEqual(cellBaseline.grid, beforeCellPlacement.grid);
+        assert.deepEqual(cellBaseline.scene, { ...beforeCellPlacement.scene, name: 'Nested cells' });
+        const nestedBox = (await evaluate(readCells) as string[][])[0].map(Number);
+        await clickSubdivisionCell(0);
+        await expectSelectedCell(nestedBox);
+        await textButton('Add from library');
+        await fill('.element-picker input[type="search"]', 'divider');
+        await click('.element-picker ' + label('Add divider'));
+        await waitFor("!document.querySelector('.element-picker[open]')");
+        const withDivider = await backup();
+        const divider = withDivider.scene.elements.find(element => element.source === 'divider' &&
+            !cellBaseline.scene.elements.some(previous => previous.id === element.id));
+        assert.ok(divider, 'The library must add a divider to the selected cell');
+        assert.deepEqual([divider.x, divider.y, divider.width, divider.height], nestedBox);
+        assert.deepEqual(withDivider.grid, cellBaseline.grid);
+        assert.deepEqual(withDivider.scene.elements.filter(element => element.id !== divider.id), cellBaseline.scene.elements);
+        await selectGridArea(centre + 1, centre);
+        await waitForCounts(3, 3);
+        await clickSubdivisionCell(1);
+        await expectSelectedCell(originalCells[1]);
+        const dividerOption = await evaluate(query(`${groupPicker} option[value="element:${divider.id}"]`) + '?.textContent') as string;
+        await chooseOption(groupPicker, dividerOption);
+        await textButton('Place element');
+        await waitFor(`!${query('.grid-area-panel')}`);
+        const repositionedDivider = (await backup()).scene.elements.find(element => element.id === divider.id);
+        assert.ok(repositionedDivider);
+        assert.deepEqual([repositionedDivider.x, repositionedDivider.y, repositionedDivider.width, repositionedDivider.height], originalCells[1]);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), withDivider);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), cellBaseline);
+
+        await openNestedCell();
+        await textButton('Fill area');
+        await waitFor(`!${query('.grid-area-panel')}`);
+        const withFill = await backup();
+        const cellFill = withFill.scene.elements.find(element => element.source === 'areaFill' &&
+            !cellBaseline.scene.elements.some(previous => previous.id === element.id));
+        assert.ok(cellFill, 'Fill area must add a fill to the selected cell');
+        assert.deepEqual([cellFill.x, cellFill.y, cellFill.width, cellFill.height], cellBox);
+        assert.deepEqual(withFill.grid, cellBaseline.grid);
+        assert.deepEqual(withFill.scene.elements.filter(element => element.id !== cellFill.id), cellBaseline.scene.elements);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), cellBaseline);
+        console.log('Verified selecting subdivision cells, parent navigation, saved nested settings, adding and placing elements, filling cells, and Undo.');
+
         const ringGrid = { ...defaultGrid, visible: true, edits: { 'rings-1': .5 } };
         const unplacedRing = { ...dirty, grid: ringGrid };
         await importFile('Ring.deets.json', Buffer.from(serialiseDesign(unplacedRing)));

@@ -226,7 +226,8 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const selectedGridAreas = gridSelectionEnabled && grid.visible ? gridAreaSelection?.areas : undefined;
     const areaCollection = useMemo(() => mergeGridAreas(size, inset, selectedGridAreas ?? []), [size, inset, selectedGridAreas]);
     function selectGridArea(area: GridArea, additive = false) {
-        const areas = toggleGridArea(selectedGridAreas ?? [], area, additive);
+        const areas = additive && !area.parentArea && !selectedGridAreas?.some((item) => item.parentArea)
+            ? toggleGridArea(selectedGridAreas ?? [], area, true) : [...(area.members ?? [area])];
         if (areas.length) setInspectorView((view) => view === "group" ? "selection" : view);
         setSelectedId(undefined);
         setGridAreaSelection(areas.length ? { areas, grid, documentId, size, inset } : undefined);
@@ -234,8 +235,9 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const selectedGridLines = gridSelectionEnabled && grid.visible ? selectedGridLineIds.filter((id) => guideIds.has(id)) : [];
     const selectionTab = selectedGridLines.length ? "Selected grid lines" : selectedGridAreas?.length ? "Selected area"
         : selectedIds.length === 1 ? "Selected element" : "Selected elements";
-    const areaSelectionTip = selectedGridAreas?.length
-        ? "Shift-click neighbouring areas to combine them. Shift-click again to remove an area." : undefined;
+    const areaSelectionTip = areaCollection.area?.parentArea
+        ? "Select a subdivision cell to edit it. Use Select parent area to go back."
+        : selectedGridAreas?.length ? "Click a subdivision cell to edit it. Shift-click neighbouring grid areas to combine them." : undefined;
     const draftRecovery = useDraftRecovery({
         document, savedDesignId, savedRevision, dirty: hasUnsavedChanges, ready: fontsReady && !fontError, revision, open: page === "drafts",
         onRestore: (recovered) => {
@@ -521,7 +523,11 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             </div>}
                             {selectedIds.length > 1 && <BatchBoxPanel layout={layout} key={`box-${editKey}`} scene={scene} ids={selectedIds} onDocumentChange={setDocument} />}
                             {!!selectedGridAreas?.length && <GridAreaPanel layout={layout} scene={scene} grid={grid} onGridChange={setGrid} revision={revision} area={areaCollection.area} areas={selectedGridAreas}
-                                selectionError={areaCollection.error} onDocumentChange={setDocument} onSelect={setSelectedId} />}
+                                selectionError={areaCollection.error} onDocumentChange={setDocument} onSelect={setSelectedId}
+                                onSelectParent={areaCollection.area?.parentArea ? () => {
+                                    const parent = areaCollection.area?.parentArea;
+                                    if (parent) selectGridArea(parent);
+                                } : undefined} />}
                             {selectedGridLines.length > 0 && <GridLinePanel key={selectedGridLines.join("|")} size={size} inset={inset} grid={grid}
                                 selectedIds={selectedGridLines} onChange={setGrid} onSelect={setSelectedGridLines} onDelete={() => setSelectedGridLineId(undefined)} />}
                             {primary && <ActivitySettingsPanel key={`activity-${editKey}`} layout={layout} scene={scene} elementId={primary.id}
