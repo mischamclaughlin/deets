@@ -5,7 +5,8 @@ import { parseDesign, serialiseDesign } from '../src/watch/design-file.ts';
 import { createEditorState, reduceEditor } from '../src/watch/editor-document.ts';
 import { mergeGridAreas } from '../src/watch/grid-area-selection.ts';
 import { selectGridArea } from '../src/watch/grid-area.ts';
-import { getGridSubdivision, gridAreaSubdivisionKey, gridSubdivisionCells, refreshGridArea, refreshGridAreaSelection, setGridSubdivision } from '../src/watch/grid-subdivision.ts';
+import { getGridSubdivision, gridAreaSubdivisionKey, gridSubdivisionCells, refreshGridArea, refreshGridAreaSelection,
+    rememberGridPlacementAnchor, setGridSubdivision } from '../src/watch/grid-subdivision.ts';
 import { defaultGrid, editGridLine, setGridLineGaps, setGridLineMirrors, type GridSettings } from '../src/watch/grid.ts';
 import { scene } from '../src/watch/scene.ts';
 
@@ -162,6 +163,28 @@ test('an annulus reuses the configured placement box from another side and after
     assert.deepEqual(reselected.box, top.box);
     assert.deepEqual(gridSubdivisionCells(reselected.box, getGridSubdivision(reopened.grid, reselected)),
         gridSubdivisionCells(top.box, subdivision));
+});
+
+test('a placement anchor persists at default subdivision settings without changing the cell', () => {
+    const ringGrid = { ...defaultGrid, visible: true, edits: { 'rings-1': .6 } };
+    const legacy = parseDesign(serialiseDesign({ scene, grid: ringGrid }));
+    const topPoint = { x: centre, y: centre - radius * .8 };
+    const rightPoint = { x: centre + radius * .8, y: centre };
+    const top = selectGridArea(size, inset, legacy.grid, topPoint)!;
+    const right = selectGridArea(size, inset, legacy.grid, rightPoint)!;
+    assert.equal(legacy.grid.subdivisions, undefined);
+    assert.notDeepEqual(top.box, right.box);
+
+    const anchored = rememberGridPlacementAnchor(legacy.grid, top);
+    assert.ok(top.placementAnchor);
+    assert.deepEqual(getGridSubdivision(anchored, top), { rows: 1, columns: 1, gap: 0, placementAnchor: top.placementAnchor });
+    assert.equal(rememberGridPlacementAnchor(anchored, right), anchored);
+    assert.equal(legacy.grid.subdivisions, undefined);
+
+    const reopened = parseDesign(serialiseDesign({ scene, grid: anchored }));
+    const reselected = selectGridArea(size, inset, reopened.grid, rightPoint)!;
+    assert.deepEqual(reselected.box, top.box);
+    assert.deepEqual(gridSubdivisionCells(reselected.box, getGridSubdivision(reopened.grid, reselected)), [top.box]);
 });
 
 test('a straight seam preserves the placement target of a cell clipped by the watch circle', () => {

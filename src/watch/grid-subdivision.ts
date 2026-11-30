@@ -69,14 +69,24 @@ export function setGridSubdivision(grid: GridSettings, area: GridArea, subdivisi
     if (!validateSubdivision(subdivision)) throw new Error('Choose valid whole-pixel rows, columns and gap.');
     const current = getGridSubdivision(grid, area);
     if (current.rows === subdivision.rows && current.columns === subdivision.columns && current.gap === subdivision.gap) return grid;
+    const { rows, columns, gap } = subdivision;
+    const placementAnchor = current.placementAnchor ?? area.placementAnchor;
+    return writeGridSubdivision(grid, key, rows === 1 && columns === 1 && !gap ? undefined
+        : { rows, columns, gap, ...(placementAnchor ? { placementAnchor } : {}) });
+}
+
+export function rememberGridPlacementAnchor(grid: GridSettings, area: GridArea): GridSettings {
+    const key = gridAreaSubdivisionKey(area);
+    const current = getGridSubdivision(grid, area);
+    if (key === undefined || !area.placementAnchor || current.placementAnchor) return grid;
+    return writeGridSubdivision(grid, key, { ...current, placementAnchor: area.placementAnchor });
+}
+
+function writeGridSubdivision(grid: GridSettings, key: string, subdivision: GridSubdivision | undefined): GridSettings {
     const { subdivisions, ...settings } = grid;
     const next = { ...subdivisions };
-    const { rows, columns, gap } = subdivision;
-    if (rows === 1 && columns === 1 && !gap) delete next[key];
-    else {
-        const placementAnchor = current.placementAnchor ?? area.placementAnchor;
-        next[key] = { rows, columns, gap, ...(placementAnchor ? { placementAnchor } : {}) };
-    }
+    if (subdivision) next[key] = subdivision;
+    else delete next[key];
     if (Object.keys(next).length > maxSavedSubdivisions) throw new Error('Too many saved subdivisions. Reset another area to 1 × 1 with a 0 px gap.');
     return Object.keys(next).length ? { ...settings, subdivisions: next } : settings;
 }

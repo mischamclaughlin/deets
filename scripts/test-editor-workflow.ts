@@ -426,21 +426,32 @@ try {
         console.log('Verified dragging through and back out of a selected 2 × 3 area keeps its outer box, gap and Place again target.');
 
         const ringGrid = { ...defaultGrid, visible: true, edits: { 'rings-1': .5 } };
-        await importFile('Ring.deets.json', Buffer.from(serialiseDesign({ ...dirty, grid: ringGrid })));
+        const unplacedRing = { ...dirty, grid: ringGrid };
+        await importFile('Ring.deets.json', Buffer.from(serialiseDesign(unplacedRing)));
         const top = { x: centre, y: centre - .8 * radius };
         const right = { x: centre + .8 * radius, y: centre };
         await selectGridArea(top.x, top.y);
         const topBox = await evaluate(readPlacementBox);
-        await chooseOption(rows, '2');
+        await waitFor(`${query(rows)}?.value === '1' && ${query(columns)}?.value === '1' && ${query(gap)}?.value === '0'`);
+        await chooseOption(groupPicker, 'Clock');
+        await textButton('Place group');
+        await waitFor(`${query('.grid-area-panel [role=alert]')}?.textContent.includes('Unlock every group member')`);
+        assert.deepEqual(await backup(), unplacedRing);
         await chooseOption(groupPicker, 'Activity');
         await textButton('Place group');
         await waitFor(byText('Place again'));
         const ringPlaced = await backup();
         assertPairMoved(dirty.scene, ringPlaced.scene);
-        assert.ok(Object.values(ringPlaced.grid.subdivisions ?? {})[0]?.placementAnchor);
+        const [savedRing] = Object.values(ringPlaced.grid.subdivisions ?? {});
+        assert.ok(savedRing?.placementAnchor);
+        assert.deepEqual(savedRing, { rows: 1, columns: 1, gap: 0, placementAnchor: savedRing.placementAnchor });
         await selectGridArea(right.x, right.y);
         assert.deepEqual(await evaluate(readPlacementBox), topBox);
         await repeatPlacement();
+        assert.deepEqual(await backup(), ringPlaced);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), unplacedRing);
+        await click(label('Redo'));
         assert.deepEqual(await backup(), ringPlaced);
         const ringPrg = await download('.prg', () => click(label('Export Garmin')));
         assert.deepEqual(await readPrgDesign(ringPrg.bytes), ringPlaced);
@@ -460,9 +471,18 @@ try {
             await repeatPlacement();
             assert.deepEqual(await backup(), ringPlaced);
         }
+        const positionedWithoutAnchor = { ...ringPlaced, grid: ringGrid };
+        await importFile('Positioned ring.deets.json', Buffer.from(serialiseDesign(positionedWithoutAnchor)));
+        await selectGridArea(top.x, top.y);
+        await chooseOption(groupPicker, 'Activity');
+        await textButton('Place group');
+        await waitFor(byText('Place again'));
+        assert.deepEqual(await backup(), ringPlaced);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), positionedWithoutAnchor);
         await openTrail();
         assert.deepEqual(await backup(), dirty);
-        console.log('Verified ring placement from a different side after editable JSON and compiled Garmin re-import.');
+        console.log('Verified default ring placement, locked rejection, atomic Undo, anchor-only placement and stability after editable JSON and compiled Garmin re-import.');
 
         for (const selection of ['none', 'member', 'group']) {
             if (selection !== 'none') await click(row('label'));

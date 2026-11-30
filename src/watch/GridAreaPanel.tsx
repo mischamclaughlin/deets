@@ -10,7 +10,8 @@ import { ColourInput } from "./ColourInput.tsx";
 import { fillGridArea } from "./grid-area-fill.ts";
 import type { LibrarySource } from "./library-catalogue.ts";
 import type { GridSettings } from "./grid.ts";
-import { getGridSubdivision, gridAreaSubdivisionKey, gridSubdivisionCells, maxGridSubdivisionCount, maxGridSubdivisionGap, setGridSubdivision, type GridSubdivision } from "./grid-subdivision.ts";
+import { getGridSubdivision, gridAreaSubdivisionKey, gridSubdivisionCells, maxGridSubdivisionCount, maxGridSubdivisionGap,
+    rememberGridPlacementAnchor, setGridSubdivision, type GridSubdivision } from "./grid-subdivision.ts";
 import { SliderValue } from "./SliderValue.tsx";
 import { SpacingControls } from "./SpacingControls.tsx";
 import type { SpacingMode } from "./layout-geometry.ts";
@@ -78,7 +79,8 @@ export function GridAreaPanel({ scene, layout, grid, revision, area, areas, sele
         setAdding(undefined);
         setPending(undefined);
     }
-    async function validateEdit(action: "fill" | "place", edit: (signal: AbortSignal) => Promise<{ next: Scene; id?: string }>, source?: LibrarySource) {
+    async function validateEdit(action: "fill" | "place",
+        edit: (signal: AbortSignal) => Promise<{ next: Scene; nextGrid?: GridSettings; id?: string }>, source?: LibrarySource) {
         if (request.current) return;
         const controller = new AbortController();
         request.current = controller;
@@ -86,19 +88,19 @@ export function GridAreaPanel({ scene, layout, grid, revision, area, areas, sele
         setAdding(source);
         setError(undefined);
         try {
-            const { next, id } = await edit(controller.signal);
+            const { next, nextGrid = grid, id } = await edit(controller.signal);
             const placed = next === scene ? scene : (await mapWatch(next, false, controller.signal)).scene;
             if (controller.signal.aborted) return;
             const current = latest.current;
             if (current.scene !== scene || current.areas !== areas || current.layout !== layout ||
                 current.grid !== grid || current.revision !== revision)
                 throw new Error("The canvas or grid area changed. Try placing it again.");
-            if (placed !== scene) {
+            if (placed !== scene || nextGrid !== grid) {
                 let accepted = false;
                 onDocumentChange((document) => {
                     if (document.scene !== scene || document.grid !== grid || document.layout !== layout) return document;
                     accepted = true;
-                    return { ...document, scene: placed };
+                    return { ...document, scene: placed, grid: nextGrid };
                 });
                 if (!accepted) throw new Error("The canvas or grid area changed. Try placing it again.");
             }
@@ -123,7 +125,8 @@ export function GridAreaPanel({ scene, layout, grid, revision, area, areas, sele
                 const placement: GroupAreaPlacement = mode === "keep" ? { mode }
                     : mode === "cells" ? { mode, cells }
                     : { mode, spacing, gap: subdivision?.gap ?? 0 };
-                return { next: placeGroupInArea(scene, layout, group.id, area.box, placement) };
+                const next = placeGroupInArea(scene, layout, group.id, area.box, placement);
+                return { next, nextGrid: rememberGridPlacementAnchor(grid, area) };
             }
             const next = source ? (await addElement(scene, source, signal, options)).scene : scene;
             const ids = source ? next.elements.filter((item) => !scene.elements.some((element) => element.id === item.id)).map((item) => item.id)
