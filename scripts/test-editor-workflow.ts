@@ -289,6 +289,8 @@ try {
             ...spacingFixture.scene.elements.slice(0, 2).map((element, index) => ({
                 ...element, text: index ? 'B' : 'A', colour: index ? 0x0000ff : 0xff0000,
                 nightColour: index ? 0xffffff : 0x000000,
+                align: index ? 'left' as const : 'right' as const,
+                verticalAlign: index ? 'top' as const : 'bottom' as const,
             })),
             independentIcon,
         ] };
@@ -313,6 +315,23 @@ try {
         assert.ok(await evaluate(query('.arrange-panel [role=group][aria-label=Align]') + ' !== null'));
 
         const inspectorBaseline = await backup();
+        const alignmentSummary = `[...document.querySelectorAll('#inspector-selection summary')].find(item => item.textContent.trim() === 'Alignment')`;
+        await evaluate(`if (!(${alignmentSummary}).parentElement.open) (${alignmentSummary}).click()`);
+        const alignment = query('#inspector-selection .text-alignment-controls');
+        await waitFor(alignment);
+        assert.equal(await evaluate(`${alignment}.querySelectorAll('button[aria-pressed="true"]').length`), 0);
+        await clickElement(byText('Centre', alignment));
+        await clickElement(byText('Middle', alignment));
+        await waitFor(`(${byText('Centre', alignment)}).getAttribute('aria-pressed') === 'true' &&
+            (${byText('Middle', alignment)}).getAttribute('aria-pressed') === 'true'`);
+        assert.deepEqual((await backup()).scene.elements, inspectorBaseline.scene.elements.map((element, index) =>
+            index < 2 ? { ...element, align: 'centre', verticalAlign: 'middle' } : element));
+        await click(label('Undo'));
+        assert.deepEqual((await backup()).scene.elements, inspectorBaseline.scene.elements.map((element, index) =>
+            index < 2 ? { ...element, align: 'centre' } : element));
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+        console.log('Verified mixed text alignment and atomic horizontal and vertical changes for selected layers.');
         await fill(textValue, 'Shared');
         await textButton('Apply text');
         await waitFor(query(textValue) + ".value === 'Shared' && !" + query(textValue) + '.placeholder');

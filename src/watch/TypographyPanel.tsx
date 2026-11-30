@@ -144,9 +144,9 @@ export function TypographyPanel({ scene, elementId, elementIds, onSceneChange, u
     }
 
     return <>
-        {!elementIds && <SettingsGroup title="Alignment" {...sections.alignment}>
-            <TextAlignmentControls scene={scene} elementId={elementId} onSceneChange={onSceneChange} />
-        </SettingsGroup>}
+        <SettingsGroup title="Alignment" {...sections.alignment}>
+            <TextAlignmentControls scene={scene} elementIds={elementIds ?? [elementId]} onSceneChange={onSceneChange} />
+        </SettingsGroup>
         <SettingsGroup title="Font" {...sections.font}>
             {presets.length > 0 && <label className="font-choice">
                 Text preset
