@@ -15,17 +15,16 @@ interface Props {
 export function ClockDisplayPanel({ scene, elementId, elementIds, onSceneChange }: Props) {
     const selected = scene.elements.filter((element) => elementIds?.includes(element.id) ?? element.id === elementId);
     const allSelected = selected.length > 0;
+    const multiple = selected.length > 1;
     const hasSeconds = allSelected && selected.every((element) => element.source === "timeSeconds");
     const hasSecondsDisplay = allSelected && selected.every((element) => element.source === "seconds" || element.source === "secondsRing");
     const hasTickGeometry = allSelected && selected.every((element) => element.source === "secondsRing");
     const secondsSize = selected[0]?.secondsSize ?? "full";
     const commonSize = selected.every((element) => (element.secondsSize ?? "full") === secondsSize) ? secondsSize : "";
-    const source = selected[0]?.source;
-    const commonSource = selected.every((element) => element.source === source) ? source : "";
     const [requested, setRequested] = useState<ClockSource>();
     const [requestedSecondsSize, setRequestedSecondsSize] = useState<"full" | "half">();
     const [error, setError] = useState<string>();
-    const modeIsSelected = (mode: ClockSource) => allSelected && selected.every((element) => {
+    const modeIsSelected = (mode: ClockSource) => selected.some((element) => {
         const current = requested ?? element.source;
         return current === mode || (mode === "seconds" && current === "secondsRing");
     });
@@ -68,9 +67,9 @@ export function ClockDisplayPanel({ scene, elementId, elementIds, onSceneChange 
 
     return (
         <SettingsGroup title="Time">
-            <div className="clock-modes time-modes" role="group" aria-label="Time display">
+            <div className="clock-modes time-modes" role="group" aria-label="Time display" aria-disabled={multiple || undefined}>
                 {clockModes.map((mode) => (
-                    <button key={mode.source} type="button" aria-label={mode.name} disabled={requestedSecondsSize !== undefined}
+                    <button key={mode.source} type="button" aria-label={mode.name} disabled={multiple || requestedSecondsSize !== undefined}
                         aria-pressed={modeIsSelected(mode.source)}
                         onClick={() => {
                             if (modeIsSelected(mode.source)) return;
@@ -96,15 +95,20 @@ export function ClockDisplayPanel({ scene, elementId, elementIds, onSceneChange 
                     </select>
                 </label>
             )}
-            {hasSecondsDisplay && (
+            {hasSecondsDisplay && multiple && (
+                <div className="clock-modes" role="group" aria-label="Seconds display" aria-disabled="true">
+                    <button type="button" disabled aria-pressed={selected.some((element) => element.source === "seconds")}>Digits</button>
+                    <button type="button" disabled aria-pressed={selected.some((element) => element.source === "secondsRing")}>Outer ring</button>
+                </div>
+            )}
+            {hasSecondsDisplay && !multiple && (
                 <label className="font-choice">
                     Seconds display
-                    <select value={requested ?? commonSource} disabled={requested !== undefined}
+                    <select value={requested ?? selected[0]?.source} disabled={requested !== undefined}
                         onChange={(event) => {
                             setError(undefined);
                             setRequested(event.target.value as "seconds" | "secondsRing");
                         }}>
-                        {!commonSource && <option value="" disabled>Mixed</option>}
                         <option value="seconds">Digits</option>
                         <option value="secondsRing">Outer ring</option>
                     </select>

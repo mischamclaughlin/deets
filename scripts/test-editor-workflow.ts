@@ -414,6 +414,39 @@ try {
         assert.deepEqual(await backup(), inspectorBaseline);
         console.log('Verified multi-selection inspector controls, mixed values, atomic edits and compatible control availability.');
 
+        let formatScene = { ...face, name: 'Format selection' };
+        for (const source of ['hours', 'minutes', 'weekday', 'day', 'seconds', 'secondsRing']) {
+            formatScene = await native('add', { scene: formatScene, source });
+        }
+        await importFile('Formats.deets.json', Buffer.from(serialiseDesign({ scene: formatScene, grid: defaultGrid })));
+        const formatLayer = (source: string) =>
+            `[data-layer-id="${formatScene.elements.find(element => element.source === source)!.id}"] .element-choice`;
+        const formatGroup = (name: string) => query(`#inspector-selection [role="group"][aria-label="${name}"]`);
+        async function selectTwoFormats(first: string, second: string) {
+            await click(formatLayer(first));
+            await click('.elements-panel input[type=checkbox]');
+            await click(formatLayer(second));
+            await click('.elements-panel input[type=checkbox]');
+        }
+        async function checkDisabledFormats(name: string, active: string[]) {
+            const group = formatGroup(name);
+            await waitFor(group);
+            assert.equal(await evaluate(`${group}.querySelectorAll('button:not(:disabled)').length`), 0);
+            assert.deepEqual(await evaluate(`[...${group}.querySelectorAll('button[aria-pressed="true"]')].map(button => button.textContent.trim())`), active);
+        }
+        await selectTwoFormats('hours', 'minutes');
+        await checkDisabledFormats('Time display', ['HH', 'MM']);
+        await click(formatLayer('hours'));
+        assert.equal(await evaluate(`${formatGroup('Time display')}.querySelector('button[aria-label="Minutes only"]').disabled`), false);
+        await createColourPreset('Single layer preset', '#ff0000', '#00ff00');
+        assert.ok((await backup()).scene.colourPresets?.some(item => item.name === 'Single layer preset'));
+        await selectTwoFormats('weekday', 'day');
+        await checkDisabledFormats('Date display', ['Weekday', 'DD']);
+        await selectTwoFormats('seconds', 'secondsRing');
+        await checkDisabledFormats('Time display', ['SS']);
+        await checkDisabledFormats('Seconds display', ['Digits', 'Outer ring']);
+        console.log('Verified single-selection format controls and highlighted read-only time and date variants in multi-selection.');
+
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
         await waitFor("!document.querySelector('.file-action-notice')");
         await click(row('steps'));

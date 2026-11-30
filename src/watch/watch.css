@@ -171,6 +171,7 @@ button:disabled, input:disabled, select:disabled { opacity: 0.5; cursor: not-all
 .clock-modes.time-modes { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1.6fr) repeat(3, minmax(0, .75fr)); }
 .clock-modes.time-modes button { grid-column: auto; white-space: nowrap; }
 .clock-modes button[aria-pressed="true"] { color: var(--accent-text); background: var(--panel); border-color: var(--border); }
+.clock-modes[aria-disabled="true"] button[aria-pressed="true"]:disabled { opacity: 1; }
 .colour-control { margin-top: 8px; color: var(--muted); font-size: 11px; }
 .colour-inputs { display: flex; align-items: center; gap: 6px; margin-top: 4px; }
 .colour-inputs input[type="color"] { flex-shrink: 0; width: var(--control-height); height: var(--control-height); padding: 2px; border: 1px solid var(--border); border-radius: var(--control-radius); background: var(--surface); cursor: pointer; }
