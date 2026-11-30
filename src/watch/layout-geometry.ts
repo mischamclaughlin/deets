@@ -111,7 +111,7 @@ export function groupMemberUnits(scene: Scene, layout: EditorLayout | undefined,
 export function arrangeGroupMembers(scene: Scene, layout: EditorLayout | undefined, groupId: string,
     action: LayoutAction, options: SpacingOptions = {}, target?: GridAreaBox): Scene {
     const units = groupMemberUnits(scene, layout, groupId);
-    return arrange(scene, units, action, options, target);
+    return arrange(scene, units, action, { ...options, target, checkMemberOverlap: true });
 }
 
 export function spaceGroupMembers(scene: Scene, layout: EditorLayout | undefined, groupId: string, action: SpacingAction): Scene {
@@ -128,7 +128,9 @@ export function arrangeLayers(scene: Scene, ids: readonly string[], action: Layo
 }
 
 function arrange(scene: Scene, units: ReturnType<typeof layoutUnits>, action: LayoutAction,
-    { spacing = 'between', gap = 0, selectionBounds }: SpacingOptions = {}, target?: GridAreaBox): Scene {
+    { spacing = 'between', gap = 0, selectionBounds, target, checkMemberOverlap }: SpacingOptions & {
+        target?: GridAreaBox; checkMemberOverlap?: boolean;
+    } = {}): Scene {
     if (!['left', 'centreX', 'right', 'top', 'centreY', 'bottom', 'distributeX', 'distributeY'].includes(action))
         throw new Error('Choose an alignment or distribution action.');
     if (target && (![target.x, target.y, target.width, target.height].every(Number.isSafeInteger) || target.width < 1 || target.height < 1))
@@ -166,7 +168,7 @@ function arrange(scene: Scene, units: ReturnType<typeof layoutUnits>, action: La
                 return placed;
             });
         });
-        if (placedUnits.some((members, index) => placedUnits.slice(index + 1).some((others) =>
+        if (checkMemberOverlap && placedUnits.some((members, index) => placedUnits.slice(index + 1).some((others) =>
             members.some((element) => others.some((other) =>
                 element.x < other.x + other.width && element.x + element.width > other.x &&
                 element.y < other.y + other.height && element.y + element.height > other.y)))))

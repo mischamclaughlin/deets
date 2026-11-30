@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type { Scene, WatchMapping } from '../shared/scene.ts';
+import type { Scene, SceneElement, WatchMapping } from '../shared/scene.ts';
+import { createEditorState, reduceEditor } from '../src/watch/editor-document.ts';
 import { groupLayers } from '../src/watch/editor-layout.ts';
 import { arrangeGroupMembers, arrangeLayers, groupBounds, spacingSlots, type LayoutAction, type SpacingMode } from '../src/watch/layout-geometry.ts';
 import { callBridge } from './bridge.ts';
@@ -93,6 +94,21 @@ test('every group alignment rejects overlapping independent members atomically',
 test('group alignment permits touching edges without overlapping native boxes', () => {
     const touching: Scene = { ...scene, elements: scene.elements.map((element, index) => ({ ...element, y: 160 + index * 20 })) };
     assert.doesNotThrow(() => arrangeGroupMembers(touching, layout, groupId, 'left'));
+});
+
+test('horizontal centre alignment preserves overlapping ungrouped layers and is undoable', async () => {
+    const fill: SceneElement = { id: 'fill', source: 'areaFill', font: 'widget', x: 140, y: 180, width: 120,
+        height: 30, align: 'centre', colour: 0, nightColour: 0, visible: 'both' };
+    const caption = { ...scene.elements[0], x: 160, width: 30 };
+    const original = { ...scene, elements: [fill, caption] };
+    const selected = [fill.id, caption.id];
+    const next = arrangeLayers(original, selected, 'centreX');
+    const mapped = await callBridge<WatchMapping>('layout', { scene: next });
+    assert.deepEqual(mapped.scene.elements, [fill, { ...caption, x: 185 }]);
+    const aligned = reduceEditor(createEditorState(original), {
+        type: 'edit', change: (document) => ({ ...document, scene: mapped.scene }),
+    });
+    assert.deepEqual(reduceEditor(aligned, { type: 'undo' }).history.present.scene, original);
 });
 
 test('spacing moves an activity pair as a rigid unit without changing links or stacking', () => {
@@ -209,7 +225,7 @@ test('alignment permits internal linked overlap and rejects collisions between i
         index === 2 ? { ...element, y: 125 } : element) };
     const before = structuredClone(colliding);
     assert.throws(() => arrangeGroupMembers(colliding, layout, groupId, 'left'), /overlap group members/);
-    assert.throws(() => arrangeLayers(colliding, ids, 'left'), /overlap group members/);
+    assert.deepEqual(arrangeLayers(colliding, ids, 'left').elements.map(({ x }) => x), [100, 110, 100]);
     assert.deepEqual(colliding, before);
     const clearCorner = { ...mixedScene, elements: mixedScene.elements.map((element, index) =>
         index === 2 ? { ...element, y: 140, height: 10, width: 10 } : element) };
