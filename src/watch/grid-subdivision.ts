@@ -2,7 +2,17 @@ import { gridAreaBoundaries, gridAreaSignature, gridBoundaryDistance, selectGrid
 import { mergeGridAreas } from './grid-area-selection.ts';
 import type { GridSettings } from './grid.ts';
 
-export interface GridSubdivision { rows: number; columns: number; gap: number; placementAnchor?: GridPlacementAnchor }
+export type GridSubdivisionAxis = 'rows' | 'columns';
+
+export interface GridSubdivision {
+    rows: number;
+    columns: number;
+    gap: number;
+    /** Internal cuts as fractions of the axis length left after subtracting all gaps. */
+    rowSeams?: number[];
+    columnSeams?: number[];
+    placementAnchor?: GridPlacementAnchor;
+}
 
 export const maxGridSubdivisionCount = 40;
 const maxSavedSubdivisions = 256;
@@ -14,10 +24,22 @@ const wholeNumber = (value: unknown, minimum: number, maximum: number) =>
 
 function validateSubdivision(value: unknown): value is GridSubdivision {
     if (!value || typeof value !== 'object' || Array.isArray(value)
-        || Object.keys(value).some((key) => !['rows', 'columns', 'gap', 'placementAnchor'].includes(key))) return false;
-    const { rows, columns, gap, placementAnchor } = value as Partial<GridSubdivision>;
+        || Object.keys(value).some((key) => !['rows', 'columns', 'gap', 'placementAnchor', 'rowSeams', 'columnSeams'].includes(key))) return false;
+    const { rows, columns, gap, placementAnchor, rowSeams, columnSeams } = value as GridSubdivision;
     return wholeNumber(rows, 1, maxGridSubdivisionCount) && wholeNumber(columns, 1, maxGridSubdivisionCount)
-        && wholeNumber(gap, 0, maxGap) && (placementAnchor === undefined || validPlacementAnchor(placementAnchor));
+        && wholeNumber(gap, 0, maxGap) && validSeams(rowSeams, rows) && validSeams(columnSeams, columns)
+        && (placementAnchor === undefined || validPlacementAnchor(placementAnchor));
+}
+
+function validSeams(seams: unknown, count: number): boolean {
+    if (seams === undefined) return true;
+    if (count < 2 || !Array.isArray(seams) || seams.length !== count - 1) return false;
+    let previous = 0;
+    for (const seam of seams) {
+        if (typeof seam !== 'number' || !(seam > previous && seam < 1)) return false;
+        previous = seam;
+    }
+    return true;
 }
 
 function validPlacementAnchor(point: unknown): point is GridPlacementAnchor {
@@ -47,20 +69,78 @@ export function maxGridSubdivisionGap(box: GridAreaBox, rows: number, columns: n
         rows > 1 ? Math.floor((box.height - rows) / (rows - 1)) : maxGap));
 }
 
-/** Give each cell its fair share of the remaining whole pixels, in reading order. */
-export function gridSubdivisionCells(box: GridAreaBox, subdivision: GridSubdivision): GridAreaBox[] {
-    if (!validateSubdivision(subdivision)) return [];
-    const { rows, columns, gap } = subdivision;
+function subdivisionAxes(box: GridAreaBox, subdivision: GridSubdivision) {
+    if (!validateSubdivision(subdivision)) return;
+    const { rows, columns, gap, rowSeams, columnSeams } = subdivision;
     const width = box.width - (columns - 1) * gap;
     const height = box.height - (rows - 1) * gap;
-    if (width < columns || height < rows) return [];
+    if (width < columns || height < rows) return;
+    function cuts(length: number, count: number, seams: number[] | undefined): number[] {
+        const positions = [0];
+        for (let index = 1; index < count; index++) {
+            const position = Math.round(seams ? seams[index - 1] * length : index * length / count);
+            positions.push(Math.min(length - (count - index), Math.max(positions[index - 1] + 1, position)));
+        }
+        return [...positions, length];
+    }
+    return {
+        rows: { start: box.y, cuts: cuts(height, rows, rowSeams), length: height },
+        columns: { start: box.x, cuts: cuts(width, columns, columnSeams), length: width },
+    };
+}
+
+/** Give each cell its whole-pixel bounds in reading order, with a uniform gap. */
+export function gridSubdivisionCells(box: GridAreaBox, subdivision: GridSubdivision): GridAreaBox[] {
+    const axes = subdivisionAxes(box, subdivision);
+    if (!axes) return [];
+    const { rows, columns, gap } = subdivision;
+    const { rows: { cuts: y }, columns: { cuts: x } } = axes;
     return Array.from({ length: rows * columns }, (_, index) => {
         const column = index % columns, row = Math.floor(index / columns);
-        const left = Math.round(column * width / columns), top = Math.round(row * height / rows);
-        return { x: box.x + left + column * gap, y: box.y + top + row * gap,
-            width: Math.round((column + 1) * width / columns) - left,
-            height: Math.round((row + 1) * height / rows) - top };
+        return { x: box.x + x[column] + column * gap, y: box.y + y[row] + row * gap,
+            width: x[column + 1] - x[column], height: y[row + 1] - y[row] };
     });
+}
+
+/** Each handle tracks the centre of the gap between the adjoining cells. */
+export function gridSubdivisionSeams(box: GridAreaBox, subdivision: GridSubdivision, axis: GridSubdivisionAxis): number[] {
+    const geometry = subdivisionAxes(box, subdivision)?.[axis];
+    return geometry?.cuts.slice(1, -1).map((cut, index) => geometry.start + cut + (index + .5) * subdivision.gap) ?? [];
+}
+
+/** Resize the two cells bordering the seam without moving other seams or changing the gap. */
+export function moveGridSubdivisionSeam(box: GridAreaBox, subdivision: GridSubdivision,
+    axis: GridSubdivisionAxis, index: number, position: number): GridSubdivision {
+    const geometry = subdivisionAxes(box, subdivision)?.[axis];
+    if (!geometry || !wholeNumber(index, 0, subdivision[axis] - 2) || !Number.isFinite(position)) return subdivision;
+    const { start, cuts, length } = geometry;
+    const target = Math.round(position - start - (index + .5) * subdivision.gap);
+    const next = Math.min(cuts[index + 2] - 1, Math.max(cuts[index] + 1, target));
+    if (next === cuts[index + 1]) return subdivision;
+    cuts[index + 1] = next;
+    const custom = cuts.slice(1, -1).map((cut) => cut / length);
+    const key = axis === 'rows' ? 'rowSeams' : 'columnSeams';
+    const result = { ...subdivision };
+    if (cuts.slice(1, -1).every((cut, index) => cut === Math.round((index + 1) * length / subdivision[axis])))
+        delete result[key];
+    else result[key] = custom;
+    return result;
+}
+
+/** Keep the other axis and shared gap when changing the number of cells. */
+export function resizeGridSubdivision(box: GridAreaBox, subdivision: GridSubdivision,
+    change: Partial<Pick<GridSubdivision, 'rows' | 'columns' | 'gap'>>): GridSubdivision {
+    const next = { ...subdivision, ...change };
+    next.rows = Math.max(1, Math.min(maxGridSubdivisionCount, box.height, next.rows));
+    next.columns = Math.max(1, Math.min(maxGridSubdivisionCount, box.width, next.columns));
+    next.gap = Math.max(0, Math.min(maxGridSubdivisionGap(box, next.rows, next.columns), next.gap));
+    if (next.rows !== subdivision.rows) delete next.rowSeams;
+    if (next.columns !== subdivision.columns) delete next.columnSeams;
+    return next;
+}
+
+function sameSeams(left: number[] | undefined, right: number[] | undefined): boolean {
+    return left === right || !!left && !!right && left.length === right.length && left.every((seam, index) => seam === right[index]);
 }
 
 export function setGridSubdivision(grid: GridSettings, area: GridArea, subdivision: GridSubdivision): GridSettings {
@@ -68,11 +148,13 @@ export function setGridSubdivision(grid: GridSettings, area: GridArea, subdivisi
     if (key === undefined) throw new Error('Select a valid grid area.');
     if (!validateSubdivision(subdivision)) throw new Error('Choose valid whole-pixel rows, columns and gap.');
     const current = getGridSubdivision(grid, area);
-    if (current.rows === subdivision.rows && current.columns === subdivision.columns && current.gap === subdivision.gap) return grid;
-    const { rows, columns, gap } = subdivision;
+    const { rows, columns, gap, rowSeams, columnSeams } = subdivision;
+    if (current.rows === rows && current.columns === columns && current.gap === gap
+        && sameSeams(current.rowSeams, rowSeams) && sameSeams(current.columnSeams, columnSeams)) return grid;
     const placementAnchor = current.placementAnchor ?? area.placementAnchor;
     return writeGridSubdivision(grid, key, rows === 1 && columns === 1 && !gap && !placementAnchor ? undefined
-        : { rows, columns, gap, ...(placementAnchor ? { placementAnchor } : {}) });
+        : { rows, columns, gap, ...(rowSeams ? { rowSeams } : {}), ...(columnSeams ? { columnSeams } : {}),
+            ...(placementAnchor ? { placementAnchor } : {}) });
 }
 
 export function rememberGridPlacementAnchor(grid: GridSettings, area: GridArea): GridSettings {

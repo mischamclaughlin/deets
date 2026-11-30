@@ -5,8 +5,8 @@ import { parseDesign, serialiseDesign } from '../src/watch/design-file.ts';
 import { createEditorState, reduceEditor } from '../src/watch/editor-document.ts';
 import { mergeGridAreas } from '../src/watch/grid-area-selection.ts';
 import { selectGridArea } from '../src/watch/grid-area.ts';
-import { getGridSubdivision, gridAreaSubdivisionKey, gridSubdivisionCells, refreshGridArea, refreshGridAreaSelection,
-    rememberGridPlacementAnchor, setGridSubdivision } from '../src/watch/grid-subdivision.ts';
+import { getGridSubdivision, gridAreaSubdivisionKey, gridSubdivisionCells, gridSubdivisionSeams, moveGridSubdivisionSeam,
+    refreshGridArea, refreshGridAreaSelection, rememberGridPlacementAnchor, resizeGridSubdivision, setGridSubdivision } from '../src/watch/grid-subdivision.ts';
 import { defaultGrid, editGridLine, setGridLineGaps, setGridLineMirrors, type GridSettings } from '../src/watch/grid.ts';
 import { scene } from '../src/watch/scene.ts';
 
@@ -27,6 +27,75 @@ test('subdivisions split the safe box in reading order with exact gaps and no ou
     const uneven = gridSubdivisionCells({ x: 0, y: 0, width: 14, height: 5 }, { rows: 2, columns: 3, gap: 2 });
     assert.deepEqual(uneven.map(({ width, height }) => [width, height]), [[3, 2], [4, 2], [3, 2], [3, 1], [4, 1], [3, 1]]);
     assert.deepEqual(gridSubdivisionCells({ x: 0, y: 0, width: 14, height: 5 }, subdivision), []);
+});
+
+test('dragged seams resize adjacent cells and keep an identical gap everywhere', () => {
+    const box = { x: 5, y: 10, width: 120, height: 80 };
+    const start = { rows: 3, columns: 3, gap: 5 };
+    const startRows = gridSubdivisionSeams(box, start, 'rows');
+    const startColumns = gridSubdivisionSeams(box, start, 'columns');
+    const rows = moveGridSubdivisionSeam(box, start, 'rows', 0, startRows[0] + 10);
+    const both = moveGridSubdivisionSeam(box, rows, 'columns', 1, startColumns[1] - 13);
+    assert.deepEqual(gridSubdivisionSeams(box, both, 'rows'), [startRows[0] + 10, startRows[1]]);
+    assert.deepEqual(gridSubdivisionSeams(box, both, 'columns'), [startColumns[0], startColumns[1] - 13]);
+    const cells = gridSubdivisionCells(box, both);
+    for (let index = 0; index < cells.length; index++) {
+        const cell = cells[index];
+        if (index % 3 !== 2) assert.equal(cells[index + 1].x - (cell.x + cell.width), start.gap);
+        if (index < 6) assert.equal(cells[index + 3].y - (cell.y + cell.height), start.gap);
+    }
+    assert.equal(cells[0].x, box.x);
+    assert.equal(cells[0].y, box.y);
+    assert.equal(cells[8].x + cells[8].width, box.x + box.width);
+    assert.equal(cells[8].y + cells[8].height, box.y + box.height);
+
+    const clamped = moveGridSubdivisionSeam(box, both, 'rows', 0, 1000);
+    const clampedCells = gridSubdivisionCells(box, clamped);
+    assert.equal(clampedCells[3].height, 1);
+    assert.equal(gridSubdivisionSeams(box, clamped, 'rows')[1], startRows[1]);
+    assert.equal(moveGridSubdivisionSeam(box, clamped, 'rows', 0, 1000), clamped);
+    assert.equal(moveGridSubdivisionSeam(box, clamped, 'rows', 2, 0), clamped);
+});
+
+test('adjusting counts and gaps keeps the other axis proportional and clamps the gap to fit', () => {
+    const box = { x: 0, y: 0, width: 38, height: 52 };
+    const start = { rows: 2, columns: 3, gap: 7 };
+    const rows = moveGridSubdivisionSeam(box, start, 'rows', 0, 13.5);
+    const both = moveGridSubdivisionSeam(box, rows, 'columns', 1, 18.5);
+    const next = resizeGridSubdivision(box, both, { columns: 8 });
+    assert.equal(next.rows, both.rows);
+    assert.equal(next.columns, 8);
+    assert.equal(next.gap, 4);
+    assert.deepEqual(next.rowSeams, both.rowSeams);
+    assert.equal(next.columnSeams, undefined);
+    const compactBox = { ...box, width: 25, height: 20 };
+    const compact = resizeGridSubdivision(compactBox, next, { gap: 20 });
+    assert.equal(compact.gap, 2);
+    assert.equal(gridSubdivisionCells(compactBox, compact).length, 16);
+    const [seam] = gridSubdivisionSeams(compactBox, compact, 'rows');
+    assert.equal(seam, Math.round(10 / 45 * (20 - 2)) + 1);
+});
+
+test('custom subdivision seams round-trip, undo atomically and reject malformed data', () => {
+    const area = selectGridArea(size, inset, fixture, leftPoint)!;
+    const current = setGridSubdivision(fixture, area, subdivision);
+    const [origin] = gridSubdivisionSeams(area.box, subdivision, 'rows');
+    const moved = moveGridSubdivisionSeam(area.box, subdivision, 'rows', 0, origin + 15);
+    const edited = setGridSubdivision(current, area, moved);
+    const reopened = parseDesign(serialiseDesign({ scene, grid: edited }));
+    assert.deepEqual(getGridSubdivision(reopened.grid, area), moved);
+    assert.deepEqual(gridSubdivisionSeams(area.box, getGridSubdivision(reopened.grid, area), 'rows'), [origin + 15]);
+    assert.equal(setGridSubdivision(edited, area, structuredClone(moved)), edited);
+
+    let state = reduceEditor(createEditorState(scene), { type: 'edit', change: (document) => ({ ...document, grid: current }) });
+    state = reduceEditor(state, { type: 'edit', change: (document) => ({ ...document, grid: edited }) });
+    assert.equal(state.history.present.scene, scene);
+    assert.equal(reduceEditor(state, { type: 'undo' }).history.present.grid, current);
+    const saved = JSON.parse(serialiseDesign({ scene, grid: edited }));
+    for (const columnSeams of [[.4], [.5, .5], [.7, .3], [0, .7], [.3, 1], ['.3', .7]]) {
+        const grid = { ...edited, subdivisions: { [gridAreaSubdivisionKey(area)!]: { ...moved, columnSeams } } };
+        assert.throws(() => parseDesign(JSON.stringify({ ...saved, grid })), /invalid grid subdivisions/);
+    }
 });
 
 test('independent area settings round-trip in editable documents while older files keep the default', () => {

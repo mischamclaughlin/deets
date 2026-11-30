@@ -11,7 +11,7 @@ import { fillGridArea } from "./grid-area-fill.ts";
 import type { LibrarySource } from "./library-catalogue.ts";
 import type { GridSettings } from "./grid.ts";
 import { getGridSubdivision, gridAreaSubdivisionKey, gridSubdivisionCells, maxGridSubdivisionCount, maxGridSubdivisionGap,
-    rememberGridPlacementAnchor, setGridSubdivision, type GridSubdivision } from "./grid-subdivision.ts";
+    rememberGridPlacementAnchor, resizeGridSubdivision, setGridSubdivision, type GridSubdivision } from "./grid-subdivision.ts";
 import { SliderValue } from "./SliderValue.tsx";
 import { SpacingControls } from "./SpacingControls.tsx";
 import type { SpacingMode } from "./layout-geometry.ts";
@@ -62,10 +62,10 @@ export function GridAreaPanel({ scene, layout, grid, revision, area, areas, sele
     const areaKey = area && gridAreaSubdivisionKey(area);
     const placeAgain = lastPlacement?.choice === existing && lastPlacement.areaKey === areaKey;
 
-    function changeSubdivision(change: Partial<GridSubdivision>) {
+    function changeSubdivision(change: Partial<Pick<GridSubdivision, "rows" | "columns" | "gap">>) {
         if (!area || !subdivision) return;
         try {
-            onGridChange(setGridSubdivision(grid, area, { ...subdivision, ...change }));
+            onGridChange(setGridSubdivision(grid, area, resizeGridSubdivision(area.box, subdivision, change)));
             setError(undefined);
         } catch (failure) {
             setError(failure instanceof Error ? failure.message : "The subdivision could not be saved.");
@@ -141,7 +141,8 @@ export function GridAreaPanel({ scene, layout, grid, revision, area, areas, sele
         });
     }
     return <SettingsGroup title={areaCount > 1 ? `${areaCount} grid areas selected` : "Selected grid area"}
-        meta={area && `${area.box.width} × ${area.box.height} px`} contentClassName="grid-area-panel" busy={busy}>
+        meta={area && `${area.box.width} × ${area.box.height} px`} contentClassName="grid-area-panel" busy={busy}
+        tooltip={area && "Scroll over the placement box to adjust rows, or hold Shift to adjust columns. Drag a divider to resize the adjoining cells."}>
         {selectionError && <p className="grid-area-selection-status" role="status">{selectionError}</p>}
         {area && subdivision && <div className="grid-area-subdivision" role="group" aria-label="Grid area subdivisions">
             {(["rows", "columns"] as const).map((axis) => {

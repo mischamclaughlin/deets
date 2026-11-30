@@ -594,6 +594,78 @@ try {
         assert.deepEqual(await backup(), afterDrag);
         console.log('Verified dragging through and back out of a selected 2 × 3 area keeps its outer box, gap and Place again target.');
 
+        const subdivisionAlignment = await evaluate(`(() => {
+            const labels = [...document.querySelectorAll('.grid-area-subdivision > *')].map(element => element.getBoundingClientRect().top);
+            const controls = [...document.querySelectorAll('.grid-area-subdivision :is(select, .slider-value)')]
+                .map(element => element.getBoundingClientRect());
+            return [labels, controls.map(rect => rect.top), controls.map(rect => rect.height)];
+        })()`) as number[][];
+        for (const values of subdivisionAlignment) {
+            assert.equal(values.length, 3);
+            assert.ok(Math.max(...values) - Math.min(...values) < 1, JSON.stringify(subdivisionAlignment));
+        }
+        const wheelPoint = await evaluate(`(() => {
+            const rect = ${previewBox};
+            const point = new DOMPoint(rect.x.baseVal.value + 12, rect.y.baseVal.value + 12).matrixTransform(rect.getScreenCTM());
+            return { x: point.x, y: point.y };
+        })()`) as { x: number; y: number };
+        const wheel = (deltaY: number, modifiers = 0) => cdp.request('Input.dispatchMouseEvent', {
+            type: 'mouseWheel', ...wheelPoint, deltaX: 0, deltaY, modifiers,
+        }, session);
+        const waitForCounts = (rowCount: number, columnCount: number) => waitFor(
+            `${query(rows)}?.value === '${rowCount}' && ${query(columns)}?.value === '${columnCount}' &&
+                ${previewCells}.length === ${rowCount * columnCount}`,
+        );
+        await cdp.request('Input.dispatchMouseEvent', { type: 'mouseMoved', ...wheelPoint }, session);
+        await wheel(-20);
+        await wheel(-20);
+        assert.equal(await evaluate(`${query(rows)}?.value`), '2');
+        await wheel(-20);
+        await waitForCounts(3, 3);
+        await delay(120);
+        await wheel(80);
+        await waitForCounts(2, 3);
+        await delay(120);
+        await wheel(-80, 8);
+        await waitForCounts(2, 4);
+        await delay(120);
+        await wheel(80, 8);
+        await waitForCounts(2, 3);
+        await delay(120);
+        await wheel(-80);
+        await waitForCounts(3, 3);
+        const beforeSubdivisionDrag = await backup();
+        assert.deepEqual(beforeSubdivisionDrag.scene, beforeDrag.scene);
+        const originalCells = (await evaluate(readCells) as string[][]).map(cell => cell.map(Number));
+        const rowHandle = '[data-subdivision-axis="rows"][data-subdivision-index="0"]';
+        const rowSeamY = (originalCells[0][1] + originalCells[0][3] + originalCells[3][1]) / 2;
+        const points = await evaluate(`[0, 8].map(delta => {
+            const watch = ${previewBox};
+            const point = new DOMPoint(watch.x.baseVal.value + watch.width.baseVal.value / 2, ${rowSeamY} + delta)
+                .matrixTransform(watch.getScreenCTM());
+            return { x: point.x, y: point.y };
+        })`) as { x: number; y: number }[];
+        assert.ok(await evaluate(`Boolean(document.elementFromPoint(${points[0].x}, ${points[0].y})?.closest(${JSON.stringify(rowHandle)}))`));
+        await mouse('mousePressed', points[0]);
+        await mouse('mouseMoved', points[1]);
+        await waitFor(`Number(${previewCells}[0]?.getAttribute('height')) === ${originalCells[0][3] + 8}`);
+        await mouse('mouseReleased', points[1]);
+        const movedCells = (await evaluate(readCells) as string[][]).map(cell => cell.map(Number));
+        const expectedCells = originalCells.map(([x, y, width, height], index) =>
+            index < 3 ? [x, y, width, height + 8] : index < 6 ? [x, y + 8, width, height - 8] : [x, y, width, height]);
+        assert.deepEqual(movedCells, expectedCells);
+        for (const [index, [x, y, width, height]] of movedCells.entries()) {
+            if (index % 3 < 2) assert.equal(movedCells[index + 1][0] - x - width, 6);
+            if (index < 6) assert.equal(movedCells[index + 3][1] - y - height, 6);
+        }
+        assert.deepEqual(await evaluate(readPlacementBox), box);
+        const afterSubdivisionDrag = await backup();
+        assert.notDeepEqual(afterSubdivisionDrag.grid, beforeSubdivisionDrag.grid);
+        assert.deepEqual(afterSubdivisionDrag.scene, beforeSubdivisionDrag.scene);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), beforeSubdivisionDrag);
+        console.log('Verified wheel subdivision counts, draggable seams, uniform gaps and atomic Undo.');
+
         const ringGrid = { ...defaultGrid, visible: true, edits: { 'rings-1': .5 } };
         const unplacedRing = { ...dirty, grid: ringGrid };
         await importFile('Ring.deets.json', Buffer.from(serialiseDesign(unplacedRing)));

@@ -16,3 +16,11 @@
 .watch-grid.grid-editor .grid-area-selection :is(rect, .grid-area-outline) { fill: none; stroke: var(--accent); stroke-opacity: 1; stroke-width: 2; }
 .watch-grid.grid-editor .grid-area-selection .grid-area-cell { fill: var(--accent); fill-opacity: .12; stroke-width: 1; }
 .watch-grid.grid-editor .grid-area-outline { stroke-linecap: square; }
+.grid-subdivision-handle { outline: none; }
+.grid-subdivision-guide { stroke: var(--accent); stroke-width: 1.5; opacity: 0; pointer-events: none; }
+.grid-subdivision-handle:hover .grid-subdivision-guide,
+.grid-subdivision-handle:focus-visible .grid-subdivision-guide { opacity: 1; }
+.grid-subdivision-hit { stroke: transparent; stroke-width: 10; pointer-events: stroke; }
+[data-subdivision-axis="rows"] .grid-subdivision-hit { cursor: ns-resize; }
+[data-subdivision-axis="columns"] .grid-subdivision-hit { cursor: ew-resize; }
+.grid-subdivision-error { z-index: 3; pointer-events: none; }
