@@ -44,6 +44,9 @@ async function post<T>(
 export const mapWatch = (scene: Scene, night = false, signal?: AbortSignal) =>
     post<WatchMapping>("layout", { scene, night }, signal);
 
+export const identifyWatchDesign = (scene: Scene, signal?: AbortSignal) =>
+    post<WatchMapping>("layout", { scene, identify: true }, signal);
+
 /** Editing can reuse prepared native pixels; export always requests a fresh proof. */
 export const previewWatch = (scene: Scene, night = false, signal?: AbortSignal, preview?: PreviewScenario) => {
     if (preview) return post<WatchMapping>("layout", { scene, night, preview }, signal);

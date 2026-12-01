@@ -1,11 +1,12 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { bluetoothProducts } from '../../shared/wireless-sync.ts';
 import type { InstalledWatchFace, NearbyWatch, RememberedWatch, WirelessEvent } from '../../shared/wireless-sync.ts';
-import { discoverWatches, listWirelessFaces, removeWirelessFace, sendWirelessDesign } from './api.ts';
+import { discoverWatches, identifyWatchDesign, listWirelessFaces, removeWirelessFace, sendWirelessDesign } from './api.ts';
 import type { DesignDocument } from './design-file.ts';
 import { watchNames } from './watch-names.ts';
 import { FileActionFeedback } from './FileActionFeedback.tsx';
-import { withWirelessFacePreviews } from './wireless-face-previews.ts';
+import { rememberWirelessFacePreview, withWirelessFacePreviews } from './wireless-face-previews.ts';
+import { listSavedDesigns } from './saved-designs.ts';
 import './SendToWatch.css';
 
 const watchPreference = 'deets-bluetooth-watch-v1';
@@ -157,7 +158,37 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
 
     function scanFaces(watch: RememberedWatch) {
         void run({ label: 'Scanning the watch for installed designs…', kind: 'faces' }, async (signal) => {
-            setFaces(withWirelessFacePreviews(await listWirelessFaces(watch, signal)));
+            const rows = withWirelessFacePreviews(await listWirelessFaces(watch, signal));
+            setFaces(rows);
+            const missing = new Map(rows.flatMap(row => row.id && !row.preview ? [[row.id, row.name]] : []));
+            if (!missing.size) return;
+
+            const candidates = [snapshot.current?.scene ?? scene];
+            try {
+                candidates.push(...listSavedDesigns().designs.map(({ document }) => document.scene));
+            } catch {
+                // The open design can still provide a preview if the library is unavailable.
+            }
+            const tried = new Set<string>();
+            for (const candidate of candidates) {
+                if (signal.aborted || !missing.size) break;
+                if (!bluetoothProducts[candidate.device]?.includes(watch.product) ||
+                    !Array.from(missing.values()).includes(candidate.name.trim())) continue;
+                const key = JSON.stringify(candidate);
+                if (tried.has(key)) continue;
+                tried.add(key);
+                try {
+                    const mapping = await identifyWatchDesign(candidate, signal);
+                    const id = mapping.applicationId;
+                    if (!id || !missing.has(id)) continue;
+                    const preview = await rememberWirelessFacePreview(id, mapping, signal);
+                    if (!preview || signal.aborted) continue;
+                    missing.delete(id);
+                    setFaces(current => current?.map(row => row.id === id ? { ...row, preview } : row));
+                } catch {
+                    // One unavailable font or invalid design does not affect the installed list.
+                }
+            }
         });
     }
 

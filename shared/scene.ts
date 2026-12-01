@@ -172,4 +172,5 @@ export interface WatchMapping {
     areas: MappedArea[];
     assets: Partial<Record<MaskKey, string>>;
     mapping: string;
+    applicationId?: string;
 }

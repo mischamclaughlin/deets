@@ -39,12 +39,17 @@ export async function rememberWirelessFacePreview(id: string, mapping: WatchMapp
         context.drawImage(frame, 0, 0, previewSize, previewSize);
         const url = image.toDataURL('image/png');
         if (url.length > imageLimit || !url.startsWith('data:image/png;base64,')) return;
-        const previews = readPreviews();
-        delete previews[id];
-        previews[id] = url;
-        const recent = Object.entries(previews).slice(-cacheLimit);
-        localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(recent)));
+        try {
+            const previews = readPreviews();
+            delete previews[id];
+            previews[id] = url;
+            const recent = Object.entries(previews).slice(-cacheLimit);
+            localStorage.setItem(storageKey, JSON.stringify(Object.fromEntries(recent)));
+        } catch {
+            // The rendered preview can still be shown in this scan.
+        }
+        return url;
     } catch {
-        // Preview rendering and storage are optional after the watch confirms transfer.
+        // A preview is optional when artwork cannot be rendered.
     }
 }

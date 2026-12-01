@@ -59,6 +59,15 @@ class DesignerExportTests(unittest.TestCase):
         self.assertEqual(compiled_ids, [expected_id])
         self.assertEqual(result["applicationId"], expected_id)
 
+    def test_saved_design_preview_identifies_the_release_application(self):
+        scene = self.scene()
+        standard = bridge.layout({"scene": scene})
+        identified = bridge.layout({"scene": scene, "identify": True})
+        self.assertEqual(identified.pop("applicationId"), exporter.scene_application_id(scene))
+        self.assertEqual(identified, standard)
+        with self.assertRaises(ValueError):
+            bridge.layout({"scene": scene, "identify": True, "night": True})
+
     def test_native_font_mask_and_metrics_are_the_shared_native_pixels(self):
         scene = self.scene()
         pack = font_pack(scene["device"])

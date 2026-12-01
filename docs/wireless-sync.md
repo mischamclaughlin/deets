@@ -26,7 +26,7 @@ Once the watch acknowledges the full file, Deets reports **Transferred**. After 
 
 Use **Remove** beside a file-backed face in **Manage watch** to uninstall it from the remembered watch over Bluetooth. Deets re-reads the inventory before requesting removal by the watch's app ID and checks that the ID disappears after the watch acknowledges the request. If the watch refuses to remove the active face, switch to another face in the watch picker first. Physical removal of a Deets sideload has yet to be verified.
 
-When you use **Send to watch**, Deets saves a small preview with sample data in the current browser. **Manage watch** shows it when the watch reports the matching application ID. Faces sent before this feature and faces installed elsewhere have no cached preview.
+When you use **Send to watch**, Deets saves a small preview with sample data in the current browser. **Manage watch** shows it when the watch reports the matching application ID. If no cached preview exists, Deets tries the open design and Saved designs. It shows a preview only when the design generates the exact app ID reported by the watch.
 
 ## Protocol reference and verification
 
