@@ -152,6 +152,34 @@ try {
         const row = (source: string, control = '.element-choice') => `[data-layer-id="${id(source)}"] ${control}`;
         await save('Baseline');
 
+        await chooseView('document', 'elements');
+        const library = '#sidebar-elements .element-library-launcher';
+        const elementSearch = library + ' input[type="search"]';
+        const librarySections = `[...document.querySelectorAll('${library} .library-section-sidebar')]`;
+        const visibleRows = `[...document.querySelectorAll('${library} details[open] .compact-library-row')]`;
+        const weatherGroup = `${librarySections}.find(section => section.querySelector('summary').textContent.includes('Weather & sun'))`;
+        await waitFor(query(elementSearch));
+        if (await evaluate(`(${weatherGroup}).open`)) await clickElement(`(${weatherGroup}).querySelector('summary')`);
+        await fill(elementSearch, 'DAYLIGHT gr');
+        await waitFor(`${visibleRows}.length === 1`);
+        assert.deepEqual(await evaluate(`${visibleRows}.map(button => button.getAttribute('aria-label'))`), ['Add daylight graph']);
+        await fill(elementSearch, 'stairs icon');
+        await waitFor(`${visibleRows}.some(button => button.getAttribute('aria-label') === 'Add stairs icon')`);
+        assert.deepEqual(await evaluate(`${visibleRows}.map(button => button.getAttribute('aria-label'))`), ['Add stairs icon']);
+        await fill(elementSearch, 'no-such-element');
+        await waitFor(`document.querySelector('${library} [role="status"]').textContent === 'No matching elements'`);
+        await click(library + ' ' + label('Clear element search'));
+        await waitFor(`${librarySections}.length > 1 && !(${weatherGroup}).open`);
+        assert.equal(await evaluate(query(elementSearch) + ' === document.activeElement'), true);
+        await fill(elementSearch, 'daylight');
+        await click(library + ' ' + label('Add daylight graph'));
+        await waitFor(`[...document.querySelectorAll('${library} [role="status"]')].some(item => item.textContent === 'Daylight graph added')`);
+        assert.ok((await backup()).scene.elements.some(element => element.source === 'solarTimeline'));
+        await click(label('Undo'));
+        assert.ok(!(await backup()).scene.elements.some(element => element.source === 'solarTimeline'));
+        await chooseView('document', 'all');
+        console.log('Verified Document element search, independent icon and graph results, clearing and adding from a result.');
+
         const labelTemplate = face.elements.find(element => element.source === 'label')!;
         const spacingFixture = { scene: { ...face, name: 'Spacing', elements: [100, 135, 200].map((x, index) => ({
             ...labelTemplate, id: `spacing-${index}`, text: 'A', x, y: 180, width: 20, height: 40, boxSizing: 'fixed' as const,

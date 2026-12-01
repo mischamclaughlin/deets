@@ -108,13 +108,26 @@ export function sidebarKind(source: LibrarySource): typeof sidebarKinds[number] 
     return "Values";
 }
 
+const searchWords = (text: string) => text.toLocaleLowerCase("en-GB").match(/[\p{L}\p{N}]+/gu) ?? [];
+const searchableBySource = new Map(libraryEntries.map(({ source, label, detail, keywords }) =>
+    [source, searchWords(`${label} ${detail} ${keywords}`)]));
+
+function matches(terms: readonly string[], words: readonly string[]) {
+    return terms.every((term) => words.some((word) => word.startsWith(term)));
+}
+
 export function matchingEntries(category: LibraryCategory, query: string): readonly LibraryEntry[] {
-    const terms = query.trim().toLocaleLowerCase("en-GB").split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+    const terms = searchWords(query);
     return libraryItems.filter((entry) => {
+        if (category !== "all" && entry.category !== category) return false;
         const parts = activityParts[entry.source];
-        const related = libraryEntries.filter((item) => item.source === entry.source ||
-            item.source === parts?.icon || item.source === parts?.graph);
-        const searchable = related.map((item) => `${item.label} ${item.detail} ${item.keywords}`).join(" ").toLocaleLowerCase("en-GB").split(/[^\p{L}\p{N}]+/u);
-        return (category === "all" || entry.category === category) && terms.every((term) => searchable.some((word) => word.startsWith(term)));
+        const words = [entry.source, parts?.icon, parts?.graph].flatMap((source) =>
+            source ? searchableBySource.get(source) ?? [] : []);
+        return matches(terms, words);
     });
+}
+
+export function matchingSidebarEntries(query: string): readonly LibraryEntry[] {
+    const terms = searchWords(query);
+    return terms.length ? sidebarEntries.filter(({ source }) => matches(terms, searchableBySource.get(source) ?? [])) : sidebarEntries;
 }

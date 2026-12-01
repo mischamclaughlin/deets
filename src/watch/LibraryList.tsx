@@ -1,16 +1,23 @@
-import { activityParts, sidebarEntries, sidebarKinds, sidebarKind, libraryCategories, type LibrarySource } from "./library-catalogue.ts";
+import { activityParts, matchingSidebarEntries, sidebarEntries, sidebarKinds, sidebarKind, libraryCategories, type LibrarySource } from "./library-catalogue.ts";
 import { LibrarySymbol } from "./LibrarySymbol.tsx";
 import { LibrarySection } from "./LibrarySection.tsx";
 
-export function LibraryList({ onAdd, adding, remaining }: {
+export function LibraryList({ query, onAdd, adding, remaining }: {
+    query: string;
     onAdd: (source: LibrarySource) => void;
     adding?: LibrarySource;
     remaining: number;
 }) {
+    const results = matchingSidebarEntries(query);
+    const searching = results !== sidebarEntries;
+    if (!results.length) return <p className="library-announcement" role="status">No matching elements</p>;
+
     return <div className="compact-library">
         {libraryCategories.map(({ id, label, initiallyOpen }) => {
-            const entries = sidebarEntries.filter((entry) => entry.category === id);
-            return <LibrarySection key={id} category={id} title={label} count={entries.length} context="sidebar" initiallyOpen={initiallyOpen}>
+            const entries = results.filter((entry) => entry.category === id);
+            if (!entries.length) return null;
+            return <LibrarySection key={searching ? `${id}-${query}` : id} category={id} title={label} count={entries.length}
+                context="sidebar" initiallyOpen={initiallyOpen} forceOpen={searching}>
                 {sidebarKinds.map((kind) => {
                     const choices = entries.filter((entry) => sidebarKind(entry.source) === kind);
                     if (!choices.length) return null;

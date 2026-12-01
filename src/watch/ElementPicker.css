@@ -137,6 +137,20 @@
     font-size: 12px;
 }
 .picker-search:focus-within { border-color: var(--accent-text); outline: 1px solid var(--accent-text); }
+.picker-search.library-search { margin-bottom: 6px; padding-inline-end: 3px; background: var(--surface); }
+.watch-sidebar .library-search input:focus-visible { outline: none; }
+.library-search input::-webkit-search-cancel-button { appearance: none; }
+.library-search button {
+    flex: none;
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border: 0;
+    border-radius: calc(var(--control-radius) - 1px);
+    background: transparent;
+    color: var(--muted);
+    font-size: 16px;
+}
 .picker-filters { display: flex; flex-wrap: wrap; gap: 2px; }
 .picker-filters button {
     min-height: 24px;
