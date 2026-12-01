@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { listWirelessFaces, sendWirelessDesign } from '../src/watch/api.ts';
+import { listWirelessFaces, removeWirelessFace, sendWirelessDesign } from '../src/watch/api.ts';
 import type { WirelessEvent } from '../shared/wireless-sync.ts';
 import { scene } from '../src/watch/scene.ts';
 import { defaultGrid } from '../src/watch/grid.ts';
@@ -140,18 +140,36 @@ test('cancelling while waiting for a Bluetooth response unblocks the send', { ti
 test('scan designs sends only the remembered watch and preserves duplicate names', async (context) => {
     const remembered = { ...watch, product: 4313, unit: 213, firmware: '27.18' };
     const signal = new AbortController().signal;
+    const faces = [
+        { name: 'Running Day', id: 'a'.repeat(32), removable: true },
+        { name: 'Running Day', id: 'b'.repeat(32), removable: true },
+        { name: 'Running Night', removable: false },
+    ];
     context.mock.method(globalThis, 'fetch', async (path: string, options: RequestInit) => {
         assert.equal(path, '/api/garmin/wireless/faces');
         assert.equal(options.method, 'POST');
         assert.deepEqual(JSON.parse(options.body as string), { watch: remembered });
         assert.equal(options.signal, signal);
-        return Response.json(['Running Day', 'Running Day', 'Running Night']);
+        return Response.json(faces);
     });
-    assert.deepEqual(await listWirelessFaces(remembered, signal), ['Running Day', 'Running Day', 'Running Night']);
+    assert.deepEqual(await listWirelessFaces(remembered, signal), faces);
 });
 
 test('scan designs rejects malformed inventory responses', async (context) => {
     const remembered = { ...watch, product: 4313, unit: 213, firmware: '27.18' };
     context.mock.method(globalThis, 'fetch', async () => Response.json(['Running Day', 2]));
     await assert.rejects(listWirelessFaces(remembered), /invalid face list/);
+});
+
+test('removal uses an exact watch-face ID and returns the refreshed list', async (context) => {
+    const remembered = { ...watch, product: 4313, unit: 213, firmware: '27.18' };
+    const faceID = 'a'.repeat(32);
+    const retained = [{ name: 'Running Day', id: 'b'.repeat(32), removable: true }];
+    context.mock.method(globalThis, 'fetch', async (path: string, options: RequestInit) => {
+        assert.equal(path, '/api/garmin/wireless/remove');
+        assert.equal(options.method, 'POST');
+        assert.deepEqual(JSON.parse(options.body as string), { watch: remembered, faceID });
+        return Response.json(retained);
+    });
+    assert.deepEqual(await removeWirelessFace(remembered, faceID), retained);
 });

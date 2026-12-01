@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import type { Device } from '../shared/scene.ts';
-import { bluetoothProducts } from '../shared/wireless-sync.ts';
+import { bluetoothProducts, isInstalledFaceList, isWatchFaceID } from '../shared/wireless-sync.ts';
 import type { NearbyWatch, RememberedWatch, WirelessEvent } from '../shared/wireless-sync.ts';
 import { callBridge, GarminError } from './bridge.ts';
 
@@ -103,7 +103,7 @@ function closedSender() {
     return new GarminError('The Mac Bluetooth sender closed before reporting a result. Check Bluetooth access in System Settings, then retry.');
 }
 
-export const wirelessActions = ['scan', 'send', 'faces'] as const;
+export const wirelessActions = ['scan', 'send', 'faces', 'remove'] as const;
 
 export function createWirelessSender(compile: Compiler, transport: WirelessTransport = { build: buildSender, start: startSender }) {
     let running: { signal: AbortSignal; drained: Promise<void> } | undefined;
@@ -147,24 +147,28 @@ export function createWirelessSender(compile: Compiler, transport: WirelessTrans
                 }
             });
         },
-        async faces(payload: Record<string, unknown>, signal: AbortSignal) {
-            const { watch } = payload;
-            if (Object.keys(payload).some((key) => key !== 'watch') || !nearbyWatch(watch) ||
+        async installedFaces(action: 'faces' | 'remove', payload: Record<string, unknown>, signal: AbortSignal) {
+            const { watch, faceID } = payload;
+            const allowed = action === 'remove' ? ['watch', 'faceID'] : ['watch'];
+            if (Object.keys(payload).some((key) => !allowed.includes(key)) || !nearbyWatch(watch) ||
                 !watchIdentity(watch) || !Object.values(bluetoothProducts).some((products) => products.includes(watch.product))) {
-                throw new GarminError('Choose a remembered Bluetooth watch to scan its installed faces.');
+                throw new GarminError('Choose a remembered Bluetooth watch to manage its installed faces.');
+            }
+            if (action === 'remove' && !isWatchFaceID(faceID)) {
+                throw new GarminError('Choose a valid installed watch-face ID.');
             }
             return run(signal, async () => {
-                const sender = transport.start(['faces', watch.id, String(watch.product), String(watch.unit)], signal);
+                const args: string[] = [action, watch.id, String(watch.product), String(watch.unit)];
+                if (typeof faceID === 'string') args.push(faceID);
+                const sender = transport.start(args, signal);
                 try {
-                    let names: string[] | undefined;
+                    let faces;
                     for await (const { event, value } of sender.events()) {
-                        if (event === 'faces' && Array.isArray(value) && value.every((name) => typeof name === 'string')) {
-                            names = value;
-                        }
+                        if (event === 'faces' && isInstalledFaceList(value)) faces = value;
                     }
-                    if (await sender.exit !== 0 || !names) throw closedSender();
+                    if (await sender.exit !== 0 || !faces) throw closedSender();
                     signal.throwIfAborted();
-                    return names;
+                    return faces;
                 } finally {
                     await sender.dispose();
                 }

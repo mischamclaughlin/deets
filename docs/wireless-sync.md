@@ -24,6 +24,8 @@ Once the watch acknowledges the full file, Deets reports **Transferred**. After 
 
 **Manage watch → Scan designs** lists the Connect IQ watch faces reported by the remembered watch. It keeps duplicate names visible. Names alone cannot identify which version is installed, and an edited design can have a different application ID. In-place replacement via this Bluetooth upload has not been verified.
 
+Use **Remove** beside a file-backed face in **Manage watch** to uninstall it from the remembered watch over Bluetooth. Deets re-reads the inventory before requesting removal by the watch's app ID and checks that the ID disappears after the watch acknowledges the request. If the watch refuses to remove the active face, switch to another face in the watch picker first. Physical removal of a Deets sideload has yet to be verified.
+
 ## Protocol reference and verification
 
 Reference revision [Gadgetbridge 2026.11.1, 0a56a2c2a2e9c1ceb0b80703bd35b5cb28e5647f](https://codeberg.org/Freeyourgadget/Gadgetbridge/src/tag/2026.11.1), also available as the [F-Droid source tarball](https://f-droid.org/repo/nodomain.freeyourgadget.gadgetbridge_257_src.tar.gz). Gadgetbridge is AGPLv3. Deets uses the published protocol and wire behaviour as references. The Swift sender is independently written and adds no third-party dependencies.

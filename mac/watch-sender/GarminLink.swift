@@ -17,6 +17,7 @@ final class GarminLink {
     private var maxPacketSize = 375
     private var upload: PrgUpload?
     private var inventory: WatchFaceInventory?
+    private var nextAppRequestID: UInt16 = 1
     private let pair: Bool
     private let products: Set<UInt16>
     private let unit: UInt32?
@@ -24,7 +25,8 @@ final class GarminLink {
     var onProgress: ((Int) -> Void)?
     var onTransferred: (() -> Void)?
     var onSyncComplete: (() -> Void)?
-    var onFaceNames: (([String]) -> Void)?
+    var onFaces: (([InstalledWatchFace]) -> Void)?
+    var onFaceDeleted: (() -> Void)?
 
     init(client: UInt64, pair: Bool, products: Set<UInt16>, unit: UInt32? = nil, write: @escaping ([UInt8]) -> Void) {
         self.client = (0..<8).map { UInt8(truncatingIfNeeded: client >> ($0 * 8)) }
@@ -74,7 +76,16 @@ final class GarminLink {
     }
 
     func requestFaceInventory(fragmentSize: Int) {
-        let query = WatchFaceInventory()
+        requestApps(fragmentSize: fragmentSize)
+    }
+
+    func deleteFace(_ id: [UInt8], fragmentSize: Int) {
+        requestApps(deleteID: id, fragmentSize: fragmentSize)
+    }
+
+    private func requestApps(deleteID: [UInt8]? = nil, fragmentSize: Int) {
+        let query = WatchFaceInventory(requestID: nextAppRequestID, deleteID: deleteID)
+        nextAppRequestID &+= 1
         inventory = query
         send(query.request, fragmentSize: fragmentSize)
     }
@@ -119,10 +130,15 @@ final class GarminLink {
             if var query = inventory, let reply = try query.receive(message) {
                 inventory = query
                 respond(to: message, data: reply.ackData, fragmentSize: fragmentSize)
-                if let names = reply.names {
+                if let result = reply.result {
                     inventory = nil
-                    onFaceNames?(names)
+                    switch result {
+                    case .faces(let faces): onFaces?(faces)
+                    case .deleted: onFaceDeleted?()
+                    }
                 }
+            } else if inventory == nil {
+                respond(to: message, status: 2, fragmentSize: fragmentSize)
             }
         case 5000:
             if var transfer = upload, !transfer.finished {

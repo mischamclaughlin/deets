@@ -15,7 +15,7 @@ private struct Candidate: Codable {
 }
 
 private enum ConnectedAction: String {
-    case send, faces
+    case send, faces, remove
 }
 
 private enum Operation {
@@ -49,11 +49,14 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     private var sessionReady = false
     private var bytesTransferred = false
     private var syncAcknowledged = false
-    private var faceNames: [String]?
+    private let removeID: String?
+    private var removalAcknowledged = false
+    private var faces: [InstalledWatchFace]?
     private var candidates: [UUID: Candidate] = [:]
 
-    init(operation: Operation) {
+    init(operation: Operation, removeID: String?) {
         self.operation = operation
+        self.removeID = removeID
         super.init()
         central = CBCentralManager(delegate: self, queue: .main)
         timeout(after: 30, "macOS did not make Bluetooth available. Check Bluetooth access and retry.")
@@ -95,7 +98,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
             let faceNames: [String]?
         }
         transferTrace("Reporting acknowledged transfer and closing the Mac session.")
-        emit("result", TransferResult(syncAcknowledged: syncAcknowledged, faceNames: faceNames))
+        emit("result", TransferResult(syncAcknowledged: syncAcknowledged, faceNames: faces?.map(\.name)))
         exit(0)
     }
 
@@ -222,10 +225,11 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
                 readFaces(timeoutMessage: "The watch did not return an inventory before the deadline.")
             }
         }
-        connection.onFaceNames = { [weak self] names in
-            transferTrace("The watch returned \(names.count) Connect IQ watch-face entries.")
-            self?.faceNames = names
-            self?.writeNext()
+        connection.onFaces = { [weak self] faces in self?.receivedFaces(faces) }
+        connection.onFaceDeleted = { [weak self] in
+            guard let self else { return }
+            removalAcknowledged = true
+            readFaces(timeoutMessage: "The watch acknowledged removal, but its face list could not be refreshed. Scan designs to check.")
         }
         connection.open()
     }
@@ -256,11 +260,37 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         writeNext()
     }
 
+    private func receivedFaces(_ faces: [InstalledWatchFace]) {
+        transferTrace("The watch returned \(faces.count) Connect IQ watch-face entries.")
+        if let removeID {
+            let matching = faces.filter { $0.id == removeID }
+            if removalAcknowledged {
+                guard matching.isEmpty else {
+                    return fail("The watch still lists this face after acknowledging removal. Scan designs to check.")
+                }
+            } else {
+                guard matching.count == 1, matching[0].removable else {
+                    return fail("The selected face is missing or cannot be removed. Scan designs again.")
+                }
+                let characters = Array(removeID)
+                let id = stride(from: 0, to: characters.count, by: 2).compactMap {
+                    UInt8(String(characters[$0...($0 + 1)]), radix: 16)
+                }
+                guard id.count == 16 else { return fail("The selected watch-face ID is invalid.") }
+                timeout(after: 8, "The watch did not confirm removal. Scan designs before trying again.")
+                link?.deleteFace(id, fragmentSize: fragmentSize)
+                return
+            }
+        }
+        self.faces = faces
+        writeNext()
+    }
+
     private func writeNext() {
         guard !stopping, !writing else { return }
-        if writes.isEmpty, let faceNames {
-            if case .connect(_, _, _, .faces) = operation {
-                emit("faces", faceNames)
+        if writes.isEmpty, let faces {
+            if case let .connect(_, _, _, action) = operation, action != .send {
+                emit("faces", faces)
                 exit(0)
             }
             finishTransfer()
@@ -287,7 +317,7 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         guard !stopping, !sessionReady, case let .connect(_, _, _, action) = operation else { return }
         sessionReady = true
         transferTrace("Connected to Garmin product \(identity.product), firmware \(identity.firmware).")
-        if action == .faces {
+        if action != .send {
             readFaces(timeoutMessage: "The watch did not return its installed face list. Reconnect and scan again.")
             return
         }
@@ -313,9 +343,11 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
 
 private let arguments = Array(CommandLine.arguments.dropFirst())
 private let operation: Operation
+private var removeID: String?
 if arguments == ["scan"] {
     operation = .scan
-} else if arguments.count == 4, let action = ConnectedAction(rawValue: arguments[0]),
+} else if let first = arguments.first, let action = ConnectedAction(rawValue: first),
+          arguments.count == (action == .remove ? 5 : 4),
           let id = UUID(uuidString: arguments[1]) {
     let models = arguments[2].split(separator: ",").compactMap { UInt16($0) }
     let unit = UInt32(arguments[3])
@@ -323,9 +355,18 @@ if arguments == ["scan"] {
         emit("error", "Choose a supported target and a valid watch identity.")
         exit(1)
     }
+    if action == .remove {
+        let id = arguments[4]
+        guard id.utf8.count == 32, id.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }),
+              id.contains(where: { $0 != "0" }) else {
+            emit("error", "Choose a valid installed watch-face ID.")
+            exit(1)
+        }
+        removeID = id
+    }
     operation = .connect(id, Set(models), unit: unit, action: action)
 } else {
-    emit("error", "Choose scan, send or faces with a valid watch identifier.")
+    emit("error", "Choose scan, send, faces or remove with a valid watch identifier.")
     exit(1)
 }
 // Hold the lock for the entire connection, including compilation in the editor.
@@ -338,7 +379,7 @@ if case .connect = operation {
     }
 }
 signal(SIGTERM, SIG_IGN)
-private let sender = Sender(operation: operation)
+private let sender = Sender(operation: operation, removeID: removeID)
 private let stopSignal = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
 stopSignal.setEventHandler { sender.stop() }
 stopSignal.resume()

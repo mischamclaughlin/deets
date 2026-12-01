@@ -111,9 +111,9 @@ for productId: UInt16 in [4313, 4433] {
 
 print("Garmin session and watch identity checks passed")
 
-func protobufChunk(_ bytes: ArraySlice<UInt8>, offset: Int, total: Int) -> GfdiMessage {
+func protobufChunk(_ bytes: ArraySlice<UInt8>, offset: Int, total: Int, requestID: UInt16 = 1) -> GfdiMessage {
     var payload: [UInt8] = []
-    payload.appendLittleEndian(UInt16(1))
+    payload.appendLittleEndian(requestID)
     payload.appendLittleEndian(UInt32(offset))
     payload.appendLittleEndian(UInt32(total))
     payload.appendLittleEndian(UInt32(bytes.count))
@@ -127,9 +127,10 @@ check(inventory.request.kind == 5043 &&
 let list: [UInt8] = [0x1a, 19, 0x12, 17, 0x08, 25, 0x10, 3, 0x1a, 11,
                      0x10, 3, 0x1a, 5, 68, 101, 101, 116, 115, 0x20, 0]
 let firstChunk = try inventory.receive(protobufChunk(list.prefix(10), offset: 0, total: list.count))
-check(firstChunk?.names == nil && firstChunk?.ackData == [1, 0, 0, 0, 0, 0, 0, 0], "A partial inventory was treated as complete")
+check(firstChunk?.result == nil && firstChunk?.ackData == [1, 0, 0, 0, 0, 0, 0, 0], "A partial inventory was treated as complete")
 let secondChunk = try inventory.receive(protobufChunk(list.dropFirst(10), offset: 10, total: list.count))
-check(secondChunk?.names == ["Deets"] && secondChunk?.ackData == [1, 0, 10, 0, 0, 0, 0, 0], "A chunked inventory did not preserve the watch-face name")
+guard case let .faces(faces)? = secondChunk?.result else { fatalError("No parsed inventory response") }
+check(faces.map(\.name) == ["Deets"] && !faces[0].removable && secondChunk?.ackData == [1, 0, 10, 0, 0, 0, 0, 0], "A chunked inventory did not preserve the watch-face name")
 
 var incompleteInventory = WatchFaceInventory()
 expectRejection({
@@ -137,3 +138,29 @@ expectRejection({
 }, "A response with missing inventory data was accepted")
 
 print("Connect IQ watch-face inventory checks passed")
+
+let appID: [UInt8] = Array(1...16)
+let fileFace: [UInt8] = [0x0a, 16] + appID + [0x10, 3, 0x1a, 1, 65, 0x20, 0, 0x32, 1, 70]
+let body: [UInt8] = [0x1a, 32, 0x12, 30, 0x1a, 28] + fileFace
+var removableInventory = WatchFaceInventory()
+let fileReply = try removableInventory.receive(protobufChunk(body[...], offset: 0, total: body.count))
+guard case let .faces(fileFaces)? = fileReply?.result else { fatalError("No file-backed face returned") }
+check(fileFaces.count == 1 && fileFaces[0].id == "0102030405060708090a0b0c0d0e0f10" && fileFaces[0].removable,
+      "The watch's original ID was not preserved for removal")
+
+var removal = WatchFaceInventory(requestID: 2, deleteID: appID)
+let deleteRequest: [UInt8] = [0x1a, 22, 0x1a, 20, 0x0a, 16] + appID + [0x10, 3]
+check(removal.request.payload.dropFirst(14).elementsEqual(deleteRequest), "Incorrect DeleteAppRequest")
+let deleted: [UInt8] = [0x1a, 4, 0x22, 2, 0x08, 1]
+let stale = try removal.receive(protobufChunk(deleted[...], offset: 0, total: deleted.count))
+check(stale == nil, "A response for a different request confirmed removal")
+let deleteReply = try removal.receive(protobufChunk(deleted[...], offset: 0, total: deleted.count, requestID: 2))
+guard case .deleted? = deleteReply?.result else { fatalError("Removal acknowledgement was lost") }
+
+var failedRemoval = WatchFaceInventory(requestID: 2, deleteID: appID)
+let refused: [UInt8] = [0x1a, 4, 0x22, 2, 0x08, 2]
+expectRejection({
+    _ = try failedRemoval.receive(protobufChunk(refused[...], offset: 0, total: refused.count, requestID: 2))
+}, "The watch's removal refusal was treated as success")
+
+print("Connect IQ watch-face removal checks passed")

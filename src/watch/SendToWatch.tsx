@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { bluetoothProducts } from '../../shared/wireless-sync.ts';
-import type { NearbyWatch, RememberedWatch, WirelessEvent } from '../../shared/wireless-sync.ts';
-import { discoverWatches, listWirelessFaces, sendWirelessDesign } from './api.ts';
+import type { InstalledWatchFace, NearbyWatch, RememberedWatch, WirelessEvent } from '../../shared/wireless-sync.ts';
+import { discoverWatches, listWirelessFaces, removeWirelessFace, sendWirelessDesign } from './api.ts';
 import type { DesignDocument } from './design-file.ts';
 import { watchNames } from './watch-names.ts';
 import { FileActionFeedback } from './FileActionFeedback.tsx';
@@ -11,7 +11,7 @@ const watchPreference = 'deets-bluetooth-watch-v1';
 
 interface WatchActivity {
     label: string;
-    kind: 'scan' | 'send' | 'faces';
+    kind: 'scan' | 'send' | 'faces' | 'remove';
     percent?: number;
     cancelling?: boolean;
 }
@@ -36,13 +36,14 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
     const [dialogueOpen, setDialogueOpen] = useState(false);
     const [remembered, setRemembered] = useState(storedWatch);
     const [watches, setWatches] = useState<NearbyWatch[]>();
-    const [faces, setFaces] = useState<string[]>();
+    const [faces, setFaces] = useState<InstalledWatchFace[]>();
     const [selected, setSelected] = useState('');
     const [activity, setActivity] = useState<WatchActivity>();
     const [result, setResult] = useState<Extract<WirelessEvent, { phase: 'complete' }>>();
     const [changingWatch, setChangingWatch] = useState(false);
     const [error, setError] = useState('');
     const [cancelled, setCancelled] = useState('');
+    const [removed, setRemoved] = useState('');
     const supported = bluetoothProducts[scene.device];
     const canSend = !!remembered && !!supported?.includes(remembered.product);
     const busy = activity !== undefined;
@@ -61,6 +62,7 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
         setActivity(initial);
         setFaces(undefined);
         setCancelled('');
+        setRemoved('');
         setError('');
         setResult(undefined);
         try {
@@ -152,8 +154,16 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
 
     function scanFaces(watch: RememberedWatch) {
         void run({ label: 'Scanning the watch for installed designs…', kind: 'faces' }, async (signal) => {
-            const names = await listWirelessFaces(watch, signal);
-            setFaces(names);
+            setFaces(await listWirelessFaces(watch, signal));
+        });
+    }
+
+    function removeFace(watch: RememberedWatch, face: InstalledWatchFace, label: string) {
+        const { id } = face;
+        if (!id || operation.current || !window.confirm(`Remove “${label}” from ${watch.name}?`)) return;
+        void run({ label: 'Removing watch face…', kind: 'remove' }, async (signal) => {
+            setFaces(await removeWirelessFace(watch, id, signal));
+            setRemoved(`Removed “${label}” from the watch.`);
         });
     }
 
@@ -174,11 +184,11 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
         {canCancel && <button type="button" className="wireless-cancel" onClick={cancelSend}>Cancel send</button>}
     </div>;
 
-    const feedback = (activity || summary || error || cancelled) && <FileActionFeedback inline={dialogueOpen} error={!!error}
-        dismiss={activity ? undefined : () => { setResult(undefined); setError(''); setCancelled(''); }}>
+    const feedback = (activity || summary || error || cancelled || removed) && <FileActionFeedback inline={dialogueOpen} error={!!error}
+        dismiss={activity ? undefined : () => { setResult(undefined); setError(''); setCancelled(''); setRemoved(''); }}>
         {activity?.kind === 'send' && progress}
         {activity && activity.kind !== 'send' && <p role="status">{activity.label}</p>}
-        {!activity && (summary || cancelled) && <p role="status">{summary || cancelled}</p>}
+        {!activity && (summary || cancelled || removed) && <p role="status">{summary || cancelled || removed}</p>}
         {error && <p role="alert">{error}</p>}
     </FileActionFeedback>;
 
@@ -230,7 +240,17 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
                     {faces.length ? `Installed watch faces (${faces.length})` : 'No installed Connect IQ watch faces found.'}
                 </p>
                 {!!faces.length && <ul aria-labelledby={`${title}-faces`}>
-                    {faces.map((name, index) => <li key={index}>{name}</li>)}
+                    {faces.map((face, index) => {
+                        const sameName = faces.filter(({ name }) => name === face.name);
+                        const sameID = faces.filter(({ id }) => id === face.id);
+                        const label = sameName.length > 1 && face.id ? `${face.name} · ${face.id}` : face.name;
+                        return <li key={face.id && sameID.length === 1 ? face.id : index}>
+                            <span>{label}</span>
+                            {face.removable && sameID.length === 1 && <button type="button" disabled={busy}
+                                aria-label={`Remove ${label} from watch`}
+                                onClick={() => removeFace(remembered, face, label)}>Remove</button>}
+                        </li>;
+                    })}
                 </ul>}
             </section>}
             <div className="design-name-actions wireless-dialog-actions">

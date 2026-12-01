@@ -1,4 +1,4 @@
-import type { NearbyWatch, RememberedWatch, WirelessEvent } from "../../shared/wireless-sync.ts";
+import { isInstalledFaceList, type NearbyWatch, type RememberedWatch, type WirelessEvent } from "../../shared/wireless-sync.ts";
 import type { PreviewScenario } from "./preview-scenario.ts";
 import type { ActivityAddOptions, ActivitySource, ClockSource, DateSource, ColourChannel, ColourPreset, ColourPresetChannel, DividerSymbol, Device, Scene, TextDefaults, TextPreset, Typography, WatchMapping } from "../../shared/scene.ts";
 import type { EditorLayout } from "./editor-layout.ts";
@@ -78,13 +78,19 @@ export async function exportGarmin(
 export const discoverWatches = (signal?: AbortSignal) =>
     post<NearbyWatch[]>("wireless/scan", {}, signal);
 
-export async function listWirelessFaces(watch: RememberedWatch, signal?: AbortSignal): Promise<string[]> {
-    const faces = await post<unknown>("wireless/faces", { watch }, signal);
+async function wirelessFaces(action: 'faces' | 'remove', payload: { watch: RememberedWatch; faceID?: string }, signal?: AbortSignal) {
+    const faces = await post<unknown>(`wireless/${action}`, payload, signal);
     signal?.throwIfAborted();
-    if (!Array.isArray(faces) || !faces.every((name) => typeof name === "string"))
+    if (!isInstalledFaceList(faces))
         throw new Error("The watch returned an invalid face list. Scan again.");
     return faces;
 }
+
+export const listWirelessFaces = (watch: RememberedWatch, signal?: AbortSignal) =>
+    wirelessFaces('faces', { watch }, signal);
+
+export const removeWirelessFace = (watch: RememberedWatch, faceID: string, signal?: AbortSignal) =>
+    wirelessFaces('remove', { watch, faceID }, signal);
 
 /** Map the clicked snapshot through the same native boundary as Garmin export. */
 export async function sendWirelessDesign(

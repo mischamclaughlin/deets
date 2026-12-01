@@ -18,6 +18,8 @@
 .wireless-watch { justify-content: space-between; flex-wrap: wrap; }
 .wireless-watch span { color: var(--muted); }
 .wireless-faces { margin-top: 12px; }
+.wireless-faces li { margin-block: 4px; }
+.wireless-faces li button { margin-inline-start: 8px; }
 .wireless-faces ul { max-height: 10rem; margin: 0; padding-inline-start: 20px; overflow-y: auto; overflow-wrap: anywhere; }
 .wireless-dialog .wireless-dialog-actions { margin-top: 14px; }
 .wireless-progress button.wireless-cancel {

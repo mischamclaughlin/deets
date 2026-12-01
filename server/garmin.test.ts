@@ -316,6 +316,22 @@ test("installed-face scans require POST, the local origin and a remembered suppo
     }
 });
 
+test("watch-face removal rejects cross-origin requests and missing or malformed IDs", async () => {
+    const path = "/api/garmin/wireless/remove";
+    const watch = {
+        id: "01234567-1234-1234-1234-0123456789ab", name: "Test watch",
+        product: 4313, unit: 123456, firmware: "28.10",
+    };
+    const request = (payload: unknown, headers = {}) =>
+        requestApi(path, [Buffer.from(JSON.stringify(payload))], { "content-type": "application/json", ...headers });
+    assert.equal((await request({ watch, faceID: "a".repeat(32) }, { origin: "https://other.example" })).status, 403);
+    for (const faceID of [undefined, "Running Day", "0".repeat(32)]) {
+        const result = await request({ watch, faceID });
+        assert.equal(result.status, 400);
+        assert.match(String(result.body.error), /valid installed watch-face ID/);
+    }
+});
+
 test("font uploads use content-addressed local files and return filename metadata", async () => {
     const bytes = Buffer.concat([Buffer.from([0, 1, 0, 0]), randomBytes(32)]);
     const digest = createHash("sha256").update(bytes).digest("hex");

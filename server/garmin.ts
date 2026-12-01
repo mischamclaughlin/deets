@@ -237,7 +237,7 @@ export function garmin(wirelessTransport?: WirelessTransport): Plugin {
                                 throw new RequestError(400, "Start the scan without a target.");
                             const result = wireless === "scan"
                                 ? await watchSender.scan(controller.signal)
-                                : await watchSender.faces(payload, controller.signal);
+                                : await watchSender.installedFaces(wireless, payload, controller.signal);
                             if (!controller.signal.aborted) {
                                 response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
                                 response.end(JSON.stringify(result));
