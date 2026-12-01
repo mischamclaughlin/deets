@@ -15,7 +15,7 @@ import xml.etree.ElementTree as ET
 
 import designer_model as model
 from designer_charts import chart_ops, device_colour, ring_tick_radius, ring_tick_inner_radius, ring_font, ring_asset_key
-from designer_export import prepare_scene_project, scene_application_id
+from designer_export import prepare_scene_project
 from designer_document import write_editable_document
 from designer_typography import UploadedFontUnavailable
 import designer_metrics
@@ -54,9 +54,6 @@ def layout(payload):
     night = payload.get("night", False)
     if type(night) is not bool:
         raise ValueError("Night mode must be a boolean.")
-    identify = payload.get("identify", False)
-    if type(identify) is not bool or (identify and (night or "preview" in payload)):
-        raise ValueError("Identify a design using its standard day mapping.")
     scenario = payload.get("preview")
     values = None
     if "preview" in payload:
@@ -94,7 +91,6 @@ def layout(payload):
         # Preview tokens can never satisfy the live export mapping guard.
         token = "preview:" + hashlib.sha256((token + json.dumps(scenario, sort_keys=True)).encode()).hexdigest()
     return {"scene": scene, "size": model.DEVICES[scene["device"]], "mapping": token,
-            **({"applicationId": scene_application_id(scene)} if identify else {}),
             "background": device_colour(scene.get("nightBackground", 0) if night else scene["background"]), "areas": areas,
             "ops": [{**operation, "colour": device_colour(operation["colour"])} for operation in operations],
             "assets": {font: "data:image/png;base64," + base64.b64encode(images[font]).decode() for font in sorted(fonts)}}
@@ -181,13 +177,7 @@ def compile_scene(payload, *, wireless=False):
             raise CompilerError("The Garmin compiler reported warnings and the export was stopped. Check for updates to the Connect IQ SDK and the selected watch package, then retry Export Garmin.")
         if not output.is_file() or output.stat().st_size == 0:
             raise CompilerError("The Garmin compiler produced no programme. Check the Connect IQ SDK installation and retry Export Garmin.")
-        exported = {"application": base64.b64encode(output.read_bytes()).decode(),
-                    "device": scene["device"], "mapping": payload["mapping"]}
-        if wireless:
-            application = ET.parse(project / "manifest.xml").find("{http://www.garmin.com/xml/connectiq}application")
-            if application is not None:
-                exported["applicationId"] = application.get("id")
-        return exported
+        return {"application": base64.b64encode(output.read_bytes()).decode(), "device": scene["device"], "mapping": payload["mapping"]}
 
 
 def dispatch(request):

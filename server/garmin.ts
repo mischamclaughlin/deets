@@ -305,7 +305,7 @@ export function garmin(wirelessTransport?: WirelessTransport): Plugin {
                         : clock || date ? ["scene", "elementId", "source"]
                             : activityGraph ? ["scene", "elementId", "enabled"] : adding ? ["scene", "source", "options"]
                                 : watchFont ? ["scene", "family"]
-                                    : inheritFont ? ["scene", "elementId", "inherit"] : ["scene", "night", "preview", "identify"];
+                                    : inheritFont ? ["scene", "elementId", "inherit"] : ["scene", "night", "preview"];
                 if (
                     Object.keys(payload).some(
                         (key) => !allowed.includes(key),

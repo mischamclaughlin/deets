@@ -4,7 +4,6 @@ import { listWirelessFaces, removeWirelessFace, sendWirelessDesign } from '../sr
 import type { WirelessEvent } from '../shared/wireless-sync.ts';
 import { scene } from '../src/watch/scene.ts';
 import { defaultGrid } from '../src/watch/grid.ts';
-import { withWirelessFacePreviews } from '../src/watch/wireless-face-previews.ts';
 
 const watch = { id: '967109af-e6f4-43dc-a515-bdccfac20d62', name: 'EPIX PRO - 47mm' };
 const design = { scene, grid: defaultGrid };
@@ -173,19 +172,4 @@ test('removal uses an exact watch-face ID and returns the refreshed list', async
         return Response.json(retained);
     });
     assert.deepEqual(await removeWirelessFace(remembered, faceID), retained);
-});
-
-test('watch-face previews follow the installed ID even when revisions have the same name', (context) => {
-    const id = 'b'.repeat(32);
-    const preview = 'data:image/png;base64,cHJldmlldw==';
-    context.mock.getter(globalThis, 'localStorage', () => ({
-        getItem: () => JSON.stringify({ [id]: preview, ['c'.repeat(32)]: 'data:text/html,invalid' }),
-    }));
-    const faces = [
-        { id: 'a'.repeat(32), name: 'Running Day', removable: true },
-        { id, name: 'Running Day', removable: true },
-        { id: 'c'.repeat(32), name: 'Running Night', removable: true },
-        { name: 'Built-in', removable: false },
-    ];
-    assert.deepEqual(withWirelessFacePreviews(faces).map(face => face.preview), [undefined, preview, undefined, undefined]);
 });

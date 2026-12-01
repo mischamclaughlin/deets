@@ -200,7 +200,6 @@ export function createWirelessSender(compile: Compiler, transport: WirelessTrans
                 try {
                     let total = 0;
                     let bytes = 0;
-                    let applicationId: string | undefined;
                     let confirmation: Extract<WirelessEvent, { phase: 'complete' }> | undefined;
                     for await (const { event, value } of sender.events()) {
                         if (event === 'ready' && !total && watchIdentity(value)) {
@@ -213,14 +212,13 @@ export function createWirelessSender(compile: Compiler, transport: WirelessTrans
                             report({ phase: 'connected', watch: { id: watch.id, name: watch.name, ...value } });
                             report({ phase: 'compiling' });
                             const { scene, mapping, grid, layout } = payload;
-                            const result = await compile(() => callBridge<{ application: string; device: Device; applicationId?: string }>(
+                            const result = await compile(() => callBridge<{ application: string; device: Device }>(
                                 'wireless-export', { scene, mapping, grid, layout }, signal));
                             const programme = Buffer.from(result.application, 'base64');
                             if (result.device !== device || !programme.length || programme.length > 3_000_000) {
                                 throw new GarminError('The compiler returned an invalid programme for the selected watch.');
                             }
                             signal.throwIfAborted();
-                            if (isWatchFaceID(result.applicationId)) applicationId = result.applicationId;
                             total = programme.length;
                             report({ phase: 'transferring', bytes, total });
                             sender.sendProgramme(programme);
@@ -234,7 +232,6 @@ export function createWirelessSender(compile: Compiler, transport: WirelessTrans
                             const names = 'faceNames' in value && Array.isArray(value.faceNames) ? value.faceNames : undefined;
                             confirmation = {
                                 phase: 'complete', syncAcknowledged: value.syncAcknowledged, designName,
-                                ...(applicationId && { applicationId }),
                                 ...(names && { face: names.includes(designName) ? 'listed' : 'missing' }),
                             };
                         }

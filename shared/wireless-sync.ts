@@ -38,5 +38,5 @@ export type WirelessEvent =
     | { phase: 'connecting' | 'compiling' | 'checking' }
     | { phase: 'transferring'; bytes: number; total: number }
     | { phase: 'connected'; watch: RememberedWatch }
-    | { phase: 'complete'; syncAcknowledged: boolean; designName: string; applicationId?: string; face?: 'listed' | 'missing' }
+    | { phase: 'complete'; syncAcknowledged: boolean; designName: string; face?: 'listed' | 'missing' }
     | { phase: 'error'; message: string };
