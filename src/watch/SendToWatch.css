@@ -17,10 +17,45 @@
 .wireless-dialog fieldset input[type="radio"] { flex: none; width: auto; margin: 0; padding: 0; accent-color: var(--accent); }
 .wireless-watch { justify-content: space-between; flex-wrap: wrap; }
 .wireless-watch span { color: var(--muted); }
-.wireless-faces { margin-top: 12px; }
-.wireless-faces li { margin-block: 4px; }
-.wireless-faces li button { margin-inline-start: 8px; }
-.wireless-faces ul { max-height: 10rem; margin: 0; padding-inline-start: 20px; overflow-y: auto; overflow-wrap: anywhere; }
+.wireless-faces { margin-block-start: var(--section-gap); }
+.wireless-faces-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.wireless-faces-header h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.wireless-dialog .wireless-faces-count { margin: 2px 0 6px; color: var(--muted); font-size: 11px; }
+.wireless-dialog .wireless-faces-empty {
+    margin: 6px 0 0;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: var(--control-radius);
+    color: var(--muted);
+}
+.wireless-faces ul {
+    max-block-size: min(16rem, 42vh);
+    overflow-y: auto;
+    list-style: none;
+    scrollbar-color: var(--border-strong) transparent;
+    margin: 0;
+    padding: 0;
+    border: 1px solid var(--border);
+    border-radius: var(--control-radius);
+    background: var(--surface);
+}
+.wireless-faces li {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--control-height);
+    padding: 5px 8px;
+}
+.wireless-faces li + li { border-block-start: 1px solid var(--border); }
+.wireless-face-name { display: grid; gap: 2px; overflow-wrap: anywhere; line-height: 1.4; }
+.wireless-face-name small { color: var(--muted); font-size: 10px; }
+.design-name-dialog .wireless-face-remove { background: transparent; }
+@media (hover: hover) {
+    .design-name-dialog .wireless-face-remove:hover:enabled {
+        background: color-mix(in srgb, var(--danger) 9%, var(--surface));
+    }
+}
 .wireless-dialog .wireless-dialog-actions { margin-top: 14px; }
 .wireless-progress button.wireless-cancel {
     appearance: none;

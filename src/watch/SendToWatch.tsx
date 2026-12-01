@@ -60,7 +60,8 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
         const controller = new AbortController();
         operation.current = controller;
         setActivity(initial);
-        setFaces(undefined);
+        const refreshingFaces = initial.kind === 'faces' || initial.kind === 'remove';
+        if (!refreshingFaces) setFaces(undefined);
         setCancelled('');
         setRemoved('');
         setError('');
@@ -68,6 +69,7 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
         try {
             await execute(controller.signal);
         } catch (failure) {
+            if (refreshingFaces) setFaces(undefined);
             if (!controller.signal.aborted) {
                 setError(failure instanceof Error ? failure.message : 'The Bluetooth operation could not complete. Try again.');
             }
@@ -235,23 +237,40 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
                 </fieldset>}
             </>}
             {dialogueOpen && feedback}
-            {!setup && remembered && faces && <section className="wireless-faces" aria-labelledby={`${title}-faces`}>
-                <p id={`${title}-faces`} role="status">
-                    {faces.length ? `Installed watch faces (${faces.length})` : 'No installed Connect IQ watch faces found.'}
-                </p>
-                {!!faces.length && <ul aria-labelledby={`${title}-faces`}>
-                    {faces.map((face, index) => {
-                        const sameName = faces.filter(({ name }) => name === face.name);
-                        const sameID = faces.filter(({ id }) => id === face.id);
-                        const label = sameName.length > 1 && face.id ? `${face.name} · ${face.id}` : face.name;
-                        return <li key={face.id && sameID.length === 1 ? face.id : index}>
-                            <span>{label}</span>
-                            {face.removable && sameID.length === 1 && <button type="button" disabled={busy}
-                                aria-label={`Remove ${label} from watch`}
-                                onClick={() => removeFace(remembered, face, label)}>Remove</button>}
-                        </li>;
-                    })}
-                </ul>}
+            {!setup && remembered && <section className="wireless-faces" aria-labelledby={`${title}-faces`}>
+                <div className="wireless-faces-header">
+                    <h3 id={`${title}-faces`}>Installed watch faces</h3>
+                    <button type="button" disabled={busy} onClick={() => scanFaces(remembered)}>
+                        {faces ? 'Refresh' : 'Scan designs'}
+                    </button>
+                </div>
+                {faces && (faces.length ? <>
+                    <p className="wireless-faces-count" role="status">
+                        {faces.length === 1 ? '1 face' : `${faces.length} faces`}
+                    </p>
+                    <ul role="list" aria-labelledby={`${title}-faces`}
+                        aria-busy={activity?.kind === 'faces' || activity?.kind === 'remove'}>
+                        {faces.map((face, index) => {
+                            const sameName = faces.filter(({ name }) => name === face.name);
+                            const sameID = faces.filter(({ id }) => id === face.id);
+                            const fullID = sameName.length > 1 ? face.id : undefined;
+                            const suffix = fullID?.slice(-8);
+                            const displayID = suffix && sameName.filter(({ id }) => id?.endsWith(suffix)).length === 1
+                                ? suffix : fullID;
+                            const label = fullID ? `${face.name} · ${fullID}` : face.name;
+                            return <li key={face.id && sameID.length === 1 ? face.id : index}>
+                                <div className="wireless-face-name">
+                                    <span>{face.name}</span>
+                                    {displayID && <small title={fullID}>ID {displayID}</small>}
+                                </div>
+                                {face.removable && sameID.length === 1 &&
+                                    <button type="button" className="element-action-danger wireless-face-remove" disabled={busy}
+                                        aria-label={`Remove ${label} from watch`}
+                                        onClick={() => removeFace(remembered, face, label)}>Remove</button>}
+                            </li>;
+                        })}
+                    </ul>
+                </> : <p className="wireless-faces-empty" role="status">No installed Connect IQ watch faces found.</p>)}
             </section>}
             <div className="design-name-actions wireless-dialog-actions">
                 {setup && remembered && <button type="button" disabled={!!busy}
@@ -265,8 +284,6 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
                 </button>}
                 {!setup && !canSend && <button type="button" className={!supported ? 'design-primary' : undefined}
                     disabled={disabled || busy} onClick={chooseTarget}>Choose target watch</button>}
-                {!setup && remembered && <button type="button" disabled={!!busy}
-                    onClick={() => scanFaces(remembered)}>Scan designs</button>}
                 {!setup && supported && remembered && <>
                     <button type="button" disabled={!!busy} onClick={() => {
                         setChangingWatch(true);
