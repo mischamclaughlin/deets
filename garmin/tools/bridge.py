@@ -177,7 +177,13 @@ def compile_scene(payload, *, wireless=False):
             raise CompilerError("The Garmin compiler reported warnings and the export was stopped. Check for updates to the Connect IQ SDK and the selected watch package, then retry Export Garmin.")
         if not output.is_file() or output.stat().st_size == 0:
             raise CompilerError("The Garmin compiler produced no programme. Check the Connect IQ SDK installation and retry Export Garmin.")
-        return {"application": base64.b64encode(output.read_bytes()).decode(), "device": scene["device"], "mapping": payload["mapping"]}
+        exported = {"application": base64.b64encode(output.read_bytes()).decode(),
+                    "device": scene["device"], "mapping": payload["mapping"]}
+        if wireless:
+            application = ET.parse(project / "manifest.xml").find("{http://www.garmin.com/xml/connectiq}application")
+            if application is not None:
+                exported["applicationId"] = application.get("id")
+        return exported
 
 
 def dispatch(request):

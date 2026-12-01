@@ -10,6 +10,7 @@ from unittest.mock import patch
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
+import bridge
 import designer_export as exporter
 from designer_charts import chart_ops, ring_geometry
 from designer_model import ROOT, font_pack, validate_scene, layout_text
@@ -33,6 +34,30 @@ class DesignerExportTests(unittest.TestCase):
         shutil.copy2(ROOT / "source/EpixCanvasApp.mc", project / "source/EpixCanvasApp.mc")
         shutil.copy2(ROOT / "source/EpixCanvasComplications.mc", project / "source/EpixCanvasComplications.mc")
         return project
+
+    def test_wireless_compile_reports_the_id_from_its_release_manifest(self):
+        scene = self.scene()
+        payload = {"scene": scene, "mapping": bridge.mapping(scene)}
+        expected_id = exporter.scene_application_id(scene)
+        config = bridge.CompilerConfig(Path("monkeyc"), Path("signing-key"), Path("java"))
+        compiled_ids = []
+
+        def compile_project(command, *, cwd, **_options):
+            manifest = ET.parse(cwd / "manifest.xml")
+            app = manifest.find("{http://www.garmin.com/xml/connectiq}application")
+            compiled_ids.append(app.get("id"))
+            self.assertEqual(command[-4:], ["-w", "-r", "-O", "1"])
+            Path(command[command.index("-o") + 1]).write_bytes(b"compiled")
+            return subprocess.CompletedProcess(command, 0, stdout=b"", stderr=b"")
+
+        with (patch.object(bridge, "compiler_config", return_value=config),
+              patch.object(bridge.CompilerConfig, "missing", return_value={}),
+              patch.object(bridge, "subprocess") as compiler):
+            compiler.run.side_effect = compile_project
+            result = bridge.compile_scene(payload, wireless=True)
+
+        self.assertEqual(compiled_ids, [expected_id])
+        self.assertEqual(result["applicationId"], expected_id)
 
     def test_native_font_mask_and_metrics_are_the_shared_native_pixels(self):
         scene = self.scene()

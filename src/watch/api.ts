@@ -5,6 +5,7 @@ import type { EditorLayout } from "./editor-layout.ts";
 import type { DesignDocument } from "./design-file.ts";
 import type { GridSettings } from "./grid.ts";
 import { preparedMapping, rememberMapping } from "./mapping-cache.ts";
+import { rememberWirelessFacePreview } from "./wireless-face-previews.ts";
 
 export class UploadedFontUnavailable extends Error {
     readonly family: string;
@@ -133,8 +134,12 @@ export async function sendWirelessDesign(
                 const event = JSON.parse(pending.slice(0, end)) as WirelessEvent;
                 pending = pending.slice(end + 1);
                 if (event.phase === "error") throw new Error(event.message);
+                if (event.phase === "complete") {
+                    finished = true;
+                    if (event.applicationId) await rememberWirelessFacePreview(event.applicationId, mapped, signal);
+                    signal?.throwIfAborted();
+                }
                 report(event);
-                if (event.phase === "complete") finished = true;
                 end = pending.indexOf("\n");
             }
         }

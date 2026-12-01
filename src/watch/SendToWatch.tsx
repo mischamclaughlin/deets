@@ -5,6 +5,7 @@ import { discoverWatches, listWirelessFaces, removeWirelessFace, sendWirelessDes
 import type { DesignDocument } from './design-file.ts';
 import { watchNames } from './watch-names.ts';
 import { FileActionFeedback } from './FileActionFeedback.tsx';
+import { withWirelessFacePreviews } from './wireless-face-previews.ts';
 import './SendToWatch.css';
 
 const watchPreference = 'deets-bluetooth-watch-v1';
@@ -36,7 +37,7 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
     const [dialogueOpen, setDialogueOpen] = useState(false);
     const [remembered, setRemembered] = useState(storedWatch);
     const [watches, setWatches] = useState<NearbyWatch[]>();
-    const [faces, setFaces] = useState<InstalledWatchFace[]>();
+    const [faces, setFaces] = useState<ReturnType<typeof withWirelessFacePreviews>>();
     const [selected, setSelected] = useState('');
     const [activity, setActivity] = useState<WatchActivity>();
     const [result, setResult] = useState<Extract<WirelessEvent, { phase: 'complete' }>>();
@@ -156,7 +157,7 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
 
     function scanFaces(watch: RememberedWatch) {
         void run({ label: 'Scanning the watch for installed designs…', kind: 'faces' }, async (signal) => {
-            setFaces(await listWirelessFaces(watch, signal));
+            setFaces(withWirelessFacePreviews(await listWirelessFaces(watch, signal)));
         });
     }
 
@@ -164,7 +165,7 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
         const { id } = face;
         if (!id || operation.current || !window.confirm(`Remove “${label}” from ${watch.name}?`)) return;
         void run({ label: 'Removing watch face…', kind: 'remove' }, async (signal) => {
-            setFaces(await removeWirelessFace(watch, id, signal));
+            setFaces(withWirelessFacePreviews(await removeWirelessFace(watch, id, signal)));
             setRemoved(`Removed “${label}” from the watch.`);
         });
     }
@@ -259,9 +260,13 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
                                 ? suffix : fullID;
                             const label = fullID ? `${face.name} · ${fullID}` : face.name;
                             return <li key={face.id && sameID.length === 1 ? face.id : index}>
-                                <div className="wireless-face-name">
-                                    <span>{face.name}</span>
-                                    {displayID && <small title={fullID}>ID {displayID}</small>}
+                                <div className="wireless-face-info">
+                                    {face.preview && <img className="wireless-face-preview" src={face.preview} alt=""
+                                        title="Design preview with sample data" width={40} height={40} />}
+                                    <div className="wireless-face-name">
+                                        <span>{face.name}</span>
+                                        {displayID && <small title={fullID}>ID {displayID}</small>}
+                                    </div>
                                 </div>
                                 {face.removable && sameID.length === 1 &&
                                     <button type="button" className="element-action-danger wireless-face-remove" disabled={busy}
