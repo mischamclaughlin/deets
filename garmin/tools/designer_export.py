@@ -55,6 +55,8 @@ def _renderer_fingerprint(scene):
     ):
         digest.update((Path(__file__).parent / filename).read_bytes())
     digest.update(designer_metrics.METRICS_PATH.read_bytes())
+    from designer_watch_options import GRAPH_GEOMETRY_PATH
+    digest.update(GRAPH_GEOMETRY_PATH.read_bytes())
     from designer_activity import icon_asset_paths
     for path in icon_asset_paths():
         digest.update(path.name.encode())
@@ -826,7 +828,8 @@ class DesignerView extends WatchUi.WatchFace {
                 var start = Math.floor(i * (width - 12) / 5.0).toNumber();
                 var end = Math.floor((i + 1) * (width - 12) / 5.0).toNumber();
                 var current = value != null && i == active;
-                dc.setColor(current ? colours[i] : shade(colours[i], 24), Graphics.COLOR_TRANSPARENT);
+                var bandColour = colours.size() == 0 ? colour : colours[i];
+                dc.setColor(current ? bandColour : shade(bandColour, 24), Graphics.COLOR_TRANSPARENT);
                 var height = current ? boxHeight : Math.floor(boxHeight * 0.4).toNumber();
                 if (height < 1) { height = 1; }
                 dc.fillRectangle(x + start + 3 * i, y + Math.floor((boxHeight - height) / 2.0).toNumber(), end - start, height);

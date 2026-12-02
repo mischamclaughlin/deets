@@ -1,17 +1,19 @@
 import { useId, useRef, useState, type SetStateAction } from "react";
 import {
     WATCH_COLOUR_NAME_LIMIT, WATCH_OPTION_LIMIT, canToggleWatchSeconds,
-    isDataTextSource, type Scene, type SceneElement, type WatchColourChoice,
+    isDataTextSource, watchGraphMinimums, type Scene, type SceneElement, type WatchColourChoice,
 } from "../../shared/scene.ts";
 import { ColourInput } from "./ColourInput.tsx";
-import { activityParts, libraryCategories, libraryEntries } from "./library-catalogue.ts";
+import { activityParts, libraryCategories, libraryEntries, type LibraryEntry } from "./library-catalogue.ts";
 import { PresetList } from "./PresetList.tsx";
 import { SettingsGroup } from "./SettingsGroup.tsx";
 import { elementName } from "./element-name.ts";
 import "./WatchOptionsPanel.css";
 
 const dataChoices = libraryEntries.filter(({ source }) => isDataTextSource(source) && activityParts[source]);
-const dataNames = new Map<string, string>(dataChoices.map(({ source, label }) => [source, label]));
+const graphChoices = libraryEntries.filter(({ source }) => Object.hasOwn(watchGraphMinimums, source));
+const sourceNames = new Map<string, string>(libraryEntries.map(({ source, label }) => [source, label]));
+const dataSources = new Set<string>(dataChoices.map(({ source }) => source));
 const hexColour = (colour: number) => `#${colour.toString(16).padStart(6, "0")}`;
 
 const colourNameKey = (name: string) => name.trim().toLowerCase();
@@ -110,6 +112,46 @@ function WatchColourName({ name, unavailable, onChange }: {
     </>;
 }
 
+function WatchSourceChoices({ kind, original, sources = [], choices, onChange }: {
+    kind: "data" | "graph";
+    original: string;
+    sources?: readonly string[];
+    choices: readonly LibraryEntry[];
+    onChange: (sources: string[] | undefined) => void;
+}) {
+    const alternatives = choices.filter(({ source }) => source !== original && !sources.includes(source));
+    return <div className={`watch-option-${kind}`}>
+        <label className="font-choice">{kind === "data" ? "Data choices" : "Graph choices"}
+            <select value="" disabled={sources.length >= WATCH_OPTION_LIMIT || !alternatives.length}
+                data-tooltip={kind === "data"
+                    ? "Offer alternative readings in this layer’s existing box. A linked icon follows the selected reading."
+                    : "Choose alternative graphs that fit this layer’s existing box."}
+                onChange={(event) => {
+                    const source = event.currentTarget.value;
+                    if (source) onChange([...sources, source]);
+                }}>
+                <option value="" disabled>Add {kind} choice…</option>
+                {libraryCategories.map((category) => {
+                    const entries = alternatives.filter((entry) => entry.category === category.id);
+                    return entries.length > 0 && <optgroup key={category.id} label={category.label}>
+                        {entries.map(({ source, label }) => <option key={source} value={source}>{label}</option>)}
+                    </optgroup>;
+                })}
+            </select>
+        </label>
+        {!!sources.length && <ul className="watch-option-list" aria-label={`On-watch ${kind} choices`}>
+            {sources.map((source) => <li key={source}>
+                <span>{sourceNames.get(source)}</span>
+                <button type="button" className="element-action-danger" aria-label={`Remove ${sourceNames.get(source)} choice`}
+                    onClick={() => {
+                        const remaining = sources.filter((item) => item !== source);
+                        onChange(remaining.length ? remaining : undefined);
+                    }}>×</button>
+            </li>)}
+        </ul>}
+    </div>;
+}
+
 type WatchOptions = NonNullable<SceneElement["watchOptions"]>;
 
 function WatchLayerOptions({ element, onChange }: {
@@ -117,11 +159,9 @@ function WatchLayerOptions({ element, onChange }: {
     onChange: (options: WatchOptions | undefined) => void;
 }) {
     const options = element.watchOptions;
-    const sources = options?.data ?? [];
-    const alternatives = dataChoices.filter(({ source }) => source !== element.source && !sources.includes(source));
     function update(changes: WatchOptions) {
         const next = { ...options, ...changes };
-        onChange(next.seconds || next.data?.length || next.colours !== undefined ? next : undefined);
+        onChange(next.seconds || next.data?.length || next.graphs?.length || next.colours !== undefined ? next : undefined);
     }
     return <div className="watch-options">
         {canToggleWatchSeconds(element.source) && <label className="guide-toggle">
@@ -129,34 +169,13 @@ function WatchLayerOptions({ element, onChange }: {
                 onChange={(event) => update({ seconds: event.currentTarget.checked ? true : undefined })} />
             Allow seconds toggle
         </label>}
-        {dataNames.has(element.source) && <div className="watch-option-data">
-            <label className="font-choice">Data choices
-                <select value="" disabled={sources.length >= WATCH_OPTION_LIMIT || !alternatives.length}
-                    data-tooltip="Offer alternative readings in this layer’s existing box. A linked icon follows the selected reading."
-                    onChange={(event) => {
-                        const source = event.currentTarget.value;
-                        if (source) update({ data: [...sources, source] });
-                    }}>
-                    <option value="" disabled>Add data choice…</option>
-                    {libraryCategories.map((category) => {
-                        const entries = alternatives.filter((entry) => entry.category === category.id);
-                        return entries.length > 0 && <optgroup key={category.id} label={category.label}>
-                            {entries.map(({ source, label }) => <option key={source} value={source}>{label}</option>)}
-                        </optgroup>;
-                    })}
-                </select>
-            </label>
-            {!!sources.length && <ul className="watch-option-list" aria-label="On-watch data choices">
-                {sources.map((source) => <li key={source}>
-                    <span>{dataNames.get(source)}</span>
-                    <button type="button" className="element-action-danger" aria-label={`Remove ${dataNames.get(source)} choice`}
-                        onClick={() => {
-                            const remaining = sources.filter((item) => item !== source);
-                            update({ data: remaining.length ? remaining : undefined });
-                        }}>×</button>
-                </li>)}
-            </ul>}
-        </div>}
+        {dataSources.has(element.source) && <WatchSourceChoices kind="data" original={element.source}
+            sources={options?.data} choices={dataChoices} onChange={(data) => update({ data })} />}
+        {Object.hasOwn(watchGraphMinimums, element.source) && <WatchSourceChoices kind="graph" original={element.source}
+            sources={options?.graphs} choices={graphChoices.filter(({ source }) => {
+                const minimum = watchGraphMinimums[source];
+                return minimum.width <= element.width && minimum.height <= element.height;
+            })} onChange={(graphs) => update({ graphs })} />}
     </div>;
 }
 
@@ -168,7 +187,7 @@ export function WatchSettingsPanel({ scene, onSceneChange }: {
     const [layerId, setLayerId] = useState("");
     const styles = scene.colourPresets ?? [];
     const style = styles.find(({ id }) => id === styleId);
-    const layers = scene.elements.filter(({ source }) => canToggleWatchSeconds(source) || dataNames.has(source));
+    const layers = scene.elements.filter(({ source }) => canToggleWatchSeconds(source) || dataSources.has(source) || Object.hasOwn(watchGraphMinimums, source));
     const layer = layers.find(({ id }) => id === layerId);
     const styleLinked = style && scene.elements.some((element) =>
         element.colourPresetId === style.id || element.nightColourPresetId === style.id ||
@@ -204,7 +223,7 @@ export function WatchSettingsPanel({ scene, onSceneChange }: {
                     return next;
                 })} />
         </SettingsGroup>
-        {!!layers.length && <SettingsGroup title="Seconds and data">
+        {!!layers.length && <SettingsGroup title="Seconds, data and graphs">
             <div className="watch-options">
                 <label className="font-choice">Layer
                     <select value={layer?.id ?? ""} onChange={(event) => setLayerId(event.currentTarget.value)}>

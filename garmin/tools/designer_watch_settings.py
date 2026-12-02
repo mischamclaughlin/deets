@@ -9,12 +9,12 @@ from designer_export_icons import icon_signature
 
 
 def alternative_elements(scene):
-    """Prepare alternative value and linked icon sources with their original geometry."""
+    """Prepare alternate data, icons and graphs with their original geometry."""
     data = {element["id"]: element["watchOptions"]["data"] for element in scene["elements"]
             if element.get("watchOptions", {}).get("data")}
     alternatives = {}
     for index, element in enumerate(scene["elements"]):
-        sources = data.get(element["id"], ())
+        sources = element.get("watchOptions", {}).get("graphs") or data.get(element["id"], ())
         if element["source"] in ICON_MASKS:
             sources = [ACTIVITY_GROUPS[source][0] for source in data.get(element.get("activityId"), ())]
         if sources:
@@ -48,6 +48,8 @@ def colour_controls(scene, catalogue):
         row = f"_elements[{index}]"
         kind = catalogue[element["source"]]["kind"]
         quantise = device_colour if kind in {"text", "fill"} else unchanged
+        graph_choices = element.get("watchOptions", {}).get("graphs", [])
+        uses_single_colour = kind != "zones" or any(catalogue[source]["kind"] != "zones" for source in graph_choices)
         for night, colour_key, field in ((False, "colour", 6), (True, "nightColour", 7)):
             link_key = "nightColourPresetId" if night else "colourPresetId"
             identity = element.get(link_key)
@@ -57,7 +59,7 @@ def colour_controls(scene, catalogue):
                 palette_field = 24 if night else 23
                 for band, (link, original) in enumerate(zip(links, zone_colours(element, night=night))):
                     add_field(link, (f"{row}[{palette_field}]", band), original, colour_key)
-            else:
+            if uses_single_colour:
                 add_field(identity, f"{row}[{field}]", element[colour_key], colour_key, quantise)
 
     for preset in scene.get("colourPresets", []):
@@ -105,6 +107,12 @@ def watch_controls(scene, catalogue, alternatives, icon_fonts):
                     (f"_elements[{companion_index}][1]", [icon_fonts[icon_signature(icon)] for icon in icons]),
                 ])
             controls.append((f"{label} data", [catalogue[item]["label"] for item in variants], fields))
+        if options.get("graphs"):
+            variants = [source, *options["graphs"]]
+            controls.append((f"{label} graph", [catalogue[item]["label"] for item in variants], [
+                (f"{row}[0]", variants),
+                (f"{row}[10]", [catalogue[item]["kind"] for item in variants]),
+            ]))
     return controls
 
 

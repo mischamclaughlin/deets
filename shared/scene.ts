@@ -1,4 +1,5 @@
 import { isAdditionalDataSource, type AdditionalDataSource } from "./data-metrics.ts";
+import graphGeometry from "./watch-graph-geometry.json" with { type: "json" };
 
 export const devices = {
     epix2pro42mm: 390,
@@ -64,9 +65,11 @@ export interface WatchColourChoice {
     colour: number;
     nightColour: number;
 }
+export const watchGraphMinimums: Readonly<Record<string, { width: number; height: number }>> = graphGeometry;
 export interface WatchLayerOptions {
     seconds?: true;
     data?: string[];
+    graphs?: string[];
     /** Legacy per-layer choices retained for editable design compatibility. */
     colours?: WatchColourChoice[];
 }

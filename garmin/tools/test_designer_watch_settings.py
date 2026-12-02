@@ -11,6 +11,7 @@ from designer_activity import add_activity
 from designer_charts import device_colour
 from designer_export import prepare_scene_project
 from designer_model import ROOT, font_pack, validate_scene
+from designer_device import convert_device
 
 
 class WatchSettingsExportTests(unittest.TestCase):
@@ -126,6 +127,52 @@ class WatchSettingsExportTests(unittest.TestCase):
         generated = self.generated(scene)
         self.assertIn("_elements[0][19] = [true, false][selection]", generated["DesignerView.mc"])
         self.assertIn("_widgetTypes = [-5, 2];", generated["EpixCanvasComplications.mc"])
+
+    def test_independent_graph_choices_switch_renderers_and_keep_geometry(self):
+        scene = self.scene()
+        graph = scene["elements"][2]
+        graph["watchOptions"] = {"graphs": ["walkWeek", "heartZones", "solarTimeline"]}
+        checked = validate_scene(scene)
+        self.assertEqual(checked, scene)
+
+        generated = self.generated(checked)
+        view = generated["DesignerView.mc"]
+        self.assertIn('["Weekly steps graph", ["Weekly steps", "Weekly walking", "Heart-rate zones", "Solar timeline"]]',
+                      generated["DesignerWatchSettings.mc"])
+        self.assertIn('_elements[2][0] = ["stepsWeek", "walkWeek", "heartZones", "solarTimeline"][selection];', view)
+        self.assertIn('_elements[2][10] = ["bars", "bars", "zones", "solar"][selection];', view)
+        self.assertIn("colours.size() == 0 ? colour : colours[i]", view)
+        self.assertNotIn("_elements[2][2] =", view)
+        self.assertNotIn("_elements[2][4] =", view)
+        self.assertNotIn("_elements[0][0] =", view)
+        complications = generated["EpixCanvasComplications.mc"]
+        self.assertIn("_slotTypes = [-5, 2, 13, 18];", complications)
+        self.assertIn("_widgetTypes = [-5, 2];", complications)
+
+        converted = convert_device(checked, "fr165m")
+        self.assertEqual(converted["elements"][2]["watchOptions"], graph["watchOptions"])
+        original = deepcopy(checked)
+        original["elements"][2].pop("watchOptions")
+        self.assertEqual(self.generated(checked, proof=True), self.generated(original, proof=True))
+
+    def test_graph_alternatives_must_fit_the_box_and_be_distinct_graphs(self):
+        for source, width, height, alternatives in (
+            ("heartZones", 24, 8, ["stepsWeek"]),
+            ("heartZones", 25, 2, ["solarTimeline"]),
+            ("stepsWeek", 25, 8, ["stepsWeek"]),
+            ("stepsWeek", 25, 8, ["heartZones", "heartZones"]),
+            ("stepsWeek", 25, 8, ["secondsRing"]),
+            ("steps", 25, 8, ["heartZones"]),
+        ):
+            with self.subTest(source=source, width=width, height=height, alternatives=alternatives):
+                scene = self.scene()
+                graph = scene["elements"][2]
+                graph.pop("activityId")
+                graph.update(source=source, width=width, height=height, watchOptions={"graphs": alternatives})
+                if source == "steps":
+                    graph["boxSizing"] = "fixed"
+                with self.assertRaisesRegex(ValueError, "alternate graphs|too small"):
+                    validate_scene(scene)
 
     def test_proof_and_empty_settings_keep_the_original_native_renderer(self):
         base = self.scene()

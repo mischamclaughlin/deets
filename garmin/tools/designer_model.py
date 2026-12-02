@@ -262,7 +262,7 @@ def validate_scene(payload):
         from designer_typography import text_presets
         presets = text_presets(payload.get("textPresets"), payload.get("defaultTextPresetId"))
     from designer_colours import colour_options, colour_presets, preset_colour
-    from designer_watch_options import layer_options
+    from designer_watch_options import GRAPH_MINIMUMS, layer_options
     colours = colour_presets(payload.get("colourPresets", []))
     colour_registry = {preset["id"]: preset for preset in colours}
     pack = scene_font_pack(payload)
@@ -357,9 +357,9 @@ def validate_scene(payload):
         x = _integer(original["x"], "Element X", 0, size - 1)
         y = _integer(original["y"], "Element Y", 0, size - 1)
         width = _integer(original["width"], "Element width", 1, size - x)
-        if info["kind"] == "bars" and width < 25:
+        if info["kind"] == "bars" and width < GRAPH_MINIMUMS[source]["width"]:
             raise ValueError("Weekly bars need at least 25 native pixels of width.")
-        if info["kind"] == "zones" and width < 17:
+        if info["kind"] == "zones" and width < GRAPH_MINIMUMS[source]["width"]:
             raise ValueError("Zone bands need at least 17 native pixels of width.")
         default_height = (pack["fonts"][font]["height"] if info["kind"] == "text" else
                           18 if info["kind"] == "bars" else width if info["kind"] == "ring" else 14)
@@ -381,7 +381,7 @@ def validate_scene(payload):
             raise ValueError("Only text elements can use fixed or hugging boxes.")
         if info["kind"] == "text" and original.get("boxSizing") not in ("fixed", "hug") and height != pack["fonts"][font]["height"]:
             raise ValueError("Automatic text height must match its native bitmap font.")
-        if info["kind"] == "solar" and height < 3:
+        if info["kind"] == "solar" and height < GRAPH_MINIMUMS[source]["height"]:
             raise ValueError("A solar timeline needs at least three pixels of height.")
         if not isinstance(original["align"], str) or original["align"] not in {"left", "centre", "right"}:
             raise ValueError("Choose left, centre or right alignment.")
@@ -400,7 +400,7 @@ def validate_scene(payload):
                   "width": width, "height": height, "align": original["align"], "colour": colour,
                   "nightColour": night_colour, "visible": original["visible"]}
         if "watchOptions" in original:
-            result["watchOptions"] = layer_options(original["watchOptions"], source)
+            result["watchOptions"] = layer_options(original["watchOptions"], source, width, height)
         if source == "customIcon":
             result["icon"] = icon
         if "areaFill" in original:

@@ -37,6 +37,8 @@ def mapping(scene):
     ):
         digest.update((ROOT / "tools" / filename).read_bytes())
     digest.update(designer_metrics.METRICS_PATH.read_bytes())
+    from designer_watch_options import GRAPH_GEOMETRY_PATH
+    digest.update(GRAPH_GEOMETRY_PATH.read_bytes())
     from designer_typography import FONT_CATALOGUE
     digest.update(FONT_CATALOGUE.read_bytes())
     from designer_activity import icon_asset_paths

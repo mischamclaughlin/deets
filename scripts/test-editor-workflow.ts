@@ -622,6 +622,22 @@ try {
         await click(label('Redo'));
         await chooseOption(layerPicker, layerName('steps'));
         await chooseOption(watchSettings + ' .watch-option-data select', 'Heart rate');
+        await chooseOption(layerPicker, layerName('stepsWeek'));
+        const graphChoices = watchSettings + ' .watch-option-graph select';
+        const beforeGraphChoice = await backup();
+        const originalGraph = beforeGraphChoice.scene.elements.find(element => element.source === 'stepsWeek');
+        assert.ok(originalGraph);
+        await waitFor(query(graphChoices));
+        assert.equal(await evaluate(`${query(graphChoices)}.querySelector('option[value="stepsWeek"]') === null`), true);
+        await chooseOption(graphChoices, 'Flights graph');
+        const withGraphChoice = await backup();
+        assert.deepEqual(withGraphChoice.scene.elements.find(element => element.source === 'stepsWeek'), {
+            ...originalGraph, watchOptions: { graphs: ['floorsWeek'] },
+        });
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), beforeGraphChoice);
+        await click(label('Redo'));
+        assert.deepEqual(await backup(), withGraphChoice);
 
         const watchStyles = watchSettings + ' .preset-list[aria-label="On-watch colour styles"]';
         const styleChoices = watchStyles + ' .watch-option-colours';
@@ -670,7 +686,7 @@ try {
         await importFile('Watch settings.deets.json', Buffer.from(serialiseDesign(renamedStyle)));
         assert.deepEqual(await backup(), renamedStyle);
         await chooseView('document', 'all');
-        console.log('Verified Document opt-in settings, independent colour style and background alternatives, Undo and editable re-import.');
+        console.log('Verified opt-in seconds, data and graph choices, independent colours, Undo and editable re-import.');
 
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
         await waitFor("!document.querySelector('.file-action-notice')");
