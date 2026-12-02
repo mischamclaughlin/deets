@@ -4,7 +4,6 @@ on:
   push:
     branches: [main]
   pull_request:
-    branches: [main]
   merge_group:
     branches: [main]
 
@@ -35,6 +34,8 @@ jobs:
       - run: npm run build
       - run: npm run lint
       - run: npm test
+      - name: Run core editor browser checks
+        run: npm run test:browser
       - name: Run Swift watch sender fixtures
         run: |
           xcrun swiftc \

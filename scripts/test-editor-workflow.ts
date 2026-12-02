@@ -1,4 +1,4 @@
-// Exercise the shipped WatchEditor in a disposable Chrome profile with the real local compiler.
+// Exercise the shipped WatchEditor in a disposable Chrome profile.
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -17,6 +17,7 @@ import { readPrgDesign } from '../src/watch/prg-design.ts';
 import { devices, type WatchMapping } from '../shared/scene.ts';
 import { bluetoothProducts } from '../shared/wireless-sync.ts';
 
+const signed = !process.argv.includes('--unsigned');
 const native = async (operation: 'add' | 'label-text', payload: unknown) =>
     (await callBridge<WatchMapping>(operation, payload)).scene;
 let face = await native('add', { scene: { ...scene, name: 'Trail' }, source: 'steps', options: { icon: true, graph: true } });
@@ -45,7 +46,7 @@ const wirelessTransport: WirelessTransport = {
                 yield { event: 'ready', value: { product, unit: 213, firmware: '27.18' } };
                 assert.ok(sentProgramme?.length);
                 yield { event: 'progress', value: sentProgramme.length };
-                yield { event: 'result', value: { syncAcknowledged: true, faceNames: [] } };
+                yield { event: 'result', value: { syncAcknowledged: true, faceIDs: [] } };
             },
             sendProgramme(programme) { sentProgramme = programme; },
             dispose: async () => {},
@@ -54,7 +55,7 @@ const wirelessTransport: WirelessTransport = {
 };
 const server = await createServer({
     configFile: false,
-    plugins: [react(), garmin(wirelessTransport)],
+    plugins: [react(), garmin(signed ? wirelessTransport : undefined)],
     server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false },
 });
 try {
@@ -93,10 +94,13 @@ try {
             await click(`#${pane}-filter`);
             await click(`#${pane}-view-${view}`);
         }
-        async function fill(selector: string, value: string) {
-            await evaluate(`(() => { const input = ${query(selector)};
+        const setInput = (selector: string, value: string) => `{
+                const input = ${query(selector)};
                 Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
-                input.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+                input.dispatchEvent(new Event('input', {bubbles:true}));
+            }`;
+        async function fill(selector: string, value: string) {
+            await evaluate(`(() => ${setInput(selector, value)})()`);
         }
         async function chooseOption(selector: string, name: string) {
             await waitFor(`${query(selector)} && [...${query(selector)}.options].some(option => option.textContent.trim() === ${JSON.stringify(name)})`);
@@ -529,17 +533,49 @@ try {
         const colourList = '#sidebar-styles .preset-list[aria-label="Colour presets"]';
         await clickElement(byText('New text preset', styles));
         const textRow = textList + ' button.preset-row[aria-expanded="true"]';
+        const textName = textList + ' .preset-editor:not([hidden]) input[type="text"]';
         await waitFor(query(textRow));
-        await fill(textList + ' .preset-editor:not([hidden]) input[type="text"]', 'Document text');
+        await fill(textName, 'Document text');
         await waitFor(`!${query('#sidebar-styles .preset-library [role="status"]')}`);
         assert.ok((await backup()).scene.textPresets?.some(item => item.name === 'Document text'));
         await click(textRow);
         await waitFor(`!${query(textList + ' .preset-editor:not([hidden])')}`);
         await click(textList + ' button[aria-label="Document text"]');
         await waitFor(query(textRow));
+        const exportButton = query(label('Export Garmin'));
+        const sendButton = byText('Send to watch');
+        async function renameAndClick(name: string, button: string) {
+            await waitFor(`(${button}) && !(${button}).disabled`);
+            // Dispatch both actions in one browser task so the debounce cannot run first.
+            await evaluate(`(async () => {
+                ${setInput(textName, name)}
+                await Promise.resolve();
+                (${button}).click();
+            })()`);
+        }
+        const presetError = query('.file-action-notices .file-action-notice [role=alert]');
+        for (const button of [exportButton, sendButton]) {
+            await renameAndClick('', button);
+            await waitFor(`${presetError}?.textContent.includes('Give each text preset a unique name')`);
+            assert.equal(await evaluate(query('.wireless-dialog[open]') + ' === null'), true);
+            await waitFor(`${query(textName)}.value === 'Document text'`);
+            await clickElement(`${presetError}.closest('.file-action-notice').querySelector('button')`);
+        }
+        console.log('Verified Export and Send report preset validation errors before proceeding.');
+
+        let renamedPreset = 'Document text';
+        if (signed) {
+            renamedPreset = 'Last visible text preset edit';
+            const programme = await download('.prg', () => renameAndClick(renamedPreset, exportButton));
+            await importFile(programme.name, programme.bytes);
+            assert.ok((await backup()).scene.textPresets?.some(item => item.name === renamedPreset));
+            await click(textList + ' button[aria-label="' + renamedPreset + '"]');
+            await waitFor(query(textRow));
+            console.log('Verified immediately exporting a renamed preset and restoring its new name from the compiled file.');
+        }
         await clickElement(byText('Delete text preset', query(textList)));
         await waitFor(`!${query('#sidebar-styles .preset-library [role="status"]')}`);
-        assert.ok(!(await backup()).scene.textPresets?.some(item => item.name === 'Document text'));
+        assert.ok(!(await backup()).scene.textPresets?.some(item => item.name === renamedPreset));
 
         const savedColourRow = colourList + ' button[aria-label="Single layer preset"]';
         await waitFor(query(savedColourRow));
@@ -1063,15 +1099,19 @@ try {
         await textButton('Place group');
         await waitFor(byText('Place again'));
         assert.deepEqual(await backup(), reopenedRing);
-        const ringPrg = await download('.prg', () => click(label('Export Garmin')));
-        assert.deepEqual(await readPrgDesign(ringPrg.bytes), reopenedRing);
         const ringJson = await download('.deets.json', async () => {
             await click(label('Save design'));
             await textButton('Download editable design');
             await textButton('Cancel');
         });
         assert.deepEqual(parseDesign(ringJson.bytes.toString()), reopenedRing);
-        for (const file of [ringJson, ringPrg]) {
+        const ringFiles = [ringJson];
+        if (signed) {
+            const ringPrg = await download('.prg', () => click(label('Export Garmin')));
+            assert.deepEqual(await readPrgDesign(ringPrg.bytes), reopenedRing);
+            ringFiles.push(ringPrg);
+        }
+        for (const file of ringFiles) {
             await importFile(file.name, file.bytes);
             await selectGridArea(right.x, right.y);
             assert.deepEqual(await evaluate(readPlacementBox), topBox);
@@ -1094,43 +1134,45 @@ try {
         assert.deepEqual(await backup(), dirty);
         console.log('Verified ring placement, locked rejection, atomic Undo and anchor stability after resetting rows, reopening and re-importing.');
 
-        for (const selection of ['none', 'member', 'group']) {
-            if (selection !== 'none') await click(row('label'));
-            if (selection === 'group') {
-                await chooseView('inspector', 'group');
-                await textButton('Select group');
-            }
-            const count = { none: 0, member: 1, group: 2 }[selection];
-            assert.equal(await evaluate("document.querySelectorAll('.element-choice[aria-pressed=true]').length"), count);
-            const file = await download('.prg', async () => {
-                await click(label('Export Garmin'));
-                if (selection === 'member') await click(label('Add horizontal line'));
-            });
-            if (selection === 'member') {
-                const edited = await backup();
-                assert.notDeepEqual(edited.grid, dirty.grid);
+        if (signed) {
+            for (const selection of ['none', 'member', 'group']) {
+                if (selection !== 'none') await click(row('label'));
+                if (selection === 'group') {
+                    await chooseView('inspector', 'group');
+                    await textButton('Select group');
+                }
+                const count = { none: 0, member: 1, group: 2 }[selection];
+                assert.equal(await evaluate("document.querySelectorAll('.element-choice[aria-pressed=true]').length"), count);
+                const file = await download('.prg', async () => {
+                    await click(label('Export Garmin'));
+                    if (selection === 'member') await click(label('Add horizontal line'));
+                });
+                if (selection === 'member') {
+                    const edited = await backup();
+                    assert.notDeepEqual(edited.grid, dirty.grid);
+                    await importFile(file.name, file.bytes);
+                    await click(label('Drafts'));
+                    await click(label('Restore draft Trail'));
+                    await waitFor(query('.watch-editor') + ".dataset.page==='editor'");
+                    assert.deepEqual(await backup(), edited);
+                }
+                assert.deepEqual(await readPrgDesign(file.bytes), dirty);
                 await importFile(file.name, file.bytes);
-                await click(label('Drafts'));
-                await click(label('Restore draft Trail'));
-                await waitFor(query('.watch-editor') + ".dataset.page==='editor'");
-                assert.deepEqual(await backup(), edited);
+                assert.deepEqual(await backup(), dirty);
+                console.log(`Verified ${selection} selected: ${file.bytes.length} compiled bytes and exact editor re-import.`);
             }
-            assert.deepEqual(await readPrgDesign(file.bytes), dirty);
-            await importFile(file.name, file.bytes);
+            await textButton('Send to watch');
+            await textButton('Scan for watch');
+            await click('.wireless-dialog[open] input[type=radio]');
+            await textButton('Pair and send');
+            await waitFor("[...document.querySelectorAll('dialog[open] [role=status]')].some(e=>e.textContent.includes('Transferred. Installation is unconfirmed.'))", 140_000);
+            await click('dialog[open] ' + label('Close'));
+            assert.ok(sentProgramme);
+            assert.deepEqual(await readPrgDesign(sentProgramme), dirty);
+            await importFile('Sent.prg', sentProgramme);
             assert.deepEqual(await backup(), dirty);
-            console.log(`Verified ${selection} selected: ${file.bytes.length} compiled bytes and exact editor re-import.`);
+            console.log(`Verified Send to watch: ${sentProgramme.length} compiled bytes and exact editor re-import with a simulated Bluetooth transport.`);
         }
-        await textButton('Send to watch');
-        await textButton('Scan for watch');
-        await click('.wireless-dialog[open] input[type=radio]');
-        await textButton('Pair and send');
-        await waitFor("[...document.querySelectorAll('dialog[open] [role=status]')].some(e=>e.textContent.includes('Transferred. Installation is unconfirmed.'))", 140_000);
-        await click('dialog[open] ' + label('Close'));
-        assert.ok(sentProgramme);
-        assert.deepEqual(await readPrgDesign(sentProgramme), dirty);
-        await importFile('Sent.prg', sentProgramme);
-        assert.deepEqual(await backup(), dirty);
-        console.log(`Verified Send to watch: ${sentProgramme.length} compiled bytes and exact editor re-import with a simulated Bluetooth transport.`);
         const json = await download('.deets.json', async () => {
             await click(label('Save design'));
             await textButton('Download editable design');
