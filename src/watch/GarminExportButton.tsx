@@ -1,33 +1,38 @@
 import { useRef, useState } from "react";
 import type { Scene } from "../../shared/scene.ts";
-import type { EditorLayout } from "./editor-layout.ts";
-import type { GridSettings } from "./grid.ts";
+import type { DesignDocument } from "./design-file.ts";
 import { downloadFile } from "./download-file.ts";
 import { exportGarmin } from "./api.ts";
 import { FileActionFeedback } from "./FileActionFeedback.tsx";
 import "./GarminExportButton.css";
 
-export function GarminExportButton({ scene, grid, layout, disabled = false }: { scene: Scene; grid: GridSettings; layout?: EditorLayout; disabled?: boolean }) {
+export function GarminExportButton({ scene, captureDesign, disabled = false }: {
+    scene: Scene;
+    captureDesign: () => Promise<DesignDocument>;
+    disabled?: boolean;
+}) {
     const running = useRef(false);
-    const [exporting, setExporting] = useState(false);
+    const [phase, setPhase] = useState<"preparing" | "compiling">();
     const [result, setResult] = useState<{ scene: Scene; filename?: string; error?: string }>();
+    const exporting = phase !== undefined;
 
     async function download() {
         if (running.current) return;
         running.current = true;
-        setExporting(true);
+        setPhase("preparing");
         setResult(undefined);
-        const snapshot = structuredClone({ scene, grid, layout });
         try {
+            const snapshot = await captureDesign();
+            setPhase("compiling");
             const program = await exportGarmin(snapshot.scene, undefined, snapshot.grid, snapshot.layout);
             const filename = `Deets-${snapshot.scene.device}.prg`;
             downloadFile(program, filename);
-            setResult({ scene, filename });
+            setResult({ scene: snapshot.scene, filename });
         } catch (failure) {
             setResult({ scene, error: failure instanceof Error ? failure.message : "The Garmin export could not complete. Try again." });
         } finally {
             running.current = false;
-            setExporting(false);
+            setPhase(undefined);
         }
     }
 
@@ -43,9 +48,9 @@ export function GarminExportButton({ scene, grid, layout, disabled = false }: { 
         </button>
         {(exporting || result) && <FileActionFeedback error={!!result?.error}
             dismiss={exporting ? undefined : () => setResult(undefined)}>
-            {exporting && <p role="status">Compiling Garmin export…</p>}
+            {exporting && <p role="status">{phase === "compiling" ? "Compiling Garmin export…" : "Preparing Garmin export…"}</p>}
             {result?.filename && <p role="status">Download started for {result.filename}.
-                {result.scene !== scene && " Export again to include your latest canvas changes."}</p>}
+                {JSON.stringify(result.scene) !== JSON.stringify(scene) && " Export again to include your latest canvas changes."}</p>}
             {result?.error && <p role="alert">{result.error}</p>}
         </FileActionFeedback>}
     </div>;

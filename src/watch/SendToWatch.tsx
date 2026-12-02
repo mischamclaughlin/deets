@@ -3,6 +3,7 @@ import { bluetoothProducts } from '../../shared/wireless-sync.ts';
 import type { InstalledWatchFace, NearbyWatch, RememberedWatch, WirelessEvent } from '../../shared/wireless-sync.ts';
 import { discoverWatches, listWirelessFaces, removeWirelessFace, sendWirelessDesign } from './api.ts';
 import type { DesignDocument } from './design-file.ts';
+import type { Device } from '../../shared/scene.ts';
 import { watchNames } from './watch-names.ts';
 import { FileActionFeedback } from './FileActionFeedback.tsx';
 import './SendToWatch.css';
@@ -24,7 +25,9 @@ function storedWatch(): RememberedWatch | undefined {
     } catch { /* Browser storage may be disabled. */ }
 }
 
-export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: DesignDocument & {
+export function SendToWatch({ device, captureDesign, disabled, onChooseTarget }: {
+    device: Device;
+    captureDesign: (signal?: AbortSignal) => Promise<DesignDocument>;
     disabled: boolean;
     onChooseTarget: () => void;
 }) {
@@ -44,7 +47,7 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
     const [error, setError] = useState('');
     const [cancelled, setCancelled] = useState('');
     const [removed, setRemoved] = useState('');
-    const supported = bluetoothProducts[scene.device];
+    const supported = bluetoothProducts[device];
     const canSend = !!remembered && !!supported?.includes(remembered.product);
     const busy = activity !== undefined;
     const canCancel = activity?.kind === 'send' && !activity.cancelling && activity.percent !== 100;
@@ -97,32 +100,35 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
         setDialogueOpen(true);
     }
 
-    function send(design: DesignDocument, watch: NearbyWatch, pair: boolean) {
-        void run({ label: 'Preparing design…', kind: 'send' }, (signal) => sendWirelessDesign(design, watch, pair, (event) => {
-            switch (event.phase) {
-            case 'connecting':
-                setActivity({ label: pair ? 'Connecting. Confirm the pairing code if prompted.' : 'Reconnecting to watch…', kind: 'send' });
-                break;
-            case 'connected':
-                remember(event.watch);
-                setChangingWatch(false);
-                setWatches(undefined);
-                setSelected('');
-                break;
-            case 'compiling':
-                setActivity({ label: 'Compiling design…', kind: 'send' });
-                break;
-            case 'transferring':
-                setActivity({ label: 'Sending to watch…', kind: 'send', percent: Math.floor(100 * event.bytes / event.total) });
-                break;
-            case 'checking':
-                setActivity({ label: 'Checking the watch’s app list…', kind: 'send', percent: 100 });
-                break;
-            case 'complete':
-                setResult(event);
-                break;
-            }
-        }, signal));
+    function send(watch: NearbyWatch, pair: boolean) {
+        void run({ label: 'Preparing design…', kind: 'send' }, async (signal) => {
+            const design = snapshot.current ?? await captureDesign(signal);
+            await sendWirelessDesign(design, watch, pair, (event) => {
+                switch (event.phase) {
+                case 'connecting':
+                    setActivity({ label: pair ? 'Connecting. Confirm the pairing code if prompted.' : 'Reconnecting to watch…', kind: 'send' });
+                    break;
+                case 'connected':
+                    remember(event.watch);
+                    setChangingWatch(false);
+                    setWatches(undefined);
+                    setSelected('');
+                    break;
+                case 'compiling':
+                    setActivity({ label: 'Compiling design…', kind: 'send' });
+                    break;
+                case 'transferring':
+                    setActivity({ label: 'Sending to watch…', kind: 'send', percent: Math.floor(100 * event.bytes / event.total) });
+                    break;
+                case 'checking':
+                    setActivity({ label: 'Checking the watch’s app list…', kind: 'send', percent: 100 });
+                    break;
+                case 'complete':
+                    setResult(event);
+                    break;
+                }
+            }, signal);
+        });
     }
 
     function cancelSend() {
@@ -136,10 +142,19 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
     }
 
     function clickSend() {
-        const design = structuredClone({ scene, grid, layout });
-        snapshot.current = design;
-        if (canSend && remembered) send(design, remembered, false);
-        else open();
+        snapshot.current = null;
+        if (canSend && remembered) {
+            send(remembered, false);
+        } else if (supported) {
+            void run({ label: 'Preparing design…', kind: 'send' }, async (signal) => {
+                const design = await captureDesign(signal);
+                signal.throwIfAborted();
+                snapshot.current = design;
+                open();
+            });
+        } else {
+            open();
+        }
     }
 
     function chooseTarget() {
@@ -199,7 +214,7 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
             disabled={!!busy || disabled} aria-haspopup={canSend ? undefined : 'dialog'}
             aria-expanded={canSend ? undefined : dialogueOpen}>Send to watch</button>
         {remembered && <button type="button" className="workspace-file-button wireless-settings" disabled={!!busy}
-            onClick={() => { snapshot.current = structuredClone({ scene, grid, layout }); open(); }} aria-label="Manage watch"
+            onClick={() => { snapshot.current = null; open(); }} aria-label="Manage watch"
             aria-haspopup="dialog" aria-expanded={dialogueOpen} data-tooltip="Manage watch">⋯</button>}
         {!dialogueOpen && feedback}
         <dialog ref={dialogue} className="design-name-dialog wireless-dialog" aria-labelledby={title}
@@ -215,14 +230,14 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
                 <h2 id={title}>{changingWatch && setup ? "Change watch" : "Send to watch"}</h2>
                 <button type="button" aria-label="Close" onClick={() => dialogue.current?.close()}>×</button>
             </header>
-            {!supported && <p>Use Export Garmin for {watchNames[scene.device]}.</p>}
+            {!supported && <p>Use Export Garmin for {watchNames[device]}.</p>}
             {remembered && !setup && <div className="wireless-watch">
                 <strong>{remembered.name}</strong>
                 <span>Firmware {remembered.firmware}</span>
             </div>}
             {remembered && supported && !canSend && !setup && <p>The saved watch differs from this design’s target model.</p>}
             {setup && <>
-                <p>On the watch, hold <strong>{scene.device === "fr165m" ? "UP" : "MENU"}</strong> and select <strong>Connectivity → Phone → Pair Phone</strong>.</p>
+                <p>On the watch, hold <strong>{device === "fr165m" ? "UP" : "MENU"}</strong> and select <strong>Connectivity → Phone → Pair Phone</strong>.</p>
                 <p className="wireless-detail">Pairing with the Mac may replace your Garmin Connect pairing.</p>
                 {remembered && <button type="button" disabled={!!busy}
                     onClick={() => remember()}>Forget saved watch</button>}
@@ -279,7 +294,7 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
                     disabled={!!busy} onClick={scan}>{watches ? 'Scan again' : 'Scan for watch'}</button>}
                 {setup && !!watches?.length && <button type="button" className="design-primary"
                     disabled={!!busy || disabled || !candidate}
-                    onClick={() => { if (snapshot.current && candidate) send(snapshot.current, candidate, true); }}>
+                    onClick={() => { if (candidate) send(candidate, true); }}>
                     Pair and send
                 </button>}
                 {!setup && !canSend && <button type="button" className={!supported ? 'design-primary' : undefined}
@@ -293,7 +308,7 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
                         setCancelled('');
                     }}>Change watch</button>
                     {canSend && <button type="button" className="design-primary" disabled={!!busy || disabled}
-                        onClick={() => { if (snapshot.current) send(snapshot.current, remembered, false); }}>Send design</button>}
+                        onClick={() => send(remembered, false)}>Send design</button>}
                 </>}
             </div>
         </dialog>

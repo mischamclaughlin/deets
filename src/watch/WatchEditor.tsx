@@ -59,6 +59,7 @@ import { useDraftRecovery } from "./useDraftRecovery.ts";
 import { TargetWatchPanel } from "./TargetWatchPanel.tsx";
 import { TextLabelPanel } from "./TextLabelPanel.tsx";
 import { BatchBoxPanel } from "./BatchBoxPanel.tsx";
+import { useStylePresetChanges } from "./useStylePresetChanges.ts";
 
 type SettingsGroupId = "font" | "textPresets" | "colourPresets" | "targetWatch" | "background" | "circumference" | "grid"
     | "alignment" | "elementFont" | "textMetrics";
@@ -67,8 +68,9 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const [theme, setTheme] = useState<"light" | "dark">("light");
     const [page, setPage] = useState<"editor" | "designs" | "drafts">("editor");
     const editor = useRef<HTMLDivElement>(null);
-    const { scene, setScene, grid, setGrid, documentId, layout, setLayout, setDocument, recoverDocument, savedDesignId, savedRevision, markSaved, replaceInitialScene, importDocument, revision, canUndo, canRedo, navigate, newDocument, hasUnsavedChanges } = useEditorHistory(initialScene);
+    const { scene, getSnapshot, setScene, grid, setGrid, documentId, layout, setLayout, setDocument, recoverDocument, savedDesignId, savedRevision, markSaved, replaceInitialScene, importDocument, revision, canUndo, canRedo, navigate, newDocument, hasUnsavedChanges } = useEditorHistory(initialScene);
     const document = useMemo(() => ({ scene, grid, layout }), [scene, grid, layout]);
+    const presets = useStylePresetChanges({ scene, revision, getSnapshot, setScene });
     const [fontsReady, setFontsReady] = useState(false);
     const [fontError, setFontError] = useState<string>();
     const [saveFeedback, setSaveFeedback] = useState<{ revision: number; savedRevision: string; name: string }>();
@@ -388,7 +390,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 fileActions={<>
                     <DesignFileActions {...document} revision={revision} disabled={!fontsReady || !!fontError}
                         onImport={(document) => { draftRecovery.switchDocument(hasUnsavedChanges ? { document } : undefined); importDocument(document); clearSelection(); }} />
-                    <SendToWatch {...document} disabled={!fontsReady || !!fontError} onChooseTarget={() => {
+                    <SendToWatch device={scene.device} captureDesign={presets.captureDesign} disabled={!fontsReady || !!fontError} onChooseTarget={() => {
                         setDocumentExpanded(true);
                         setSidebarView("canvas");
                         setSettingsOpen((current) => ({ ...current, targetWatch: true }));
@@ -396,7 +398,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             '#sidebar-canvas select[name="target-watch"]',
                         )?.focus());
                     }} />
-                    <GarminExportButton {...document} disabled={!fontsReady || !!fontError} />
+                    <GarminExportButton scene={scene} captureDesign={presets.captureDesign} disabled={!fontsReady || !!fontError} />
                 </>}
                 onToggleSnapping={() => setSnapEnabled((enabled) => !enabled)}
                 canvasSettings={{
@@ -496,10 +498,10 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                                 <WatchFontPanel scene={scene} onSceneChange={setScene} uploads={uploads} onUpload={rememberFont} />
                             </SettingsGroup>
                             <SettingsGroup title="Text presets" {...disclosure("textPresets")}>
-                                <TextPresetsPanel scene={scene} elementId={selectedId} onSceneChange={setScene} />
+                                <TextPresetsPanel scene={scene} elementId={selectedId} changes={presets.text} />
                             </SettingsGroup>
                             <SettingsGroup title="Colour presets" {...disclosure("colourPresets")}>
-                                <ColourPresetsPanel scene={scene} elementId={selectedId} onSceneChange={setScene} />
+                                <ColourPresetsPanel scene={scene} elementId={selectedId} changes={presets.colour} />
                             </SettingsGroup>
                         </div>
                     </SidebarViewSection>

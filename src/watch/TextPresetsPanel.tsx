@@ -2,46 +2,20 @@ import { elementPresetIds } from "./preset-selection.ts";
 import { usePresetSelection } from "./usePresetSelection.ts";
 import { PresetList } from "./PresetList.tsx";
 import { TextPresetMetrics } from "./TextPresetMetrics.tsx";
-import { useEffect, useState, type SetStateAction } from "react";
 import type { Scene, TextPreset } from "../../shared/scene.ts";
-import { setTextPresets } from "./api.ts";
-import { defaultTextPresetId, newTextPreset, textPresets } from "./text-presets.ts";
+import { newTextPreset } from "./text-presets.ts";
+import { savedTextDraft, type TextPresetChanges } from "./useStylePresetChanges.ts";
 
-export function TextPresetsPanel({ scene, elementId, onSceneChange }: { scene: Scene; elementId?: string; onSceneChange: (scene: SetStateAction<Scene>) => void }) {
-    const saved = { presets: textPresets(scene), defaultPresetId: defaultTextPresetId(scene) };
+export function TextPresetsPanel({ scene, elementId, changes }: { scene: Scene; elementId?: string; changes: TextPresetChanges }) {
+    const saved = savedTextDraft(scene);
     const savedKey = JSON.stringify(saved);
-    const [pending, setPending] = useState<{ base: string; draft: typeof saved }>();
+    const { pending, error, update } = changes;
     const draft = pending?.draft ?? saved;
     const [selectedId, setSelectedId] = usePresetSelection(elementId, elementPresetIds(scene, elementId).text);
-    const [error, setError] = useState<string>();
     const selected = draft.presets.find((preset) => preset.id === selectedId);
 
-    useEffect(() => {
-        if (!pending) return;
-        const controller = new AbortController();
-        const timer = setTimeout(() => {
-            if (pending.base !== savedKey) {
-                setPending(undefined);
-                setError("Text presets changed. Try that edit again.");
-                return;
-            }
-            void setTextPresets(scene, pending.draft.presets, pending.draft.defaultPresetId, controller.signal).then((layout) => {
-                if (controller.signal.aborted) return;
-                onSceneChange((current) => current === scene ? layout.scene : current);
-                setPending(undefined);
-                setError(undefined);
-            }).catch((failure) => {
-                if (controller.signal.aborted) return;
-                setPending(undefined);
-                setError(failure instanceof Error ? failure.message : "The text preset could not be updated.");
-            });
-        }, 200);
-        return () => { clearTimeout(timer); controller.abort(); };
-    }, [pending, savedKey, scene, onSceneChange]);
-
     function updatePresets(draft: typeof saved) {
-        setPending((current) => ({ base: current?.base ?? savedKey, draft }));
-        setError(undefined);
+        update((current) => ({ base: current?.base ?? savedKey, draft }));
     }
 
     function edit(changes: Partial<TextPreset>) {

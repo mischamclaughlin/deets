@@ -1,59 +1,27 @@
 import { elementPresetIds } from "./preset-selection.ts";
 import { usePresetSelection } from "./usePresetSelection.ts";
-import { useEffect, useState, type SetStateAction } from "react";
 import type { ColourPreset, Scene } from "../../shared/scene.ts";
-import { setColourPresets, setElementsColourPreset } from "./api.ts";
 import { ColourInput } from "./ColourInput.tsx";
 import { PresetList } from "./PresetList.tsx";
 import { WorkspaceIcon } from "./WorkspaceIcon.tsx";
 import { newColourPreset } from "./colour-presets.ts";
 
-type PresetChange =
-    | { kind: "edit"; base: string; presets: ColourPreset[] }
-    | { kind: "apply"; elementIds: string[]; presetId: string };
+import type { ColourPresetChanges } from "./useStylePresetChanges.ts";
 
-export function ColourPresetsPanel({ scene, elementId, onSceneChange }: {
+export function ColourPresetsPanel({ scene, elementId, changes }: {
     scene: Scene;
     elementId?: string;
-    onSceneChange: (scene: SetStateAction<Scene>) => void;
+    changes: ColourPresetChanges;
 }) {
-    const [pending, setPending] = useState<PresetChange>();
-    const [error, setError] = useState<string>();
+    const { pending, error, update } = changes;
     const savedKey = JSON.stringify(scene.colourPresets ?? []);
     const presets = pending?.kind === "edit" ? pending.presets : scene.colourPresets ?? [];
     const [selectedId, setSelectedId] = usePresetSelection(elementId, elementPresetIds(scene, elementId).colour);
     const selected = presets.find((preset) => preset.id === selectedId);
     const applying = pending?.kind === "apply";
 
-    useEffect(() => {
-        if (!pending) return;
-        const controller = new AbortController();
-        const timer = setTimeout(() => {
-            if (pending.kind === "edit" && pending.base !== savedKey) {
-                setPending(undefined);
-                setError("Colour presets changed. Try that edit again.");
-                return;
-            }
-            const request = pending.kind === "edit"
-                ? setColourPresets(scene, pending.presets, controller.signal)
-                : setElementsColourPreset(scene, pending.elementIds, "both", pending.presetId, controller.signal);
-            void request.then((layout) => {
-                if (controller.signal.aborted) return;
-                onSceneChange((current) => current === scene ? layout.scene : current);
-                setPending(undefined);
-                setError(undefined);
-            }).catch((failure) => {
-                if (controller.signal.aborted) return;
-                setPending(undefined);
-                setError(failure instanceof Error ? failure.message : "The colour preset could not be updated.");
-            });
-        }, pending.kind === "edit" ? 200 : 0);
-        return () => { clearTimeout(timer); controller.abort(); };
-    }, [pending, savedKey, scene, onSceneChange]);
-
     function updatePresets(next: ColourPreset[]) {
-        setPending((current) => ({ kind: "edit", base: current?.kind === "edit" ? current.base : savedKey, presets: next }));
-        setError(undefined);
+        update((current) => ({ kind: "edit", base: current?.kind === "edit" ? current.base : savedKey, presets: next }));
     }
 
     function edit(changes: Partial<ColourPreset>) {
@@ -86,8 +54,7 @@ export function ColourPresetsPanel({ scene, elementId, onSceneChange }: {
                 <button type="button" className="add-element" disabled={!!pending || !scene.elements.length}
                     data-tooltip="Link both colours to every existing element, including chart bands. You can customise individual colours afterwards."
                     onClick={() => {
-                        setPending({ kind: "apply", elementIds: scene.elements.map((element) => element.id), presetId: selected.id });
-                        setError(undefined);
+                        update(() => ({ kind: "apply", elementIds: scene.elements.map((element) => element.id), presetId: selected.id }));
                     }}>Apply to all elements</button>
                 <button type="button" className="add-element preset-delete" disabled={applying} onClick={() => {
                     updatePresets(presets.filter((preset) => preset.id !== selected.id));
