@@ -151,6 +151,8 @@ def compile_scene(payload, *, wireless=False):
         for name in ("source", "resources"):
             shutil.copytree(ROOT / name, project / name)
         prepare_scene_project(project, scene, proof=proof, preview_night=night if proof else None)
+        application = ET.parse(project / "manifest.xml").find("{http://www.garmin.com/xml/connectiq}application")
+        application_id = application.attrib["id"]
         write_editable_document(project, scene, payload.get("grid"),
                                 **({"layout": payload["layout"]} if "layout" in payload else {}))
         output = project / "Deets.prg"
@@ -177,7 +179,8 @@ def compile_scene(payload, *, wireless=False):
             raise CompilerError("The Garmin compiler reported warnings and the export was stopped. Check for updates to the Connect IQ SDK and the selected watch package, then retry Export Garmin.")
         if not output.is_file() or output.stat().st_size == 0:
             raise CompilerError("The Garmin compiler produced no programme. Check the Connect IQ SDK installation and retry Export Garmin.")
-        return {"application": base64.b64encode(output.read_bytes()).decode(), "device": scene["device"], "mapping": payload["mapping"]}
+        return {"application": base64.b64encode(output.read_bytes()).decode(), "applicationID": application_id,
+                "device": scene["device"], "mapping": payload["mapping"]}
 
 
 def dispatch(request):

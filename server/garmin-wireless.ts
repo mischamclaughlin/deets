@@ -200,6 +200,7 @@ export function createWirelessSender(compile: Compiler, transport: WirelessTrans
                 try {
                     let total = 0;
                     let bytes = 0;
+                    let applicationID: string | undefined;
                     let confirmation: Extract<WirelessEvent, { phase: 'complete' }> | undefined;
                     for await (const { event, value } of sender.events()) {
                         if (event === 'ready' && !total && watchIdentity(value)) {
@@ -212,13 +213,15 @@ export function createWirelessSender(compile: Compiler, transport: WirelessTrans
                             report({ phase: 'connected', watch: { id: watch.id, name: watch.name, ...value } });
                             report({ phase: 'compiling' });
                             const { scene, mapping, grid, layout } = payload;
-                            const result = await compile(() => callBridge<{ application: string; device: Device }>(
+                            const result = await compile(() => callBridge<{ application: string; applicationID: string; device: Device }>(
                                 'wireless-export', { scene, mapping, grid, layout }, signal));
                             const programme = Buffer.from(result.application, 'base64');
-                            if (result.device !== device || !programme.length || programme.length > 3_000_000) {
+                            if (result.device !== device || !programme.length || programme.length > 3_000_000 ||
+                                !isWatchFaceID(result.applicationID)) {
                                 throw new GarminError('The compiler returned an invalid programme for the selected watch.');
                             }
                             signal.throwIfAborted();
+                            applicationID = result.applicationID;
                             total = programme.length;
                             report({ phase: 'transferring', bytes, total });
                             sender.sendProgramme(programme);
@@ -227,12 +230,13 @@ export function createWirelessSender(compile: Compiler, transport: WirelessTrans
                             report({ phase: 'transferring', bytes, total });
                         } else if (event === 'phase' && value === 'checking') {
                             report({ phase: 'checking' });
-                        } else if (event === 'result' && total && bytes === total && value && typeof value === 'object' &&
+                        } else if (event === 'result' && applicationID && bytes === total && value && typeof value === 'object' &&
                             'syncAcknowledged' in value && typeof value.syncAcknowledged === 'boolean') {
-                            const names = 'faceNames' in value && Array.isArray(value.faceNames) ? value.faceNames : undefined;
+                            const ids = 'faceIDs' in value && Array.isArray(value.faceIDs) && value.faceIDs.every(isWatchFaceID)
+                                ? value.faceIDs : undefined;
                             confirmation = {
                                 phase: 'complete', syncAcknowledged: value.syncAcknowledged, designName,
-                                ...(names && { face: names.includes(designName) ? 'listed' : 'missing' }),
+                                ...(ids && { face: ids.includes(applicationID) ? 'listed' : 'missing' }),
                             };
                         }
                     }

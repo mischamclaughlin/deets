@@ -95,10 +95,10 @@ private final class Sender: NSObject, CBCentralManagerDelegate, CBPeripheralDele
     private func finishTransfer() -> Never {
         struct TransferResult: Encodable {
             let syncAcknowledged: Bool
-            let faceNames: [String]?
+            let faceIDs: [String]?
         }
         transferTrace("Reporting acknowledged transfer and closing the Mac session.")
-        emit("result", TransferResult(syncAcknowledged: syncAcknowledged, faceNames: faces?.map(\.name)))
+        emit("result", TransferResult(syncAcknowledged: syncAcknowledged, faceIDs: faces?.compactMap(\.id)))
         exit(0)
     }
 

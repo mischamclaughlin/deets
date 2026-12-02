@@ -171,7 +171,7 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
 
     const candidate = watches?.find((watch) => watch.id === selected);
     const summary = result && (result.face === 'listed'
-        ? `Transferred. A face named “${result.designName}” is in the watch’s app list. Check the watch-face picker.`
+        ? `Transferred. The watch lists this revision of “${result.designName}”. Check the watch-face picker to apply it.`
         : `Transferred. Installation is unconfirmed. Check the watch-face picker for “${result.designName}”.`);
     const progress = activity?.kind === 'send' && <div className="wireless-progress">
         <div className="wireless-progress-label">

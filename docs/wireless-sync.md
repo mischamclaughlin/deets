@@ -18,7 +18,7 @@ Start the editor from this worktree with `npm run dev` and use the loopback URL 
 
 **Cancel send** stops a pending connection, compile or transfer. Once the watch acknowledges the full file, Deets checks its app list. If you cancel close to the end of a transfer, check the watch-face picker before retrying.
 
-Once the watch acknowledges the full file, Deets reports **Transferred**. After a sync acknowledgement, it asks for the Connect IQ watch-face list. A matching name shows that the watch lists a face with that name. Check the design in the picker and apply it on the watch to confirm which version runs. A missing name or unavailable inventory leaves installation unconfirmed. The exported face takes its name from the design. Edited designs may appear as separate entries because the native exporter uses a new application ID when the design changes to avoid stale watch resources.
+Once the watch acknowledges the full file, Deets reports **Transferred**. After a sync acknowledgement, it asks for the Connect IQ watch-face list and checks for the application ID of the signed build. If the ID is absent or the inventory is unavailable, installation remains unconfirmed. Check the design in the picker and apply it on the watch to confirm activation. The exported face takes its name from the design. Edited designs may appear as separate entries because the native exporter uses a new application ID when the design changes to avoid stale watch resources.
 
 ## Installed watch faces
 
@@ -48,5 +48,6 @@ For direct helper runs, set `DEETS_WATCH_TRACE=1` to write UTC timestamps and tr
 
 - With USB disconnected and no face with the test design name installed, pair from the editor and send design A. Record the watch size, firmware, pairing prompts, transfer result, whether the phone was connected, and when the face appears. Check the face with the display fully awake to verify the day background.
 - With A active, send a visibly different design B once. Record whether B appears automatically and any watch action needed.
+- Install two disposable revisions with the same name and different application IDs. Activate one revision, then remove the inactive revision by its ID using **Manage watch**. Refresh the inventory and verify that the removed ID is absent, its sibling ID is still listed, and the sibling still runs.
 - Interrupt a later upload. Check whether the previously active face still works, then retry.
 - Send again after disconnecting without repeating setup. Restart the watch while disconnected and record whether the face still runs.
