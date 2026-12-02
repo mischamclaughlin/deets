@@ -1,6 +1,9 @@
 import copy
 import unittest
 
+from bridge import layout
+from designer_actions import copy_element, delete_element
+from designer_activity import add_activity, set_activity_graph
 from designer_device import convert_device
 from designer_model import font_pack, validate_scene
 from designer_typography import set_clock_source
@@ -74,6 +77,49 @@ class WatchOptionsTests(unittest.TestCase):
         design["elements"][0]["watchOptions"] = {"seconds": True, "colours": [colour]}
         changed = set_clock_source(design, "time", "time")
         self.assertEqual(changed["elements"][0]["watchOptions"], {"colours": [colour]})
+
+    def test_authored_alternatives_use_own_boxes_and_linked_icon_visibility(self):
+        scene = self.design()
+        anchor = {**scene["elements"][1], "id": "label", "source": "label", "text": "ALT"}
+        anchor["watchOptions"] = {"swaps": ["steps"], "hide": True}
+        scene["elements"].append(anchor)
+        checked = validate_scene(scene)
+        for night in (False, True):
+            mapped = layout({"scene": checked, "night": night})
+            self.assertEqual({area["id"] for area in mapped["areas"]}, {"label", "time", "steps", "stepsIcon"})
+            self.assertEqual({op["elementId"] for op in mapped["ops"]}, {"label", "time"})
+        duplicated = copy_element(checked, "label")
+        self.assertEqual(duplicated["elements"][-1]["watchOptions"], {"hide": True})
+        deleted = delete_element(checked, "steps")
+        self.assertEqual(deleted["elements"][-1]["watchOptions"], {"hide": True})
+        self.assertNotIn("activityId", deleted["elements"][1])
+        self.assertTrue(any(op["elementId"] == "stepsIcon" for op in layout({"scene": deleted})["ops"]))
+
+    def test_swap_members_cannot_be_self_linked_duplicated_or_missing(self):
+        for first, second, icon in (
+            (["time"], [], False),
+            (["missing"], [], False),
+            (["stepsIcon"], [], False),
+            (["steps"], ["time"], False),
+            (["steps"], [], True),
+        ):
+            with self.subTest(first=first, second=second, icon=icon):
+                scene = self.design()
+                scene["elements"][0]["watchOptions"] = {"swaps": first}
+                if second:
+                    scene["elements"][1]["watchOptions"] = {"swaps": second}
+                if icon:
+                    scene["elements"][2]["watchOptions"] = {"hide": True}
+                with self.assertRaisesRegex(ValueError, "existing layer|only one Element swap"):
+                    validate_scene(scene)
+
+    def test_removing_activity_graph_releases_its_swap_reference(self):
+        scene = add_activity(self.design(), "floors", {"value": True, "graph": True})
+        anchor = scene["elements"][0]
+        parent, graph = scene["elements"][-2:]
+        anchor["watchOptions"] = {"swaps": [graph["id"]]}
+        scene = set_activity_graph(scene, parent["id"], False)
+        self.assertNotIn("watchOptions", scene["elements"][0])
 
 
 if __name__ == "__main__":

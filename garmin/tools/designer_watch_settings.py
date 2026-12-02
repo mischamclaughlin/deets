@@ -6,6 +6,7 @@ from designer_activity import ACTIVITY_GROUPS, ICON_MASKS
 from designer_charts import device_colour
 from designer_colours import zone_colours
 from designer_export_icons import icon_signature
+from designer_watch_options import swap_unit
 
 
 def alternative_elements(scene):
@@ -70,18 +71,40 @@ def colour_controls(scene, catalogue):
     return controls
 
 
-def watch_controls(scene, catalogue, alternatives, icon_fonts):
+def layer_labels(scene, catalogue):
+    names = [element.get("icon", {}).get("name", catalogue[element["source"]]["label"]) for element in scene["elements"]]
+    duplicates = Counter(names)
+    sequence = Counter()
+    labels = []
+    for name in names:
+        sequence[name] += 1
+        labels.append(f"{name} {sequence[name]}" if duplicates[name] > 1 else name)
+    return labels
+
+
+def swap_controls(scene, groups, labels):
+    indices = {element["id"]: index for index, element in enumerate(scene["elements"])}
+    controls = []
+    for anchor, alternatives in groups:
+        anchor_index = indices[anchor]
+        element = scene["elements"][anchor_index]
+        choices = [set(swap_unit(scene, element_id)) for element_id in [anchor, *alternatives]]
+        choice_labels = ["Original", *[labels[indices[element_id]] for element_id in alternatives]]
+        if element["watchOptions"].get("hide"):
+            choices.append(set())
+            choice_labels.append("Hide")
+        fields = [(f"_swapHidden[{index}]", [member not in unit for unit in choices])
+                  for member, index in indices.items() if any(member in unit for unit in choices)]
+        controls.append((f"{labels[anchor_index]} layer", choice_labels, fields))
+    return controls
+
+
+def watch_controls(scene, catalogue, alternatives, icon_fonts, groups=()):
     """Each menu choice supplies independent replacements for its affected fields."""
     elements = scene["elements"]
     controls = colour_controls(scene, catalogue)
-
-    labels = [element.get("icon", {}).get("name", catalogue[element["source"]]["label"]) for element in elements]
-    duplicates = Counter(labels)
-    sequence = Counter()
+    labels = layer_labels(scene, catalogue)
     for index, (element, label) in enumerate(zip(elements, labels)):
-        sequence[label] += 1
-        if duplicates[label] > 1:
-            label = f"{label} {sequence[label]}"
         options = element.get("watchOptions", {})
         source = element["source"]
         row = f"_elements[{index}]"
@@ -113,6 +136,7 @@ def watch_controls(scene, catalogue, alternatives, icon_fonts):
                 (f"{row}[0]", variants),
                 (f"{row}[10]", [catalogue[item]["kind"] for item in variants]),
             ]))
+    controls.extend(swap_controls(scene, groups, labels))
     return controls
 
 

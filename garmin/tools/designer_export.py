@@ -17,6 +17,7 @@ from designer_fonts import write_fonts, graphics_cost, FONT_GRAPHICS_BUDGET
 from designer_export_icons import icon_font, icon_signature
 from designer_fill import area_fill_rectangles
 from designer_colours import zone_colours
+from designer_watch_options import inactive_swap_ids, swap_groups
 from designer_watch_settings import (
     SETTINGS_APP_METHOD, alternative_elements, watch_controls, watch_refresh_source,
     watch_settings_cost, watch_settings_source,
@@ -52,6 +53,7 @@ def _renderer_fingerprint(scene):
         "designer_actions.py", "designer_colours.py", "designer_fonts.py",
         "designer_activity.py", "designer_weather.py", "designer_health_weather.py",
         "designer_metrics.py", "designer_fill.py", "designer_watch_settings.py",
+        "designer_watch_options.py",
     ):
         digest.update((Path(__file__).parent / filename).read_bytes())
     digest.update(designer_metrics.METRICS_PATH.read_bytes())
@@ -302,11 +304,16 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
         resource_fonts.append(key)
         resource_codes[key] = {int(code) for code in font["glyphs"]}
         pack["fonts"][key], pack["images"][key] = font, image
-    controls = [] if proof else watch_controls(scene, catalogue, alternatives, icon_fonts)
+    groups = list(swap_groups(scene))
+    inactive_swaps = inactive_swap_ids(scene)
+    swap_visibility_needed = bool(inactive_swaps or (groups and not proof))
+    controls = [] if proof else watch_controls(scene, catalogue, alternatives, icon_fonts, groups)
     base_icons = {icon_signature(element) for element in scene["elements"]
                   if catalogue[element["source"]]["kind"] == "icon"}
     estimated_cost = (_resource_cost(scene, pack, catalogue, needed_codes, {}, proof)
                       + 96 * (len(icon_fonts) - len(base_icons)) + watch_settings_cost(controls))
+    if swap_visibility_needed:
+        estimated_cost += 16 + 8 * len(scene["elements"])
     if estimated_cost > RESOURCE_BUDGET:
         advice = ["fewer font styles", "shorter labels", "fewer elements"]
         if controls:
@@ -414,11 +421,17 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
         "@WEATHER_ICON_SWITCH@": weather_icon_switch(ICON_VARIANTS["temperatureIcon"])
             if any(element["source"] == "temperatureIcon" for element in render_elements) else "            default: break;",
         "@FONT_RESOURCES@": "[" + ", ".join(font_resources) + "]",
+        "@SWAP_FIELDS@": "",
+        "@SWAP_HIDDEN@": "",
         "@WATCH_FIELDS@": "",
         "@WATCH_REFRESH@": "",
         "@WATCH_HIDDEN@": "",
         "@WATCH_METHOD@": "",
     }
+    if swap_visibility_needed:
+        swap_hidden = _mc([element["id"] in inactive_swaps for element in scene["elements"]])
+        replacements["@SWAP_FIELDS@"] = f"\n    private var _swapHidden as Array<Boolean> = {swap_hidden};"
+        replacements["@SWAP_HIDDEN@"] = "_swapHidden[i] || "
     if controls:
         replacements.update({
             "@BACKGROUND@": "_watchDayBackground",
@@ -474,7 +487,7 @@ class DesignerView extends WatchUi.WatchFace {
     private var _snapshot as EpixCanvasComplicationSnapshot;
     private var _ringPositions as Dictionary<Number, Array<Array<Number>>> = @RING_TABLE@;
     private var _glyphCache as Dictionary<Number, Array> = {};
-    private var _dataMinute = null;@WATCH_FIELDS@
+    private var _dataMinute = null;@SWAP_FIELDS@@WATCH_FIELDS@
 
     function initialize() {
         WatchFace.initialize();
@@ -509,7 +522,7 @@ class DesignerView extends WatchUi.WatchFace {
         _values = _clockProvider.getSnapshot();
         for (var i = 0; i < _elements.size(); i += 1) {
             var element = _elements[i];
-            if (@WATCH_HIDDEN@(element[8] == 1 && night) || (element[8] == 2 && !night)) { continue; }
+            if (@SWAP_HIDDEN@@WATCH_HIDDEN@(element[8] == 1 && night) || (element[8] == 2 && !night)) { continue; }
             var colour = night ? element[7] : element[6];
             if (element[10].equals("text")) {
                 drawTextElement(dc, element, textFor(element[0], element[9]), i, night);

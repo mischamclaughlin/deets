@@ -346,13 +346,17 @@ chart bands. Choose **Original** to restore the style’s design colours.
 **Background** has its own alternatives. A style needs at least one linked
 colour to appear in the exported face’s settings.
 
-Choose a layer under **Seconds, data and graphs** to configure its on-watch choices.
-Hiding seconds in a combined clock keeps the hours and minutes visible. A data
-alternative uses the layer’s typography and box size, and updates any linked
-icon in its existing box. Graph layers have their own choices. Each alternate
-graph uses the same position and box, and the editor offers graphs that fit it.
+Under **Element swap**, choose any layer. Add another authored layer as a
+replacement, or enable **Allow hiding on the watch**. An authored replacement
+appears at its own designed position and size when selected. The editor’s
+default preview and the new export show the original layer. A layer can belong
+to one swap at a time.
+
+Selecting a linked icon opens the same options as its data layer. The reading
+and icon change together. A data or graph alternative keeps its existing box.
 An alternate zone graph uses the existing band colours, or the layer’s own
-colour if the original graph has no bands.
+colour if the original graph has no bands. Hiding seconds in a combined clock
+keeps the hours and minutes visible.
 
 Install the new export and open its settings from the watch’s own watch-face
 picker. Only configured controls appear and all choices start on **Original**

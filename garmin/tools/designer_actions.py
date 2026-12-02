@@ -31,6 +31,11 @@ def copy_element(scene, element_id):
     duplicate["id"] = identity
     duplicate.pop("activityId", None)
     duplicate.pop("moveTogether", None)
+    options = duplicate.get("watchOptions")
+    if options and "swaps" in options:
+        options.pop("swaps")
+        if not options:
+            duplicate.pop("watchOptions")
     edited["elements"].append(duplicate)
     return validate_scene(edited)
 
@@ -40,6 +45,8 @@ def delete_element(scene, element_id):
     index, _ = _target(scene, element_id)
     edited = copy.deepcopy(scene)
     edited["elements"].pop(index)
+    from designer_watch_options import remove_swap_reference
+    remove_swap_reference(edited, element_id)
     for element in edited["elements"]:
         if element.get("activityId") == element_id:
             element.pop("activityId", None)

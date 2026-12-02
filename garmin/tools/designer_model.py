@@ -262,7 +262,7 @@ def validate_scene(payload):
         from designer_typography import text_presets
         presets = text_presets(payload.get("textPresets"), payload.get("defaultTextPresetId"))
     from designer_colours import colour_options, colour_presets, preset_colour
-    from designer_watch_options import GRAPH_MINIMUMS, layer_options
+    from designer_watch_options import GRAPH_MINIMUMS, layer_options, validate_swap_groups
     colours = colour_presets(payload.get("colourPresets", []))
     colour_registry = {preset["id"]: preset for preset in colours}
     pack = scene_font_pack(payload)
@@ -462,6 +462,7 @@ def validate_scene(payload):
         roles.add(role)
     scene = {"version": 2, "name": name.strip(), "device": device,
              "background": background, "elements": elements}
+    validate_swap_groups(scene)
     if "nightBackground" in payload:
         scene["nightBackground"] = _integer(payload["nightBackground"], "Night background colour", 0, 0xFFFFFF)
     if "watchBackgrounds" in payload:

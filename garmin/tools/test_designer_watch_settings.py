@@ -174,6 +174,50 @@ class WatchSettingsExportTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "alternate graphs|too small"):
                     validate_scene(scene)
 
+    def test_authored_swap_preserves_layer_geometry_and_changes_linked_icons_with_their_data(self):
+        scene = add_activity(self.scene(), "heartRate", {"icon": True})
+        rows = scene["elements"]
+        rows[5].update(x=95, y=165, colour=0xAA8844, visible="night")
+        rows[5]["boxSizing"] = "fixed"
+        rows[6].update(x=64, y=167, width=28, height=30, colour=0xAA8844, visible="night")
+        rows[0]["watchOptions"] = {"swaps": [rows[5]["id"], rows[3]["id"]], "hide": True}
+        rows[3]["watchOptions"] = {"seconds": True}
+
+        generated = self.generated(scene)
+        settings = generated["DesignerWatchSettings.mc"]
+        self.assertIn('["Daily steps layer", ["Original", "Heart rate", "Time with seconds", "Hide"]]', settings)
+        view = generated["DesignerView.mc"]
+        self.assertIn("_swapHidden as Array<Boolean> = [false, false, false, true, false, true, true];", view)
+        self.assertIn("_swapHidden[0] = [false, true, true, true][selection]", view)
+        self.assertIn("_swapHidden[1] = [false, true, true, true][selection]", view)
+        self.assertIn("_swapHidden[3] = [true, true, false, true][selection]", view)
+        self.assertIn("_swapHidden[5] = [true, false, true, true][selection]", view)
+        self.assertIn("_swapHidden[6] = [true, false, true, true][selection]", view)
+        self.assertNotIn("_swapHidden[2] =", view)  # The linked graph stays independent.
+        self.assertIn('["heartRate", 0, 95, 165,', view)
+        self.assertRegex(view, r'\["heartIcon", \d+, 64, 167, 28,')
+        self.assertIn('_elements[3][0] = ["timeSeconds", "time"][selection]', view)
+        self.assertIn("if (_swapHidden[i] || element[8] == 3 || (element[8] == 1 && night)", view)
+        self.assertIn("_slotTypes = [2, 18];", generated["EpixCanvasComplications.mc"])
+
+        proof = self.generated(scene, proof=True)
+        self.assertNotIn("DesignerWatchSettings.mc", proof)
+        self.assertIn("_swapHidden as Array<Boolean> = [false, false, false, true, false, true, true];",
+                      proof["DesignerView.mc"])
+        self.assertIn("if (_swapHidden[i] || (element[8] == 1 && night)", proof["DesignerView.mc"])
+        self.assertNotIn("_swapHidden[5] =", proof["DesignerView.mc"])
+
+    def test_hide_only_keeps_the_original_for_initial_render_and_uses_separate_seconds_settings(self):
+        scene = self.scene()
+        scene["elements"][4]["watchOptions"] = {"seconds": True, "hide": True}
+        result = self.generated(scene)
+        self.assertIn('["Seconds layer", ["Original", "Hide"]]', result["DesignerWatchSettings.mc"])
+        self.assertIn("_swapHidden as Array<Boolean> = [false, false, false, false, false];",
+                      result["DesignerView.mc"])
+        self.assertIn("_swapHidden[4] = [false, true][selection]", result["DesignerView.mc"])
+        self.assertIn("_elements[4][8] = [0, 3][selection]", result["DesignerView.mc"])
+        self.assertNotIn("_swapHidden", self.generated(scene, proof=True)["DesignerView.mc"])
+
     def test_proof_and_empty_settings_keep_the_original_native_renderer(self):
         base = self.scene()
         scene = deepcopy(base)

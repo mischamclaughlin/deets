@@ -608,7 +608,7 @@ try {
         const layerPicker = watchSettings + ' .watch-options > label > select';
         const layerName = (source: string) => elementName(formatScene, formatScene.elements.find(element => element.source === source)!.id);
         await chooseOption(layerPicker, layerName('seconds'));
-        const secondsOption = watchSettings + ' input[type=checkbox]';
+        const secondsOption = watchSettings + ' .watch-option-seconds input';
         assert.equal(await evaluate(query(secondsOption) + '.checked'), false);
         assert.equal(await evaluate(query('#inspector-selection .watch-options') + ' === null'), true);
         const withoutWatchSettings = await backup();
@@ -620,8 +620,13 @@ try {
         await click(label('Undo'));
         assert.deepEqual(await backup(), withoutWatchSettings);
         await click(label('Redo'));
-        await chooseOption(layerPicker, layerName('steps'));
+        await chooseOption(layerPicker, layerName('stepsIcon'));
         await chooseOption(watchSettings + ' .watch-option-data select', 'Heart rate');
+        await chooseOption(layerPicker, layerName('steps'));
+        await waitFor(query(watchSettings + ' ' + label('Remove Heart rate choice')));
+        const linkedData = await backup();
+        assert.deepEqual(linkedData.scene.elements.find(element => element.source === 'steps')?.watchOptions, { data: ['heartRate'] });
+        assert.equal(linkedData.scene.elements.find(element => element.source === 'stepsIcon')?.watchOptions, undefined);
         await chooseOption(layerPicker, layerName('stepsWeek'));
         const graphChoices = watchSettings + ' .watch-option-graph select';
         const beforeGraphChoice = await backup();
@@ -638,6 +643,22 @@ try {
         assert.deepEqual(await backup(), beforeGraphChoice);
         await click(label('Redo'));
         assert.deepEqual(await backup(), withGraphChoice);
+
+        assert.equal(await evaluate(`Array.from(${query(watchSettings)}.querySelectorAll('summary')).some(item => item.textContent === 'Element swap')`), true);
+        await chooseOption(layerPicker, layerName('label'));
+        const replacementPicker = watchSettings + ' .watch-option-swaps select';
+        await chooseOption(replacementPicker, layerName('time'));
+        await click(watchSettings + ' .watch-option-hide input');
+        const withElementSwap = await backup();
+        assert.deepEqual(withElementSwap.scene.elements.find(element => element.source === 'label')?.watchOptions, {
+            hide: true, swaps: [id('time')],
+        });
+        await chooseOption(layerPicker, layerName('time'));
+        assert.equal(await evaluate(query(replacementPicker) + ' === null'), true);
+        await click(label('Undo'));
+        assert.deepEqual((await backup()).scene.elements.find(element => element.source === 'label')?.watchOptions, { swaps: [id('time')] });
+        await click(label('Redo'));
+        assert.deepEqual(await backup(), withElementSwap);
 
         const watchStyles = watchSettings + ' .preset-list[aria-label="On-watch colour styles"]';
         const styleChoices = watchStyles + ' .watch-option-colours';
@@ -686,7 +707,7 @@ try {
         await importFile('Watch settings.deets.json', Buffer.from(serialiseDesign(renamedStyle)));
         assert.deepEqual(await backup(), renamedStyle);
         await chooseView('document', 'all');
-        console.log('Verified opt-in seconds, data and graph choices, independent colours, Undo and editable re-import.');
+        console.log('Verified Element swap and Hide, shared icon and data settings, graph choices, independent colours, Undo and editable re-import.');
 
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
         await waitFor("!document.querySelector('.file-action-notice')");

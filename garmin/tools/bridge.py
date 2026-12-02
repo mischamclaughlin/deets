@@ -62,6 +62,8 @@ def layout(payload):
     if "preview" in payload:
         from designer_preview import scenario_values
         values = scenario_values(scenario, model.CATALOG)
+    from designer_watch_options import inactive_swap_ids
+    hidden = inactive_swap_ids(scene)
     operations, areas = [], []
     fonts = set()
     for element in scene["elements"]:
@@ -70,6 +72,8 @@ def layout(payload):
         info = model.SOURCES[element["source"]]
         areas.append({"id": element["id"], "source": element["source"], "label": info["label"],
                       **{key: element[key] for key in ("x", "y", "width", "height")}})
+        if element["id"] in hidden:
+            continue
         if info["kind"] == "text":
             operations.extend(model.render_text_ops({**scene, "elements": [element]}, values=values, night=night))
             fonts.add(element["font"])
@@ -84,7 +88,7 @@ def layout(payload):
     pack = model.scene_font_pack(scene)
     images = dict(pack["images"])
     for element in scene["elements"]:
-        if element["source"] == "secondsRing" and element["visible"] != ("day" if night else "night"):
+        if element["source"] == "secondsRing" and element["id"] not in hidden and element["visible"] != ("day" if night else "night"):
             signature = (element["width"], ring_tick_radius(scene, element), ring_tick_inner_radius(scene, element))
             key = ring_asset_key(*signature)
             _, images[key] = ring_font(*signature)

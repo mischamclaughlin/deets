@@ -70,6 +70,8 @@ export interface WatchLayerOptions {
     seconds?: true;
     data?: string[];
     graphs?: string[];
+    swaps?: string[];
+    hide?: true;
     /** Legacy per-layer choices retained for editable design compatibility. */
     colours?: WatchColourChoice[];
 }

@@ -277,6 +277,8 @@ def set_activity_graph(scene, element_id, enabled):
     edited = copy.deepcopy(scene)
     if not enabled:
         edited["elements"] = [item for item in edited["elements"] if item["id"] != existing["id"]]
+        from designer_watch_options import remove_swap_reference
+        remove_swap_reference(edited, existing["id"])
     else:
         if len(edited["elements"]) >= 40:
             raise ValueError("A design can contain at most 40 elements.")
