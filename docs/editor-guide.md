@@ -346,12 +346,17 @@ the alternate metrics you want available. Changing a reading on the watch keeps
 the edited type and box size and swaps any linked icon in its existing box.
 Linked graphs continue showing their original metric.
 
-Add named Day and Night colour choices for a layer, or open **On-watch background
-choices** under Canvas to add background choices. Each menu can hold up to eight
-alternatives. The exported face starts with the original design, and only controls
-you set up appear in the watch’s face settings. Open those settings from the
-watch’s own watch-face picker after installing the new export. Choices are saved
-on the watch for that exported face.
+Create a **New colour scheme** in a layer’s **On-watch settings** or in
+**On-watch background choices** under Canvas. Use **Existing scheme** on other
+layers and the background to set their Day and Night colours for the same scheme.
+Pick **Colour scheme** on the watch to apply those colours together. Any colour
+with no assignment uses the original design colour. **Original** restores the
+full designer palette.
+
+The exported face starts with the original design, and only controls you set up
+appear in the watch’s face settings. Open those settings from the watch’s own
+watch-face picker after installing the new export. Choices are saved on the watch
+for that exported face.
 
 ## Garmin export
 

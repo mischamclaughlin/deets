@@ -21,17 +21,45 @@ def alternative_elements(scene):
     return alternatives
 
 
+def colour_scheme_control(scene, catalogue):
+    """Align each configured colour to the same named on-watch scheme."""
+    names = {}
+    fields = []
+
+    def add_fields(day_field, night_field, original, choices, quantise):
+        if not choices:
+            return
+        for choice in choices:
+            names.setdefault(choice["name"].lower(), choice["name"])
+        for field, channel in ((day_field, "colour"), (night_field, "nightColour")):
+            overrides = {choice["name"].lower(): quantise(choice[channel]) for choice in choices}
+            fields.append((field, quantise(original[channel]), overrides))
+
+    def unchanged(colour):
+        return colour
+
+    add_fields("_watchDayBackground", "_watchNightBackground",
+               {"colour": scene["background"], "nightColour": scene.get("nightBackground", 0)},
+               scene.get("watchBackgrounds", []), unchanged)
+    for index, element in enumerate(scene["elements"]):
+        row = f"_elements[{index}]"
+        kind = catalogue[element["source"]]["kind"]
+        add_fields(f"{row}[6]", f"{row}[7]", element, element.get("watchOptions", {}).get("colours", []),
+                   device_colour if kind in {"text", "fill"} else unchanged)
+
+    if not names:
+        return None
+    return ("Colour scheme", ["Original", *names.values()], [
+        (field, [original, *[overrides.get(key, original) for key in names]])
+        for field, original, overrides in fields
+    ])
+
+
 def watch_controls(scene, catalogue, alternatives, icon_fonts):
     """Each menu choice supplies independent replacements for its affected fields."""
     elements = scene["elements"]
-    controls = []
-    backgrounds = scene.get("watchBackgrounds", [])
-    if backgrounds:
-        controls.append(("Background", ["Original", *[choice["name"] for choice in backgrounds]], [
-            ("_watchDayBackground", [scene["background"], *[choice["colour"] for choice in backgrounds]]),
-            ("_watchNightBackground", [scene.get("nightBackground", 0),
-                                       *[choice["nightColour"] for choice in backgrounds]]),
-        ]))
+    scheme_control = colour_scheme_control(scene, catalogue)
+    controls = [scheme_control] if scheme_control else []
 
     labels = [element.get("icon", {}).get("name", catalogue[element["source"]]["label"]) for element in elements]
     duplicates = Counter(labels)
@@ -65,15 +93,6 @@ def watch_controls(scene, catalogue, alternatives, icon_fonts):
                     (f"_elements[{companion_index}][1]", [icon_fonts[icon_signature(icon)] for icon in icons]),
                 ])
             controls.append((f"{label} data", [catalogue[item]["label"] for item in variants], fields))
-        colours = options.get("colours", [])
-        if colours:
-            choices = [element, *colours]
-            kind = catalogue[source]["kind"]
-            quantise = device_colour if kind in {"text", "fill"} else lambda colour: colour
-            controls.append((f"{label} colour", ["Original", *[choice["name"] for choice in colours]], [
-                (f"{row}[6]", [quantise(choice["colour"]) for choice in choices]),
-                (f"{row}[7]", [quantise(choice["nightColour"]) for choice in choices]),
-            ]))
     return controls
 
 

@@ -43,9 +43,8 @@ class WatchSettingsExportTests(unittest.TestCase):
         scene["elements"][4]["watchOptions"] = {"seconds": True}
         generated = self.generated(scene)
         settings = generated["DesignerWatchSettings.mc"]
-        self.assertIn('["Background", ["Original", "Amber"]]', settings)
+        self.assertIn('["Colour scheme", ["Original", "Amber"]]', settings)
         self.assertIn('["Daily steps data", ["Daily steps", "Temperature", "Heart rate"]]', settings)
-        self.assertIn('["Daily steps colour", ["Original", "Amber"]]', settings)
         self.assertIn('["Time with seconds", ["Original", "Hide seconds"]]', settings)
         self.assertIn('["Seconds", ["Original", "Hide seconds"]]', settings)
         self.assertIn("Storage.setValue(_setting, item.getId() as Number)", settings)
@@ -62,6 +61,27 @@ class WatchSettingsExportTests(unittest.TestCase):
         self.assertIn("var background = night ? _watchNightBackground : _watchDayBackground", view)
         self.assertIn("_slotTypes = [2, 18, 38];", generated["EpixCanvasComplications.mc"])
         self.assertIn("_widgetTypes = [2];", generated["EpixCanvasComplications.mc"])
+
+    def test_colour_scheme_applies_all_matching_pairs_and_restores_unassigned_colours(self):
+        from designer_charts import device_colour
+        scene = self.scene()
+        amber = {"name": "Amber", "colour": 0xE5A327, "nightColour": 0x914E03}
+        blue = {"name": "Blue", "colour": 0xA2D3FC, "nightColour": 0x0A37E7}
+        scene["watchBackgrounds"] = [amber]
+        layer, icon = scene["elements"][:2]
+        layer["watchOptions"] = {"colours": [blue, {**amber, "name": "amber"}]}
+        icon["watchOptions"] = {"colours": [blue]}
+        generated = self.generated(scene)
+        settings = generated["DesignerWatchSettings.mc"]
+        self.assertIn('["Colour scheme", ["Original", "Amber", "Blue"]]', settings)
+        self.assertEqual(settings.count('"Colour scheme"'), 1)
+        self.assertNotIn('"Daily steps colour"', settings)
+        self.assertNotIn('["Background",', settings)
+        view = generated["DesignerView.mc"]
+        self.assertIn("_watchDayBackground = [1056825, 15049511, 1056825][selection]", view)
+        self.assertIn("_watchNightBackground = [0, 9522691, 0][selection]", view)
+        self.assertIn(f"_elements[0][6] = {[device_colour(colour) for colour in (layer['colour'], amber['colour'], blue['colour'])]}[selection]", view)
+        self.assertIn(f"_elements[1][7] = {[icon['nightColour'], icon['nightColour'], blue['nightColour']]}[selection]", view)
 
     def test_alternate_value_keeps_the_designed_box_and_original_restores_hug(self):
         scene = self.scene()

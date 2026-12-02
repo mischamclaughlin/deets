@@ -47,6 +47,7 @@ import { WatchWorkspace } from "./WatchWorkspace.tsx";
 import { ThemeToggle } from "./ThemeToggle.tsx";
 import { WatchBackgroundPanel } from "./WatchBackgroundPanel.tsx";
 import { WatchColourChoices, WatchOptionsPanel } from "./WatchOptionsPanel.tsx";
+import { renameWatchColourScheme, watchColourSchemes } from "./watch-colour-schemes.ts";
 
 import { useEditorHistory } from "./useEditorHistory.ts";
 import { isSelectionLocked, movementLayout, selectionWithGroups } from "./editor-layout.ts";
@@ -71,6 +72,8 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const editor = useRef<HTMLDivElement>(null);
     const { scene, getSnapshot, setScene, grid, setGrid, documentId, layout, setLayout, setDocument, recoverDocument, savedDesignId, savedRevision, markSaved, replaceInitialScene, importDocument, revision, canUndo, canRedo, navigate, newDocument, hasUnsavedChanges } = useEditorHistory(initialScene);
     const document = useMemo(() => ({ scene, grid, layout }), [scene, grid, layout]);
+    const colourSchemes = useMemo(() => watchColourSchemes(scene), [scene]);
+    const renameColourScheme = (key: string, name: string) => setScene((current) => renameWatchColourScheme(current, key, name));
     const presets = useStylePresetChanges({ scene, revision, getSnapshot, setScene });
     const [fontsReady, setFontsReady] = useState(false);
     const [fontError, setFontError] = useState<string>();
@@ -518,6 +521,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             </SettingsGroup>
                             <SettingsGroup title="On-watch background choices" {...disclosure("watchBackgroundChoices")}>
                                 <WatchColourChoices kind="background" choices={scene.watchBackgrounds}
+                                    schemes={colourSchemes} onRenameScheme={renameColourScheme}
                                     original={{ colour: scene.background, nightColour: scene.nightBackground ?? 0 }}
                                     onChange={(choices) => setScene((current) => {
                                         const next = { ...current };
@@ -636,16 +640,17 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                                 onSceneChange={multi ? setInspectedScene : setScene} />}
                             {selected && selected.source !== "heartZones" && selected.source !== "temperatureZones" &&
                                 <SettingsGroup title="On-watch settings" {...disclosure("watchLayerOptions")}>
-                                    <WatchOptionsPanel key={selected.id} element={selected} onChange={(options) => setScene((current) => ({
-                                        ...current,
-                                        elements: current.elements.map((element) => {
-                                            if (element.id !== selected.id) return element;
-                                            const next = { ...element };
-                                            if (options) next.watchOptions = options;
-                                            else delete next.watchOptions;
-                                            return next;
-                                        }),
-                                    }))} />
+                                    <WatchOptionsPanel key={selected.id} element={selected}
+                                        schemes={colourSchemes} onRenameScheme={renameColourScheme} onChange={(options) => setScene((current) => ({
+                                            ...current,
+                                            elements: current.elements.map((element) => {
+                                                if (element.id !== selected.id) return element;
+                                                const next = { ...element };
+                                                if (options) next.watchOptions = options;
+                                                else delete next.watchOptions;
+                                                return next;
+                                            }),
+                                        }))} />
                                 </SettingsGroup>}
                             {actionError && <p className="typography-status" role="alert">{actionError}</p>}
                             {selectedIds.length === 0 && selectedGridLines.length === 0 && !selectedGridAreas?.length && <div className="selection-empty"><h2 className="help-tooltip-label">No selection
