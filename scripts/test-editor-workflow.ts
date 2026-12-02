@@ -140,8 +140,16 @@ try {
             await start();
             const deadline = Date.now() + 140_000;
             while (Date.now() < deadline) {
-                const name = (await readdir(directory)).find(file => file.endsWith(suffix));
-                if (name) return { name, bytes: await readFile(join(directory, name)) };
+                const files = await readdir(directory);
+                const name = files.find(file => file.endsWith(suffix));
+                if (name && !files.some(file => file.endsWith('.crdownload'))) {
+                    // Chrome can reserve the final filename with an empty placeholder.
+                    const bytes = await readFile(join(directory, name)).catch((error: NodeJS.ErrnoException) => {
+                        if (error.code !== 'ENOENT') throw error;
+                        return undefined;
+                    });
+                    if (bytes?.length) return { name, bytes };
+                }
                 const error = await evaluate(`${query('.file-action-notices [role=alert]')}?.textContent`);
                 if (error) throw new Error(String(error));
                 await delay(100);
