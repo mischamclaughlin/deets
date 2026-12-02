@@ -1,5 +1,6 @@
 """Validated RGB values and reusable live colour presets."""
 import re
+import unicodedata
 
 
 def colour_value(value):
@@ -8,13 +9,35 @@ def colour_value(value):
     return value
 
 
+WATCH_OPTION_LIMIT = 8
+WATCH_COLOUR_NAME_LIMIT = 24
+
+
+def colour_options(options):
+    if not isinstance(options, list) or len(options) > WATCH_OPTION_LIMIT:
+        raise ValueError("Choose at most eight on-watch colour alternatives.")
+    validated, names = [], {"original"}
+    for option in options:
+        if not isinstance(option, dict) or option.keys() != {"name", "colour", "nightColour"}:
+            raise ValueError("Each on-watch colour needs a name and Day and Night colours.")
+        name = option["name"]
+        if (not isinstance(name, str) or not 1 <= len(name.strip()) <= WATCH_COLOUR_NAME_LIMIT
+                or name.strip().lower() in names or any(unicodedata.category(char) in {"Cc", "Cs"} for char in name)):
+            raise ValueError("Give each on-watch colour a unique name from 1 to 24 characters, other than Original.")
+        name = name.strip()
+        names.add(name.lower())
+        validated.append({"name": name, "colour": colour_value(option["colour"]),
+                          "nightColour": colour_value(option["nightColour"])})
+    return validated
+
+
 def colour_presets(value):
     if not isinstance(value, list) or len(value) > 20:
         raise ValueError("Keep at most 20 named colour presets.")
     result, identities, names = [], set(), set()
     for original in value:
         required = {"id", "name", "colour"}
-        if not isinstance(original, dict) or not required <= original.keys() or original.keys() - required - {"nightColour"}:
+        if not isinstance(original, dict) or not required <= original.keys() or original.keys() - required - {"nightColour", "watchColours"}:
             raise ValueError("Each colour preset needs an identifier, name and RGB colour.")
         identity, name = original["id"], original["name"]
         if not isinstance(identity, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", identity) or identity in identities:
@@ -26,6 +49,8 @@ def colour_presets(value):
         preset = {"id": identity, "name": name.strip(), "colour": colour_value(original["colour"])}
         if "nightColour" in original:
             preset["nightColour"] = colour_value(original["nightColour"])
+        if "watchColours" in original:
+            preset["watchColours"] = colour_options(original["watchColours"])
         result.append(preset)
     return result
 

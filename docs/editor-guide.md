@@ -339,24 +339,24 @@ text is bounded to fit supported native glyphs. No new app permissions are added
 
 ## Settings on the watch
 
-In the Inspector, open **On-watch settings** for the layer you want to customise.
-Seconds layers can offer Show and Hide. A layer with hours, minutes and seconds
-keeps showing hours and minutes when you hide seconds. For a data layer, add
-the alternate metrics you want available. Changing a reading on the watch keeps
-the edited type and box size and swaps any linked icon in its existing box.
-Linked graphs continue showing their original metric.
+Open **On-watch settings** in the Document sidebar. Each colour preset from
+**Styles** has its own list of named Day and Night alternatives. On the watch,
+selecting an alternative changes every colour linked to that style, including
+chart bands. Choose **Original** to restore the style’s design colours.
+**Background** has its own alternatives. A style needs at least one linked
+colour to appear in the exported face’s settings.
 
-Create a **New colour scheme** in a layer’s **On-watch settings** or in
-**On-watch background choices** under Canvas. Use **Existing scheme** on other
-layers and the background to set their Day and Night colours for the same scheme.
-Pick **Colour scheme** on the watch to apply those colours together. Any colour
-with no assignment uses the original design colour. **Original** restores the
-full designer palette.
+Choose a layer in the same panel to configure seconds or alternate readings.
+Hiding seconds in a combined clock keeps the hours and minutes visible. A data
+alternative uses the layer’s typography and box size, and updates any linked
+icon in its existing box. Linked graphs continue showing their original metric.
 
-The exported face starts with the original design, and only controls you set up
-appear in the watch’s face settings. Open those settings from the watch’s own
-watch-face picker after installing the new export. Choices are saved on the watch
-for that exported face.
+Install the new export and open its settings from the watch’s own watch-face
+picker. Only configured controls appear and all choices start on **Original**
+or on the designed reading. Choices are saved on the watch for that export.
+Older documents retain their individual layer colour choices as editable file
+data. To use those colours on the watch, add them to a style and link the layer
+to that style.
 
 ## Garmin export
 

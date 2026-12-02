@@ -14,6 +14,7 @@ import { scene } from '../src/watch/scene.ts';
 import { defaultGrid } from '../src/watch/grid.ts';
 import { parseDesign, serialiseDesign } from '../src/watch/design-file.ts';
 import { readPrgDesign } from '../src/watch/prg-design.ts';
+import { elementName } from '../src/watch/element-name.ts';
 import { devices, type WatchMapping } from '../shared/scene.ts';
 import { bluetoothProducts } from '../shared/wireless-sync.ts';
 
@@ -594,49 +595,74 @@ try {
         await chooseView('document', 'all');
         console.log('Verified browsing, expanding, renaming and deleting presets in the Document lists.');
 
-        const watchControls = query('#inspector-selection .watch-options');
-        const watchSettingsSummary = `[...${query('#inspector-selection')}.querySelectorAll('summary')].find(item => item.textContent === 'On-watch settings')`;
-        await click(formatLayer('seconds'));
-        await clickElement(watchSettingsSummary);
-        const secondsOption = '#inspector-selection .watch-options input[type=checkbox]';
+        await chooseView('document', 'watch-settings');
+        const watchSettings = '#sidebar-watch-settings';
+        const layerPicker = watchSettings + ' .watch-options > label > select';
+        const layerName = (source: string) => elementName(formatScene, formatScene.elements.find(element => element.source === source)!.id);
+        await chooseOption(layerPicker, layerName('seconds'));
+        const secondsOption = watchSettings + ' input[type=checkbox]';
         assert.equal(await evaluate(query(secondsOption) + '.checked'), false);
+        assert.equal(await evaluate(query('#inspector-selection .watch-options') + ' === null'), true);
         const withoutWatchSettings = await backup();
         assert.ok(withoutWatchSettings.scene.elements.every(element => !element.watchOptions));
+        assert.ok(withoutWatchSettings.scene.colourPresets?.every(preset => !preset.watchColours));
         assert.equal(withoutWatchSettings.scene.watchBackgrounds, undefined);
         await click(secondsOption);
         assert.equal((await backup()).scene.elements.find(element => element.source === 'seconds')?.watchOptions?.seconds, true);
         await click(label('Undo'));
         assert.deepEqual(await backup(), withoutWatchSettings);
         await click(label('Redo'));
-        await click(formatLayer('steps'));
-        await chooseOption('#inspector-selection .watch-option-data select', 'Heart rate');
-        await clickElement(byText('New colour scheme', watchControls));
-        const layerChoices = '#inspector-selection .watch-option-colours';
-        await commitValue(layerChoices + ' .font-choice input', 'Trail colours');
-        await fill(layerChoices + ' input[aria-label="Day scheme colour picker"] + input', '#abcdef');
-        await fill(layerChoices + ' input[aria-label="Night scheme colour picker"] + input', '#123456');
-        await chooseView('document', 'canvas');
-        const backgroundSummary = `[...${query('#sidebar-canvas')}.querySelectorAll('summary')].find(item => item.textContent === 'On-watch background choices')`;
-        await clickElement(backgroundSummary);
-        const backgroundChoices = '#sidebar-canvas .watch-option-colours';
-        await chooseOption(backgroundChoices + ' select', 'Trail colours');
-        await fill(backgroundChoices + ' input[aria-label="Day scheme colour picker"] + input', '#000055');
+        await chooseOption(layerPicker, layerName('steps'));
+        await chooseOption(watchSettings + ' .watch-option-data select', 'Heart rate');
+
+        const watchStyles = watchSettings + ' .preset-list[aria-label="On-watch colour styles"]';
+        const styleChoices = watchStyles + ' .watch-option-colours';
+        const backgroundChoices = watchSettings + ' details:nth-of-type(2) .watch-option-colours';
+        const alternativeName = ' .font-choice input';
+        async function addAlternative(choices: string, day: string, night: string) {
+            await clickElement(byText('Add colour alternative', query(choices)));
+            await commitValue(choices + alternativeName, 'Trail');
+            await fill(choices + ' input[aria-label="Day alternative colour picker"] + input', day);
+            await fill(choices + ' input[aria-label="Night alternative colour picker"] + input', night);
+        }
+        await click(watchStyles + ' ' + label('Single layer preset'));
+        await addAlternative(styleChoices, '#abcdef', '#123456');
+        await click(watchStyles + ' ' + label('Document colour'));
+        await addAlternative(styleChoices, '#00aabb', '#001234');
+        await addAlternative(backgroundChoices, '#000055', '#000000');
         const beforeRename = await backup();
-        assert.equal(beforeRename.scene.watchBackgrounds?.[0].name, 'Trail colours');
-        await commitValue(backgroundChoices + ' .font-choice input', 'Dark trail');
+        await commitValue(styleChoices + alternativeName, 'Open trail');
         const withWatchSettings = await backup();
-        assert.deepEqual(withWatchSettings.scene.elements.find(element => element.source === 'steps')?.watchOptions, {
-            data: ['heartRate'], colours: [{ name: 'Dark trail', colour: 0xabcdef, nightColour: 0x123456 }],
-        });
-        assert.deepEqual(withWatchSettings.scene.watchBackgrounds, [{ name: 'Dark trail', colour: 0x000055, nightColour: 0 }]);
+        assert.deepEqual(withWatchSettings.scene.elements.find(element => element.source === 'steps')?.watchOptions, { data: ['heartRate'] });
+        assert.deepEqual(withWatchSettings.scene.colourPresets?.map(({ name, watchColours }) => [name, watchColours]), [
+            ['Single layer preset', [{ name: 'Trail', colour: 0xabcdef, nightColour: 0x123456 }]],
+            ['Document colour', [{ name: 'Open trail', colour: 0x00aabb, nightColour: 0x001234 }]],
+        ]);
+        assert.deepEqual(withWatchSettings.scene.watchBackgrounds, [{ name: 'Trail', colour: 0x000055, nightColour: 0 }]);
         await click(label('Undo'));
         assert.deepEqual(await backup(), beforeRename);
         await click(label('Redo'));
         assert.deepEqual(await backup(), withWatchSettings);
-        await importFile('Watch settings.deets.json', Buffer.from(serialiseDesign(withWatchSettings)));
-        assert.deepEqual(await backup(), withWatchSettings);
+        await click(watchStyles + ' ' + label('Single layer preset'));
+        await click(styleChoices + ' ' + label('Trail'));
+        await chooseView('document', 'styles');
+        await click(savedColourRow);
+        // Model the two edits landing before Styles' debounce completes.
+        await evaluate(`(async () => {
+            ${setInput(colourList + ' .preset-editor:not([hidden]) input[type="text"]', 'Renamed colour preset')}
+            await Promise.resolve();
+            ${setInput(styleChoices + ' input[aria-label="Day alternative colour picker"] + input', '#fedcba')}
+        })()`);
+        await waitFor(`!${query('#sidebar-styles .preset-library [role="status"]')}`);
+        const renamedStyle = await backup();
+        assert.deepEqual(renamedStyle.scene.colourPresets?.[0], {
+            ...withWatchSettings.scene.colourPresets![0], name: 'Renamed colour preset',
+            watchColours: [{ name: 'Trail', colour: 0xfedcba, nightColour: 0x123456 }],
+        });
+        await importFile('Watch settings.deets.json', Buffer.from(serialiseDesign(renamedStyle)));
+        assert.deepEqual(await backup(), renamedStyle);
         await chooseView('document', 'all');
-        console.log('Verified opt-in seconds and data, a shared layer and background colour scheme, atomic rename and editable re-import.');
+        console.log('Verified Document opt-in settings, independent colour style and background alternatives, Undo and editable re-import.');
 
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
         await waitFor("!document.querySelector('.file-action-notice')");

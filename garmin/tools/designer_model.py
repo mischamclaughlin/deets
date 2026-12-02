@@ -261,8 +261,8 @@ def validate_scene(payload):
     if "textPresets" in payload or "defaultTextPresetId" in payload:
         from designer_typography import text_presets
         presets = text_presets(payload.get("textPresets"), payload.get("defaultTextPresetId"))
-    from designer_colours import colour_presets, preset_colour
-    from designer_watch_options import colour_options, layer_options
+    from designer_colours import colour_options, colour_presets, preset_colour
+    from designer_watch_options import layer_options
     colours = colour_presets(payload.get("colourPresets", []))
     colour_registry = {preset["id"]: preset for preset in colours}
     pack = scene_font_pack(payload)

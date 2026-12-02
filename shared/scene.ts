@@ -54,6 +54,8 @@ export interface ColourPreset {
     colour: number;
     /** Legacy presets use colour for both appearances. */
     nightColour?: number;
+    /** Alternatives for channels linked to this style on the exported watch face. */
+    watchColours?: WatchColourChoice[];
 }
 export const WATCH_OPTION_LIMIT = 8;
 export const WATCH_COLOUR_NAME_LIMIT = 24;
@@ -65,6 +67,7 @@ export interface WatchColourChoice {
 export interface WatchLayerOptions {
     seconds?: true;
     data?: string[];
+    /** Legacy per-layer choices retained for editable design compatibility. */
     colours?: WatchColourChoice[];
 }
 /** Portable, row-major, MSB-first monochrome coverage; at most 64 × 64 pixels. */

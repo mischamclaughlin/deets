@@ -1,77 +1,62 @@
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type SetStateAction } from "react";
 import {
     WATCH_COLOUR_NAME_LIMIT, WATCH_OPTION_LIMIT, canToggleWatchSeconds,
-    isDataTextSource, type SceneElement, type WatchColourChoice,
+    isDataTextSource, type Scene, type SceneElement, type WatchColourChoice,
 } from "../../shared/scene.ts";
 import { ColourInput } from "./ColourInput.tsx";
 import { activityParts, libraryCategories, libraryEntries } from "./library-catalogue.ts";
 import { PresetList } from "./PresetList.tsx";
-import { watchColourSchemeKey } from "./watch-colour-schemes.ts";
+import { SettingsGroup } from "./SettingsGroup.tsx";
+import { elementName } from "./element-name.ts";
 import "./WatchOptionsPanel.css";
 
 const dataChoices = libraryEntries.filter(({ source }) => isDataTextSource(source) && activityParts[source]);
 const dataNames = new Map<string, string>(dataChoices.map(({ source, label }) => [source, label]));
 const hexColour = (colour: number) => `#${colour.toString(16).padStart(6, "0")}`;
 
-interface SchemeAssignments {
-    schemes: ReadonlyMap<string, string>;
-    onRenameScheme: (key: string, name: string) => void;
+const colourNameKey = (name: string) => name.trim().toLowerCase();
+
+function ColourSwatches({ colour, nightColour }: Omit<WatchColourChoice, "name">) {
+    return <span className="preset-swatches" aria-hidden="true">
+        <span className="preset-swatch" style={{ backgroundColor: hexColour(colour) }} />
+        <span className="preset-swatch" style={{ backgroundColor: hexColour(nightColour) }} />
+    </span>;
 }
 
-export function WatchColourChoices({ kind, choices = [], original, schemes, onRenameScheme, onChange }: SchemeAssignments & {
-    kind: "background" | "layer";
+function WatchColourChoices({ label, choices = [], original, onChange }: {
+    label: string;
     choices?: readonly WatchColourChoice[];
     original: Omit<WatchColourChoice, "name">;
     onChange: (choices: WatchColourChoice[]) => void;
 }) {
     const [expandedId, setExpandedId] = useState<string>();
-    const items = choices.map((choice, index) => {
-        const key = watchColourSchemeKey(choice.name);
-        return { ...choice, id: String(index), key, name: schemes.get(key) ?? choice.name };
-    });
-    const unassigned = [...schemes].filter(([key]) => !items.some((item) => item.key === key));
+    const items = choices.map((choice, index) => ({ ...choice, id: String(index) }));
     const selected = items.find(({ id }) => id === expandedId);
     function edit(changes: Partial<WatchColourChoice>) {
         onChange(choices.map((choice, index) => String(index) === expandedId ? { ...choice, ...changes } : choice));
     }
-    function assign(name: string) {
-        onChange([...choices, { ...original, name }]);
-        setExpandedId(String(choices.length));
-    }
     return <div className="preset-library watch-option-colours">
-        {!!unassigned.length && <label className="font-choice">Existing scheme
-            <select value="" disabled={choices.length >= WATCH_OPTION_LIMIT}
-                data-tooltip={`Set ${kind === "background" ? "background" : "this layer’s"} colours for an existing on-watch scheme.`}
-                onChange={(event) => {
-                    const name = schemes.get(event.currentTarget.value);
-                    if (name) assign(name);
-                }}>
-                <option value="" disabled>Choose a colour scheme…</option>
-                {unassigned.map(([key, name]) => <option key={key} value={key}>{name}</option>)}
-            </select>
-        </label>}
-        <button type="button" className="add-element" disabled={schemes.size >= WATCH_OPTION_LIMIT || choices.length >= WATCH_OPTION_LIMIT}
-            data-tooltip="Create a scheme that can set colours for any layer and the background. Unassigned colours keep the original design."
+        <button type="button" className="add-element" disabled={choices.length >= WATCH_OPTION_LIMIT}
+            data-tooltip="Offer an alternative Day and Night colour pair on the watch. The editor colours remain the Original choice."
             onClick={() => {
+                const names = new Set(choices.map(({ name }) => colourNameKey(name)));
                 let number = 1;
-                while (schemes.has(`scheme ${number}`)) number++;
-                assign(`Scheme ${number}`);
-            }}>New colour scheme</button>
-        <PresetList label={`On-watch ${kind} schemes`} presets={items} expandedId={selected?.id} onToggle={setExpandedId}
-            preview={(choice) => <span className="preset-swatches" aria-hidden="true">
-                <span className="preset-swatch" style={{ backgroundColor: hexColour(choice.colour) }} />
-                <span className="preset-swatch" style={{ backgroundColor: hexColour(choice.nightColour) }} />
-            </span>}>
+                while (names.has(`colour ${number}`)) number++;
+                onChange([...choices, { ...original, name: `Colour ${number}` }]);
+                setExpandedId(String(choices.length));
+            }}>Add colour alternative</button>
+        <PresetList label={label} presets={items} expandedId={selected?.id} onToggle={setExpandedId}
+            preview={(choice) => <ColourSwatches colour={choice.colour} nightColour={choice.nightColour} />}>
             {selected && <>
                 <WatchColourName key={selected.id} name={selected.name}
-                    unavailable={[...schemes.keys()].filter((key) => key !== selected.key)}
-                    onChange={(name) => onRenameScheme(selected.key, name)} />
-                <ColourInput label="Day scheme colour" value={selected.colour} onChange={(colour) => edit({ colour })} />
-                <ColourInput label="Night scheme colour" value={selected.nightColour} onChange={(nightColour) => edit({ nightColour })} />
+                    unavailable={items.filter(({ id }) => id !== selected.id).map(({ name }) => colourNameKey(name))}
+                    onChange={(name) => edit({ name })} />
+                <ColourInput label="Day alternative colour" value={selected.colour} onChange={(colour) => edit({ colour })} />
+                <ColourInput label="Night alternative colour" value={selected.nightColour} onChange={(nightColour) => edit({ nightColour })} />
                 <button type="button" className="add-element preset-delete" onClick={() => {
                     onChange(choices.filter((_, index) => String(index) !== selected.id));
                     setExpandedId(undefined);
-                }} data-tooltip="Use the original design colours here when this scheme is selected.">Use original colours</button>
+                }}>Remove colour alternative</button>
             </>}
         </PresetList>
     </div>;
@@ -87,7 +72,7 @@ function WatchColourName({ name, unavailable, onChange }: {
     const cancelled = useRef(false);
     const errorId = useId();
     return <>
-        <label className="font-choice">Scheme name
+        <label className="font-choice">Alternative name
             <input type="text" value={draft ?? name} aria-invalid={!!error || undefined}
                 aria-describedby={error ? errorId : undefined}
                 onChange={(event) => { setDraft(event.currentTarget.value); setError(undefined); }}
@@ -97,7 +82,7 @@ function WatchColourName({ name, unavailable, onChange }: {
                         return;
                     }
                     const next = event.currentTarget.value.trim();
-                    const key = watchColourSchemeKey(next);
+                    const key = colourNameKey(next);
                     if (!next || [...next].length > WATCH_COLOUR_NAME_LIMIT || /[\p{Cc}\p{Cs}]/u.test(next)) {
                         setError(`Enter a name from 1 to ${WATCH_COLOUR_NAME_LIMIT} characters.`);
                         return;
@@ -127,7 +112,7 @@ function WatchColourName({ name, unavailable, onChange }: {
 
 type WatchOptions = NonNullable<SceneElement["watchOptions"]>;
 
-export function WatchOptionsPanel({ element, schemes, onRenameScheme, onChange }: SchemeAssignments & {
+function WatchLayerOptions({ element, onChange }: {
     element: SceneElement;
     onChange: (options: WatchOptions | undefined) => void;
 }) {
@@ -136,7 +121,7 @@ export function WatchOptionsPanel({ element, schemes, onRenameScheme, onChange }
     const alternatives = dataChoices.filter(({ source }) => source !== element.source && !sources.includes(source));
     function update(changes: WatchOptions) {
         const next = { ...options, ...changes };
-        onChange(next.seconds || next.data?.length || next.colours?.length ? next : undefined);
+        onChange(next.seconds || next.data?.length || next.colours !== undefined ? next : undefined);
     }
     return <div className="watch-options">
         {canToggleWatchSeconds(element.source) && <label className="guide-toggle">
@@ -172,8 +157,72 @@ export function WatchOptionsPanel({ element, schemes, onRenameScheme, onChange }
                 </li>)}
             </ul>}
         </div>}
-        <WatchColourChoices kind="layer" choices={options?.colours} schemes={schemes} onRenameScheme={onRenameScheme}
-            original={{ colour: element.colour, nightColour: element.nightColour }}
-            onChange={(colours) => update({ colours: colours.length ? colours : undefined })} />
     </div>;
+}
+
+export function WatchSettingsPanel({ scene, onSceneChange }: {
+    scene: Scene;
+    onSceneChange: (update: SetStateAction<Scene>) => void;
+}) {
+    const [styleId, setStyleId] = useState<string>();
+    const [layerId, setLayerId] = useState("");
+    const styles = scene.colourPresets ?? [];
+    const style = styles.find(({ id }) => id === styleId);
+    const layers = scene.elements.filter(({ source }) => canToggleWatchSeconds(source) || dataNames.has(source));
+    const layer = layers.find(({ id }) => id === layerId);
+    const styleLinked = style && scene.elements.some((element) =>
+        element.colourPresetId === style.id || element.nightColourPresetId === style.id ||
+        element.zoneColourPresetIds?.includes(style.id) || element.nightZoneColourPresetIds?.includes(style.id));
+    return <>
+        <SettingsGroup title="Colour styles">
+            {styles.length ? <PresetList label="On-watch colour styles" presets={styles} expandedId={style?.id} onToggle={setStyleId}
+                preview={(preset) => <ColourSwatches colour={preset.colour} nightColour={preset.nightColour ?? preset.colour} />}>
+                {style && <>
+                    <WatchColourChoices key={style.id} label={`${style.name} alternatives`} choices={style.watchColours}
+                        original={{ colour: style.colour, nightColour: style.nightColour ?? style.colour }}
+                        onChange={(choices) => onSceneChange((current) => ({
+                            ...current,
+                            colourPresets: current.colourPresets?.map((preset) => {
+                                if (preset.id !== style.id) return preset;
+                                const next = { ...preset };
+                                if (choices.length) next.watchColours = choices;
+                                else delete next.watchColours;
+                                return next;
+                            }),
+                        }))} />
+                    {!!style.watchColours?.length && !styleLinked && <p className="typography-status">Link this style to a layer or chart band to change it on the watch.</p>}
+                </>}
+            </PresetList> : <p className="typography-status">Create a colour preset in Styles to add on-watch alternatives.</p>}
+        </SettingsGroup>
+        <SettingsGroup title="Background">
+            <WatchColourChoices label="Background alternatives" choices={scene.watchBackgrounds}
+                original={{ colour: scene.background, nightColour: scene.nightBackground ?? 0 }}
+                onChange={(choices) => onSceneChange((current) => {
+                    const next = { ...current };
+                    if (choices.length) next.watchBackgrounds = choices;
+                    else delete next.watchBackgrounds;
+                    return next;
+                })} />
+        </SettingsGroup>
+        {!!layers.length && <SettingsGroup title="Seconds and data">
+            <div className="watch-options">
+                <label className="font-choice">Layer
+                    <select value={layer?.id ?? ""} onChange={(event) => setLayerId(event.currentTarget.value)}>
+                        <option value="" disabled>Choose a layer…</option>
+                        {layers.map(({ id }) => <option key={id} value={id}>{elementName(scene, id)}</option>)}
+                    </select>
+                </label>
+                {layer && <WatchLayerOptions key={layer.id} element={layer} onChange={(options) => onSceneChange((current) => ({
+                    ...current,
+                    elements: current.elements.map((element) => {
+                        if (element.id !== layer.id) return element;
+                        const next = { ...element };
+                        if (options) next.watchOptions = options;
+                        else delete next.watchOptions;
+                        return next;
+                    }),
+                }))} />}
+            </div>
+        </SettingsGroup>}
+    </>;
 }

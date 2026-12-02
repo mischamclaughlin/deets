@@ -4,7 +4,7 @@ import type { ColourPreset, Scene } from "../../shared/scene.ts";
 import { ColourInput } from "./ColourInput.tsx";
 import { PresetList } from "./PresetList.tsx";
 import { WorkspaceIcon } from "./WorkspaceIcon.tsx";
-import { newColourPreset } from "./colour-presets.ts";
+import { colourPresetDraft, newColourPreset } from "./colour-presets.ts";
 
 import type { ColourPresetChanges } from "./useStylePresetChanges.ts";
 
@@ -14,8 +14,9 @@ export function ColourPresetsPanel({ scene, elementId, changes }: {
     changes: ColourPresetChanges;
 }) {
     const { pending, error, update } = changes;
-    const savedKey = JSON.stringify(scene.colourPresets ?? []);
-    const presets = pending?.kind === "edit" ? pending.presets : scene.colourPresets ?? [];
+    const saved = colourPresetDraft(scene.colourPresets);
+    const savedKey = JSON.stringify(saved);
+    const presets = pending?.kind === "edit" ? pending.presets : saved;
     const [selectedId, setSelectedId] = usePresetSelection(elementId, elementPresetIds(scene, elementId).colour);
     const selected = presets.find((preset) => preset.id === selectedId);
     const applying = pending?.kind === "apply";

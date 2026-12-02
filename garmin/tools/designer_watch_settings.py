@@ -4,6 +4,7 @@ from collections import Counter
 
 from designer_activity import ACTIVITY_GROUPS, ICON_MASKS
 from designer_charts import device_colour
+from designer_colours import zone_colours
 from designer_export_icons import icon_signature
 
 
@@ -21,45 +22,56 @@ def alternative_elements(scene):
     return alternatives
 
 
-def colour_scheme_control(scene, catalogue):
-    """Align each configured colour to the same named on-watch scheme."""
-    names = {}
-    fields = []
+def colour_controls(scene, catalogue):
+    """Link each watch choice to the style's existing native colour fields."""
+    controls = []
+    backgrounds = scene.get("watchBackgrounds", [])
+    if backgrounds:
+        controls.append(("Background", ["Original", *[choice["name"] for choice in backgrounds]], [
+            ("_watchDayBackground", [scene["background"], *[choice["colour"] for choice in backgrounds]]),
+            ("_watchNightBackground", [scene.get("nightBackground", 0), *[choice["nightColour"] for choice in backgrounds]]),
+        ]))
 
-    def add_fields(day_field, night_field, original, choices, quantise):
-        if not choices:
-            return
-        for choice in choices:
-            names.setdefault(choice["name"].lower(), choice["name"])
-        for field, channel in ((day_field, "colour"), (night_field, "nightColour")):
-            overrides = {choice["name"].lower(): quantise(choice[channel]) for choice in choices}
-            fields.append((field, quantise(original[channel]), overrides))
+    options = {preset["id"]: preset["watchColours"] for preset in scene.get("colourPresets", [])
+               if preset.get("watchColours")}
+    fields = {identity: [] for identity in options}
 
     def unchanged(colour):
         return colour
 
-    add_fields("_watchDayBackground", "_watchNightBackground",
-               {"colour": scene["background"], "nightColour": scene.get("nightBackground", 0)},
-               scene.get("watchBackgrounds", []), unchanged)
+    def add_field(identity, field, original, colour_key, quantise=unchanged):
+        if identity in options:
+            values = [quantise(original), *[quantise(choice[colour_key]) for choice in options[identity]]]
+            fields[identity].append((field, values))
+
     for index, element in enumerate(scene["elements"]):
         row = f"_elements[{index}]"
         kind = catalogue[element["source"]]["kind"]
-        add_fields(f"{row}[6]", f"{row}[7]", element, element.get("watchOptions", {}).get("colours", []),
-                   device_colour if kind in {"text", "fill"} else unchanged)
+        quantise = device_colour if kind in {"text", "fill"} else unchanged
+        for night, colour_key, field in ((False, "colour", 6), (True, "nightColour", 7)):
+            link_key = "nightColourPresetId" if night else "colourPresetId"
+            identity = element.get(link_key)
+            if kind == "zones":
+                band_key = "nightZoneColourPresetIds" if night else "zoneColourPresetIds"
+                links = element.get(band_key, [identity] * 5)
+                palette_field = 24 if night else 23
+                for band, (link, original) in enumerate(zip(links, zone_colours(element, night=night))):
+                    add_field(link, (f"{row}[{palette_field}]", band), original, colour_key)
+            else:
+                add_field(identity, f"{row}[{field}]", element[colour_key], colour_key, quantise)
 
-    if not names:
-        return None
-    return ("Colour scheme", ["Original", *names.values()], [
-        (field, [original, *[overrides.get(key, original) for key in names]])
-        for field, original, overrides in fields
-    ])
+    for preset in scene.get("colourPresets", []):
+        identity = preset["id"]
+        if fields.get(identity):
+            labels = ["Original", *[choice["name"] for choice in options[identity]]]
+            controls.append((f"{preset['name']} style", labels, fields[identity]))
+    return controls
 
 
 def watch_controls(scene, catalogue, alternatives, icon_fonts):
     """Each menu choice supplies independent replacements for its affected fields."""
     elements = scene["elements"]
-    scheme_control = colour_scheme_control(scene, catalogue)
-    controls = [scheme_control] if scheme_control else []
+    controls = colour_controls(scene, catalogue)
 
     labels = [element.get("icon", {}).get("name", catalogue[element["source"]]["label"]) for element in elements]
     duplicates = Counter(labels)
@@ -108,9 +120,18 @@ def watch_settings_cost(controls):
 
 def watch_refresh_source(controls, mc):
     lines = []
+    palettes = {}
     for index, (_, labels, fields) in enumerate(controls):
         lines.append(f"        selection = DesignerWatchSettings.selection({index}, {len(labels)});")
-        lines.extend(f"        {field} = {mc(values)}[selection];" for field, values in fields)
+        for field, values in fields:
+            if isinstance(field, tuple):
+                row, band = field
+                if row not in palettes:
+                    local = f"palette{len(palettes)}"
+                    palettes[row] = local
+                    lines.append(f"        var {local} = {row} as Array<Number>;")
+                field = f"{palettes[row]}[{band}]"
+            lines.append(f"        {field} = {mc(values)}[selection];")
     return """    private function refreshWatchSettings() as Void {
         if (_watchSettingsRevision == DesignerWatchSettings.revision) { return; }
         _watchSettingsRevision = DesignerWatchSettings.revision;

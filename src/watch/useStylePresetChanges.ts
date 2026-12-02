@@ -3,6 +3,7 @@ import type { ColourPreset, Scene, TextPreset, WatchMapping } from "../../shared
 import { setColourPresets, setElementsColourPreset, setTextPresets } from "./api.ts";
 import type { DesignDocument } from "./design-file.ts";
 import { defaultTextPresetId, textPresets } from "./text-presets.ts";
+import { colourPresetDraft } from "./colour-presets.ts";
 
 interface TextDraft { presets: TextPreset[]; defaultPresetId: string | null }
 export type ColourChange =
@@ -21,8 +22,9 @@ function validateText(scene: Scene, change: TextChange, signal?: AbortSignal) {
 
 function validateColour(scene: Scene, change: ColourChange, signal?: AbortSignal) {
     if (change.kind === "apply") return setElementsColourPreset(scene, change.elementIds, "both", change.presetId, signal);
-    if (change.base !== JSON.stringify(scene.colourPresets ?? [])) throw new Error("Colour presets changed. Try that edit again.");
-    return setColourPresets(scene, change.presets, signal);
+    if (change.base !== JSON.stringify(colourPresetDraft(scene.colourPresets))) throw new Error("Colour presets changed. Try that edit again.");
+    const alternatives = new Map(scene.colourPresets?.map(({ id, watchColours }) => [id, watchColours]));
+    return setColourPresets(scene, change.presets.map((preset) => ({ ...preset, watchColours: alternatives.get(preset.id) })), signal);
 }
 
 interface PresetChangeState<T> {

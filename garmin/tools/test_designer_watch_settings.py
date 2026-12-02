@@ -6,7 +6,9 @@ import shutil
 import tempfile
 import unittest
 
+from designer_actions import set_colour_presets, set_elements_colour_preset
 from designer_activity import add_activity
+from designer_charts import device_colour
 from designer_export import prepare_scene_project
 from designer_model import ROOT, font_pack, validate_scene
 
@@ -38,12 +40,16 @@ class WatchSettingsExportTests(unittest.TestCase):
         scene = self.scene()
         colour = {"name": "Amber", "colour": 0xE5A327, "nightColour": 0x914E03}
         scene["watchBackgrounds"] = [colour]
-        scene["elements"][0]["watchOptions"] = {"data": ["temperature", "heartRate"], "colours": [colour]}
+        scene["elements"][0]["watchOptions"] = {"data": ["temperature", "heartRate"]}
+        scene = set_colour_presets(scene, [{"id": "ink", "name": "Ink", "colour": 0xFFFFFF,
+                                            "watchColours": [colour]}])
+        scene = set_elements_colour_preset(scene, [scene["elements"][0]["id"]], "both", "ink")
         scene["elements"][3]["watchOptions"] = {"seconds": True}
         scene["elements"][4]["watchOptions"] = {"seconds": True}
         generated = self.generated(scene)
         settings = generated["DesignerWatchSettings.mc"]
-        self.assertIn('["Colour scheme", ["Original", "Amber"]]', settings)
+        self.assertIn('["Background", ["Original", "Amber"]]', settings)
+        self.assertIn('["Ink style", ["Original", "Amber"]]', settings)
         self.assertIn('["Daily steps data", ["Daily steps", "Temperature", "Heart rate"]]', settings)
         self.assertIn('["Time with seconds", ["Original", "Hide seconds"]]', settings)
         self.assertIn('["Seconds", ["Original", "Hide seconds"]]', settings)
@@ -62,26 +68,56 @@ class WatchSettingsExportTests(unittest.TestCase):
         self.assertIn("_slotTypes = [2, 18, 38];", generated["EpixCanvasComplications.mc"])
         self.assertIn("_widgetTypes = [2];", generated["EpixCanvasComplications.mc"])
 
-    def test_colour_scheme_applies_all_matching_pairs_and_restores_unassigned_colours(self):
-        from designer_charts import device_colour
-        scene = self.scene()
+    def test_colour_styles_have_independent_choices_and_change_linked_channels_only(self):
+        scene = add_activity(self.scene(), "heartRate", {"value": False, "icon": False, "graph": True})
         amber = {"name": "Amber", "colour": 0xE5A327, "nightColour": 0x914E03}
         blue = {"name": "Blue", "colour": 0xA2D3FC, "nightColour": 0x0A37E7}
-        scene["watchBackgrounds"] = [amber]
+        scene = set_colour_presets(scene, [
+            {"id": "ink", "name": "Ink", "colour": 0xAAAAAA, "nightColour": 0xBBBBBB, "watchColours": [amber]},
+            {"id": "accent", "name": "Accent", "colour": 0xCCCCCC, "nightColour": 0xDDDDDD, "watchColours": [blue]},
+            {"id": "unused", "name": "Unused", "colour": 0, "watchColours": [blue]},
+        ])
         layer, icon = scene["elements"][:2]
-        layer["watchOptions"] = {"colours": [blue, {**amber, "name": "amber"}]}
-        icon["watchOptions"] = {"colours": [blue]}
+        chart = scene["elements"][5]
+        scene = set_elements_colour_preset(scene, [layer["id"], icon["id"]], "day", "ink")
+        scene = set_elements_colour_preset(scene, [layer["id"]], "night", "accent")
+        scene = set_elements_colour_preset(scene, [chart["id"]], "day:zone:1", "accent")
+        scene["watchBackgrounds"] = [blue]
+        scene["elements"][0]["watchOptions"] = {"colours": [{**amber, "name": "Old scheme"}]}
+
         generated = self.generated(scene)
         settings = generated["DesignerWatchSettings.mc"]
-        self.assertIn('["Colour scheme", ["Original", "Amber", "Blue"]]', settings)
-        self.assertEqual(settings.count('"Colour scheme"'), 1)
-        self.assertNotIn('"Daily steps colour"', settings)
-        self.assertNotIn('["Background",', settings)
+        self.assertIn('["Background", ["Original", "Blue"]]', settings)
+        self.assertIn('["Ink style", ["Original", "Amber"]]', settings)
+        self.assertIn('["Accent style", ["Original", "Blue"]]', settings)
+        self.assertNotIn('"Unused style"', settings)
+        self.assertNotIn('"Old scheme"', settings)
+        self.assertNotIn('"Colour scheme"', settings)
         view = generated["DesignerView.mc"]
-        self.assertIn("_watchDayBackground = [1056825, 15049511, 1056825][selection]", view)
-        self.assertIn("_watchNightBackground = [0, 9522691, 0][selection]", view)
-        self.assertIn(f"_elements[0][6] = {[device_colour(colour) for colour in (layer['colour'], amber['colour'], blue['colour'])]}[selection]", view)
-        self.assertIn(f"_elements[1][7] = {[icon['nightColour'], icon['nightColour'], blue['nightColour']]}[selection]", view)
+        ink = [device_colour(0xAAAAAA), device_colour(amber["colour"])]
+        accent = [device_colour(0xDDDDDD), device_colour(blue["nightColour"])]
+        self.assertIn(f"_elements[0][6] = {ink}[selection]", view)
+        self.assertIn(f"_elements[0][7] = {accent}[selection]", view)
+        self.assertIn(f"_elements[1][6] = {[0xAAAAAA, amber['colour']]}[selection]", view)
+        self.assertNotIn("_elements[1][7] =", view)
+        self.assertIn("var palette0 = _elements[5][23] as Array<Number>;", view)
+        self.assertIn(f"palette0[1] = {[0xCCCCCC, blue['colour']]}[selection]", view)
+        self.assertNotIn("palette0[0] =", view)
+
+    def test_named_style_choices_survive_renaming_by_id_and_are_validated(self):
+        colour = {"name": "Amber", "colour": 0xE5A327, "nightColour": 0x914E03}
+        palette = {"id": "ink", "name": "Ink", "colour": 0xFFFFFF, "watchColours": [colour]}
+        scene = self.scene()
+        scene = set_colour_presets(scene, [palette])
+        element_id = scene["elements"][0]["id"]
+        scene = set_elements_colour_preset(scene, [element_id], "both", "ink")
+        self.assertEqual(scene["colourPresets"][0]["watchColours"], [colour])
+        renamed = set_colour_presets(scene, [{**scene["colourPresets"][0], "name": "New ink"}])
+        self.assertEqual(renamed["elements"][0]["colourPresetId"], "ink")
+        settings = self.generated(renamed)["DesignerWatchSettings.mc"]
+        self.assertIn('["New ink style", ["Original", "Amber"]]', settings)
+        with self.assertRaisesRegex(ValueError, "unique name"):
+            set_colour_presets(scene, [{**palette, "watchColours": [colour, {**colour, "name": " AMBER "}]}])
 
     def test_alternate_value_keeps_the_designed_box_and_original_restores_hug(self):
         scene = self.scene()
