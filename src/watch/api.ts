@@ -1,9 +1,10 @@
 import { isInstalledFaceList, type NearbyWatch, type RememberedWatch, type WirelessEvent } from "../../shared/wireless-sync.ts";
 import type { PreviewScenario } from "./preview-scenario.ts";
-import type { ActivityAddOptions, ActivitySource, ClockSource, DateSource, ColourChannel, ColourPreset, ColourPresetChannel, DividerSymbol, Device, Scene, TextDefaults, TextPreset, Typography, WatchMapping } from "../../shared/scene.ts";
+import type { ActivityAddOptions, ClockSource, DateSource, ColourChannel, ColourPreset, ColourPresetChannel, CustomIcon, DividerSymbol, Device, Scene, TextDefaults, TextPreset, Typography, WatchMapping } from "../../shared/scene.ts";
 import type { EditorLayout } from "./editor-layout.ts";
 import type { DesignDocument } from "./design-file.ts";
 import type { GridSettings } from "./grid.ts";
+import type { LibrarySource } from "./library-catalogue.ts";
 import { preparedMapping, rememberMapping } from "./mapping-cache.ts";
 
 export class UploadedFontUnavailable extends Error {
@@ -237,8 +238,14 @@ export const convertWatchDevice = (scene: Scene, device: Device, signal?: AbortS
 export const fitElementBox = (scene: Scene, elementId: string, signal?: AbortSignal) =>
     post<WatchMapping>("fit-box", { scene, elementId }, signal);
 
-export const addElement = (scene: Scene, source: ActivitySource | ClockSource | DateSource | "divider" | "battery" | "alarms" | "label", signal?: AbortSignal, options?: ActivityAddOptions) =>
+export const addElement = (scene: Scene, source: LibrarySource, signal?: AbortSignal, options?: ActivityAddOptions) =>
     post<WatchMapping>("add", { scene, source, ...(options ? { options } : {}) }, signal);
+
+export const addSwapElement = (scene: Scene, anchorId: string, source: LibrarySource | "areaFill", signal?: AbortSignal) =>
+    post<WatchMapping>("add-swap", { scene, anchorId, source }, signal);
+
+export const addSwapIcon = (scene: Scene, anchorId: string, icon: CustomIcon, signal?: AbortSignal) =>
+    post<WatchMapping>("add-swap", { scene, anchorId, icon }, signal);
 
 export const setActivityGraph = (scene: Scene, elementId: string, enabled: boolean, signal?: AbortSignal) =>
     post<WatchMapping>("activity-graph", { scene, elementId, enabled }, signal);

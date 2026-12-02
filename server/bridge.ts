@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
-export type Operation = "device" | "label-text" | "activity-graph" | "layout" | "export" | "wireless-export" | "health" | "refresh-fonts" | "fit-box" | "typography" | "date" | "clock" | "add" | "watch-font" | "inherit-font" | "divider" | "seconds-size" | "text-defaults" | "apply-text-defaults" | "copy-element" | "delete-element" | "text-presets" | "apply-text-preset" | "colour-presets" | "element-colour" | "element-colour-preset";
+export type Operation = "device" | "label-text" | "activity-graph" | "layout" | "export" | "wireless-export" | "health" | "refresh-fonts" | "fit-box" | "typography" | "date" | "clock" | "add" | "add-swap" | "watch-font" | "inherit-font" | "divider" | "seconds-size" | "text-defaults" | "apply-text-defaults" | "copy-element" | "delete-element" | "text-presets" | "apply-text-preset" | "colour-presets" | "element-colour" | "element-colour-preset";
 export class GarminError extends Error {}
 export class BridgeBusyError extends GarminError {}
 export class UploadedFontUnavailable extends GarminError {

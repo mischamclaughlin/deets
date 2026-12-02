@@ -346,11 +346,12 @@ chart bands. Choose **Original** to restore the style’s design colours.
 **Background** has its own alternatives. A style needs at least one linked
 colour to appear in the exported face’s settings.
 
-Under **Element swap**, choose any layer. Add another authored layer as a
-replacement, or enable **Allow hiding on the watch**. An authored replacement
-appears at its own designed position and size when selected. The editor’s
-default preview and the new export show the original layer. A layer can belong
-to one swap at a time.
+Under **Element swap**, choose any layer. Add a replacement from the Library,
+use an existing layer, or import a PNG or SVG icon directly. A new replacement
+is editable in Layers and appears only when selected on the watch. The editor’s
+default preview and the new export show the original layer. Enable **Allow
+hiding on the watch** to offer Hide as a choice. A layer can belong to one swap
+at a time.
 
 Selecting a linked icon opens the same options as its data layer. The reading
 and icon change together. A data or graph alternative keeps its existing box.

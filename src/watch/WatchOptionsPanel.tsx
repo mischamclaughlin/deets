@@ -1,8 +1,10 @@
-import { useId, useRef, useState, type SetStateAction } from "react";
+import { useId, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
 import {
     WATCH_COLOUR_NAME_LIMIT, WATCH_OPTION_LIMIT, canToggleWatchSeconds,
-    isDataTextSource, watchGraphMinimums, type Scene, type SceneElement, type WatchColourChoice,
+    isDataTextSource, watchGraphMinimums, type Scene, type SceneElement, type WatchColourChoice, type WatchMapping,
 } from "../../shared/scene.ts";
+import { addSwapElement, addSwapIcon } from "./api.ts";
+import { importIcon } from "./import-icon.ts";
 import { ColourInput } from "./ColourInput.tsx";
 import { activityParts, libraryCategories, libraryEntries, type LibraryEntry, type LibrarySource } from "./library-catalogue.ts";
 import { PresetList } from "./PresetList.tsx";
@@ -158,33 +160,103 @@ function swapLayer(scene: Scene, element: SceneElement) {
     return value && activityParts[value.source as LibrarySource]?.icon === element.source ? value : element;
 }
 
-function WatchElementChoices({ scene, element, swaps = [], onChange }: {
+interface SceneUpdates {
     scene: Scene;
+    getSnapshot: () => { document: { scene: Scene }; revision: number };
+    onSceneChange: (update: SetStateAction<Scene>) => void;
+}
+
+function WatchElementChoices({ scene, getSnapshot, onSceneChange, element, swaps = [], onChange }: SceneUpdates & {
     element: SceneElement;
     swaps?: readonly string[];
     onChange: (sources: string[] | undefined) => void;
 }) {
+    const request = useRef<AbortController>(null);
+    const fileInput = useRef<HTMLInputElement>(null);
+    const [adding, setAdding] = useState(false);
+    const [error, setError] = useState<string>();
     const assigned = new Set(scene.elements.flatMap(({ watchOptions }) => watchOptions?.swaps ?? []));
     const available = scene.elements.filter((candidate) => candidate.id !== element.id && !assigned.has(candidate.id) &&
         !candidate.watchOptions?.hide && !candidate.watchOptions?.swaps?.length && swapLayer(scene, candidate) === candidate);
-    return <div className="watch-option-swaps">
-        <label className="font-choice">Replacement elements
-            <select value="" disabled={swaps.length >= WATCH_OPTION_LIMIT || !available.length}
+    const replacementsFull = swaps.length >= WATCH_OPTION_LIMIT;
+    const cannotAdd = adding || replacementsFull || scene.elements.length >= 40;
+    useLayoutEffect(() => () => {
+        request.current?.abort();
+        request.current = null;
+    }, []);
+
+    async function addReplacement(load: (base: Scene, signal: AbortSignal) => Promise<WatchMapping>) {
+        if (request.current || cannotAdd) return;
+        const snapshot = getSnapshot();
+        if (snapshot.document.scene !== scene) return;
+        const controller = new AbortController();
+        request.current = controller;
+        setAdding(true);
+        setError(undefined);
+        try {
+            const mapped = await load(scene, controller.signal);
+            if (controller.signal.aborted) return;
+            const current = getSnapshot();
+            if (current.revision !== snapshot.revision || current.document.scene !== scene)
+                throw new Error("Your design changed while adding the replacement. Choose the element again.");
+            onSceneChange((currentScene) => currentScene === scene ? mapped.scene : currentScene);
+        } catch (failure) {
+            if (!controller.signal.aborted)
+                setError(failure instanceof Error ? failure.message : "The replacement could not be added. Try again.");
+        } finally {
+            if (request.current === controller) {
+                request.current = null;
+                setAdding(false);
+            }
+        }
+    }
+
+    return <div className="watch-option-swaps" aria-busy={adding}>
+        <label className="font-choice">From this design
+            <select className="watch-swap-existing" value="" disabled={adding || replacementsFull || !available.length}
                 data-tooltip="A replacement appears in its designed position when selected. Linked activity icons follow their readings."
                 onChange={(event) => {
                     const id = event.currentTarget.value;
                     if (id) onChange([...swaps, id]);
                 }}>
-                <option value="" disabled>Add replacement element…</option>
+                <option value="" disabled>Choose a layer…</option>
                 {available.map(({ id }) => <option key={id} value={id}>{elementName(scene, id)}</option>)}
             </select>
         </label>
+        <label className="font-choice">From Library
+            <select className="watch-swap-library" value="" disabled={cannotAdd}
+                data-tooltip="Add an element to this design as a replacement. It appears on the watch when selected."
+                onChange={(event) => {
+                    const selected = event.currentTarget.value;
+                    const source = selected === "areaFill" ? selected : libraryEntries.find((entry) => entry.source === selected)?.source;
+                    if (source) void addReplacement((base, signal) => addSwapElement(base, element.id, source, signal));
+                }}>
+                <option value="" disabled>Choose a Library element…</option>
+                {libraryCategories.map((category) =>
+                    <optgroup key={category.id} label={category.label}>
+                        {libraryEntries.filter((entry) => entry.category === category.id).map(({ source, label }) =>
+                            <option key={source} value={source}>{label}</option>)}
+                    </optgroup>)}
+                <option value="areaFill">Area fill</option>
+            </select>
+        </label>
+        <input ref={fileInput} type="file" accept=".png,.svg,image/png,image/svg+xml" hidden aria-label="Choose replacement icon file"
+            onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) void addReplacement(async (base, signal) => addSwapIcon(base, element.id, await importIcon(file, signal), signal));
+            }} />
+        <button type="button" className="add-element" disabled={cannotAdd}
+            data-tooltip="Choose a local PNG or SVG icon to use as a replacement."
+            onClick={() => fileInput.current?.click()}>Import replacement icon</button>
+        {adding && <p className="typography-status" role="status">Adding replacement…</p>}
+        {error && <p className="typography-status" role="alert">{error}</p>}
         {!!swaps.length && <ul className="watch-option-list" aria-label="Replacement elements">
             {swaps.map((id) => {
                 const name = elementName(scene, id);
                 return <li key={id}>
                     <span>{name}</span>
-                    <button type="button" className="element-action-danger" aria-label={`Remove ${name} replacement`}
+                    <button type="button" className="element-action-danger" aria-label={`Remove ${name} replacement`} disabled={adding}
                         onClick={() => {
                             const remaining = swaps.filter((item) => item !== id);
                             onChange(remaining.length ? remaining : undefined);
@@ -197,8 +269,7 @@ function WatchElementChoices({ scene, element, swaps = [], onChange }: {
 
 type WatchOptions = NonNullable<SceneElement["watchOptions"]>;
 
-function WatchLayerOptions({ scene, element, onChange }: {
-    scene: Scene;
+function WatchLayerOptions({ scene, getSnapshot, onSceneChange, element, onChange }: SceneUpdates & {
     element: SceneElement;
     onChange: (options: WatchOptions | undefined) => void;
 }) {
@@ -228,15 +299,12 @@ function WatchLayerOptions({ scene, element, onChange }: {
                     onChange={(event) => update({ hide: event.currentTarget.checked ? true : undefined })} />
                 Allow hiding on the watch
             </label>
-            <WatchElementChoices scene={scene} element={element} swaps={options?.swaps} onChange={(swaps) => update({ swaps })} />
+            <WatchElementChoices scene={scene} getSnapshot={getSnapshot} onSceneChange={onSceneChange} element={element} swaps={options?.swaps} onChange={(swaps) => update({ swaps })} />
         </>}
     </div>;
 }
 
-export function WatchSettingsPanel({ scene, onSceneChange }: {
-    scene: Scene;
-    onSceneChange: (update: SetStateAction<Scene>) => void;
-}) {
+export function WatchSettingsPanel({ scene, getSnapshot, onSceneChange }: SceneUpdates) {
     const [styleId, setStyleId] = useState<string>();
     const [layerId, setLayerId] = useState("");
     const styles = scene.colourPresets ?? [];
@@ -286,7 +354,8 @@ export function WatchSettingsPanel({ scene, onSceneChange }: {
                     </select>
                 </label>
                 {layer && selectedLayer?.id !== layer.id && <p className="typography-status">Shares on-watch options with {elementName(scene, layer.id)}.</p>}
-                {layer && <WatchLayerOptions key={layer.id} scene={scene} element={layer} onChange={(options) => onSceneChange((current) => ({
+                {layer && <WatchLayerOptions key={selectedLayer?.id} scene={scene} getSnapshot={getSnapshot} onSceneChange={onSceneChange}
+                    element={layer} onChange={(options) => onSceneChange((current) => ({
                     ...current,
                     elements: current.elements.map((element) => {
                         if (element.id !== layer.id) return element;

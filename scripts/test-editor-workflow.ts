@@ -646,7 +646,7 @@ try {
 
         assert.equal(await evaluate(`Array.from(${query(watchSettings)}.querySelectorAll('summary')).some(item => item.textContent === 'Element swap')`), true);
         await chooseOption(layerPicker, layerName('label'));
-        const replacementPicker = watchSettings + ' .watch-option-swaps select';
+        const replacementPicker = watchSettings + ' .watch-swap-existing';
         await chooseOption(replacementPicker, layerName('time'));
         await click(watchSettings + ' .watch-option-hide input');
         const withElementSwap = await backup();
@@ -659,6 +659,38 @@ try {
         assert.deepEqual((await backup()).scene.elements.find(element => element.source === 'label')?.watchOptions, { swaps: [id('time')] });
         await click(label('Redo'));
         assert.deepEqual(await backup(), withElementSwap);
+
+        await chooseOption(layerPicker, layerName('label'));
+        const libraryReplacement = watchSettings + ' .watch-swap-library';
+        assert.ok(withElementSwap.scene.elements.every(element => element.source !== 'battery'));
+        await chooseOption(libraryReplacement, 'Battery');
+        await waitFor(query(watchSettings + ' ' + label('Remove Battery 1 replacement')));
+        const withLibraryReplacement = await backup();
+        const battery = withLibraryReplacement.scene.elements.find(element => element.source === 'battery');
+        assert.ok(battery);
+        assert.deepEqual(withLibraryReplacement.scene.elements.find(element => element.source === 'label')?.watchOptions?.swaps, [id('time'), battery.id]);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), withElementSwap);
+        await click(label('Redo'));
+        assert.deepEqual(await backup(), withLibraryReplacement);
+
+        await chooseOption(layerPicker, layerName('label'));
+        const replacementIconInput = query(watchSettings + ' input[aria-label="Choose replacement icon file"]');
+        await evaluate(`(() => {
+            const input = ${replacementIconInput};
+            const transfer = new DataTransfer();
+            const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2"/></svg>';
+            transfer.items.add(new File([svg], 'Trail icon.svg', { type: 'image/svg+xml' }));
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        })()`);
+        await waitFor(query(watchSettings + ' ' + label('Remove Trail icon replacement')));
+        const withImportedReplacement = await backup();
+        const importedIcon = withImportedReplacement.scene.elements.find(element => element.source === 'customIcon');
+        assert.ok(importedIcon);
+        assert.deepEqual(importedIcon.icon, { name: 'Trail icon', width: 2, height: 2, bits: 'f0' });
+        assert.deepEqual(withImportedReplacement.scene.elements.find(element => element.source === 'label')?.watchOptions?.swaps,
+            [id('time'), battery.id, importedIcon.id]);
 
         const watchStyles = watchSettings + ' .preset-list[aria-label="On-watch colour styles"]';
         const styleChoices = watchStyles + ' .watch-option-colours';
@@ -707,7 +739,7 @@ try {
         await importFile('Watch settings.deets.json', Buffer.from(serialiseDesign(renamedStyle)));
         assert.deepEqual(await backup(), renamedStyle);
         await chooseView('document', 'all');
-        console.log('Verified Element swap and Hide, shared icon and data settings, graph choices, independent colours, Undo and editable re-import.');
+        console.log('Verified Element swap from the design, Library and SVG, linked data, graph choices, colours, Undo and editable re-import.');
 
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
         await waitFor("!document.querySelector('.file-action-notice')");

@@ -276,31 +276,17 @@ def dispatch(request):
             raise ValueError("Choose a scene and target watch.")
         return layout({"scene": convert_device(payload["scene"], payload["device"])})
     if operation == "add":
-        from designer_typography import (add_time, add_divider, add_date, add_data_text,
-                                         set_clock_source, set_date_source, CLOCK_SOURCES, DATE_SOURCES)
-        from designer_activity import ACTIVITY_SOURCES, ACTIVITY_GROUPS, add_activity
-        if set(payload) not in ({"scene", "source"}, {"scene", "source", "options"}) or not isinstance(payload["source"], str) or payload["source"] not in CLOCK_SOURCES | DATE_SOURCES | {"battery", "alarms", "label"} | ACTIVITY_SOURCES:
+        from designer_library import add_library_element
+        if set(payload) not in ({"scene", "source"}, {"scene", "source", "options"}):
             raise ValueError("Choose a scene and a supported element to add.")
-        source = payload["source"]
-        if "options" in payload:
-            if source not in ACTIVITY_GROUPS:
-                raise ValueError("Icon and graph options belong to an activity data value.")
-            return layout({"scene": add_activity(payload["scene"], source, payload["options"])})
-        if source in ACTIVITY_SOURCES:
-            edited = add_activity(payload["scene"], source)
-        elif source in {"battery", "alarms", "label"}:
-            edited = add_data_text(payload["scene"], source)
-        elif source == "divider":
-            edited = add_divider(payload["scene"])
-        elif source in DATE_SOURCES:
-            edited = add_date(payload["scene"])
-            if source != "numericDate":
-                edited = set_date_source(edited, edited["elements"][-1]["id"], source)
-        else:
-            edited = add_time(payload["scene"])
-            if source != "time":
-                edited = set_clock_source(edited, edited["elements"][-1]["id"], source)
-        return layout({"scene": edited})
+        options = {"options": payload["options"]} if "options" in payload else {}
+        return layout({"scene": add_library_element(payload["scene"], payload["source"], **options)})
+    if operation == "add-swap":
+        from designer_library import add_swap
+        if set(payload) not in ({"scene", "anchorId", "source"}, {"scene", "anchorId", "icon"}):
+            raise ValueError("Choose a layer and one replacement from the Library.")
+        return layout({"scene": add_swap(payload["scene"], payload["anchorId"],
+                                         **{key: payload[key] for key in ("source", "icon") if key in payload})})
     if operation == "label-text":
         from designer_typography import set_label_text
         if set(payload) != {"scene", "elementId", "text"}:

@@ -547,7 +547,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     <SidebarViewSection title="On-watch settings" showHeading={sidebarView === "all"} initiallyOpen={false}
                         hidden={sidebarView !== "all" && sidebarView !== "watch-settings"}>
                         <div id="sidebar-watch-settings">
-                            <WatchSettingsPanel scene={scene} onSceneChange={setScene} />
+                            <WatchSettingsPanel scene={scene} getSnapshot={getSnapshot} onSceneChange={setScene} />
                         </div>
                     </SidebarViewSection>
                 </div>
