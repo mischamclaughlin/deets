@@ -1,0 +1,20 @@
+.watch-options { display: grid; gap: 7px; }
+.watch-option-colours .preset-editor .font-choice + .colour-control,
+.watch-option-colours .colour-control + .colour-control { margin-top: 6px; }
+.watch-option-list {
+    list-style: none;
+    padding: 0;
+    margin: 5px 0 0;
+    border: 1px solid var(--border);
+    border-radius: var(--control-radius);
+}
+.watch-option-list li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    padding: 3px 6px;
+    min-height: var(--control-height);
+}
+.watch-option-list li + li { border-top: 1px solid var(--border); }
+.watch-option-list button { min-width: var(--control-height); }

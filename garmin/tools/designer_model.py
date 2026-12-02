@@ -236,7 +236,7 @@ def _integer(value, label, minimum, maximum):
 
 def validate_scene(payload):
     fields = {"version", "name", "device", "background", "elements"}
-    if not isinstance(payload, dict) or not fields <= set(payload) or set(payload) - fields - {"nightBackground", "edgeInset", "fontFamily", "textDefaults", "textPresets", "defaultTextPresetId", "colourPresets"}:
+    if not isinstance(payload, dict) or not fields <= set(payload) or set(payload) - fields - {"nightBackground", "edgeInset", "fontFamily", "textDefaults", "textPresets", "defaultTextPresetId", "colourPresets", "watchBackgrounds"}:
         raise ValueError("Expected a version-2 watch-face scene.")
     if type(payload["version"]) is not int or payload["version"] != 2:
         raise ValueError("This scene version is unsupported.")
@@ -262,13 +262,14 @@ def validate_scene(payload):
         from designer_typography import text_presets
         presets = text_presets(payload.get("textPresets"), payload.get("defaultTextPresetId"))
     from designer_colours import colour_presets, preset_colour
+    from designer_watch_options import colour_options, layer_options
     colours = colour_presets(payload.get("colourPresets", []))
     colour_registry = {preset["id"]: preset for preset in colours}
     pack = scene_font_pack(payload)
     elements, identifiers = [], set()
     required = {"id", "source", "font", "x", "y", "width", "align", "colour", "nightColour", "visible"}
     for original in payload["elements"]:
-        if not isinstance(original, dict) or not required <= set(original) or set(original) - required - {"height", "boxSizing", "text", "verticalAlign", "backgroundColour", "nightBackgroundColour", "colourPresetId", "nightColourPresetId", "zoneColours", "nightZoneColours", "zoneColourPresetIds", "nightZoneColourPresetIds", "textPresetId", "typography", "inheritFont", "dividerPosition", "dividerSymbol", "secondsSize", "ringTicksToCircumference", "ringTicksStretchToCircumference", "activityId", "moveTogether", "icon", "areaFill"}:
+        if not isinstance(original, dict) or not required <= set(original) or set(original) - required - {"height", "boxSizing", "text", "verticalAlign", "backgroundColour", "nightBackgroundColour", "colourPresetId", "nightColourPresetId", "zoneColours", "nightZoneColours", "zoneColourPresetIds", "nightZoneColourPresetIds", "textPresetId", "typography", "inheritFont", "dividerPosition", "dividerSymbol", "secondsSize", "ringTicksToCircumference", "ringTicksStretchToCircumference", "activityId", "moveTogether", "icon", "areaFill", "watchOptions"}:
             raise ValueError("An element has unsupported or missing fields.")
         identity = original["id"]
         if not isinstance(identity, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", identity) or identity in identifiers:
@@ -398,6 +399,8 @@ def validate_scene(payload):
         result = {"id": identity, "source": source, "font": font, "x": x, "y": y,
                   "width": width, "height": height, "align": original["align"], "colour": colour,
                   "nightColour": night_colour, "visible": original["visible"]}
+        if "watchOptions" in original:
+            result["watchOptions"] = layer_options(original["watchOptions"], source)
         if source == "customIcon":
             result["icon"] = icon
         if "areaFill" in original:
@@ -461,6 +464,8 @@ def validate_scene(payload):
              "background": background, "elements": elements}
     if "nightBackground" in payload:
         scene["nightBackground"] = _integer(payload["nightBackground"], "Night background colour", 0, 0xFFFFFF)
+    if "watchBackgrounds" in payload:
+        scene["watchBackgrounds"] = colour_options(payload["watchBackgrounds"])
     if edge_inset is not None:
         scene["edgeInset"] = edge_inset
     if "colourPresets" in payload:

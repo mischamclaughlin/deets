@@ -478,6 +478,11 @@ def set_clock_source(scene, element_id, source):
     if not target or target["source"] not in CLOCK_SOURCES - {"divider"}:
         raise ValueError("Select a time element; dividers are independent Library elements.")
     font = scene_font_pack(scene)["fonts"][target["font"]]
+    from designer_watch_options import SECONDS_SOURCES
+    if source not in SECONDS_SOURCES and "watchOptions" in target:
+        target["watchOptions"].pop("seconds", None)
+        if not target["watchOptions"]:
+            target.pop("watchOptions")
     return _fit_clock(scene, element_id, font, source=source)
 
 

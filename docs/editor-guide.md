@@ -337,6 +337,22 @@ Exports respect metric/imperial distance and elevation settings and Celsius or
 Fahrenheit; pressure is explicitly labelled hPa. Calendar and training-status
 text is bounded to fit supported native glyphs. No new app permissions are added.
 
+## Settings on the watch
+
+In the Inspector, open **On-watch settings** for the layer you want to customise.
+Seconds layers can offer Show and Hide. A layer with hours, minutes and seconds
+keeps showing hours and minutes when you hide seconds. For a data layer, add
+the alternate metrics you want available. Changing a reading on the watch keeps
+the edited type and box size and swaps any linked icon in its existing box.
+Linked graphs continue showing their original metric.
+
+Add named Day and Night colour choices for a layer, or open **On-watch background
+choices** under Canvas to add background choices. Each menu can hold up to eight
+alternatives. The exported face starts with the original design, and only controls
+you set up appear in the watch’s face settings. Open those settings from the
+watch’s own watch-face picker after installing the new export. Choices are saved
+on the watch for that exported face.
+
 ## Garmin export
 
 New Deets `.prg` exports include a compressed editable design resource. Use

@@ -17,6 +17,10 @@ from designer_fonts import write_fonts, graphics_cost, FONT_GRAPHICS_BUDGET
 from designer_export_icons import icon_font, icon_signature
 from designer_fill import area_fill_rectangles
 from designer_colours import zone_colours
+from designer_watch_settings import (
+    SETTINGS_APP_METHOD, alternative_elements, watch_controls, watch_refresh_source,
+    watch_settings_cost, watch_settings_source,
+)
 import designer_metrics
 from designer_metrics import (
     FORMATTER_SOURCE, METRIC_CODES, METRICS_BY_SOURCE, TYPE_METRICS,
@@ -47,7 +51,7 @@ def _renderer_fingerprint(scene):
         "designer_charts.py", "designer_typography.py", "designer_seconds.py",
         "designer_actions.py", "designer_colours.py", "designer_fonts.py",
         "designer_activity.py", "designer_weather.py", "designer_health_weather.py",
-        "designer_metrics.py", "designer_fill.py",
+        "designer_metrics.py", "designer_fill.py", "designer_watch_settings.py",
     ):
         digest.update((Path(__file__).parent / filename).read_bytes())
     digest.update(designer_metrics.METRICS_PATH.read_bytes())
@@ -260,15 +264,13 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
                          if catalogue[element["source"]]["kind"] == "text"})
     font_indices = {key: index for index, key in enumerate(used_fonts)}
     needed_codes = {key: set() for key in used_fonts}
-    for element in scene["elements"]:
+    alternatives = {} if proof else alternative_elements(scene)
+    render_elements = [*scene["elements"], *(item for variants in alternatives.values() for item in variants)]
+    for element in render_elements:
         if catalogue[element["source"]]["kind"] != "text":
             continue
         codes = _element_codes(element, catalogue, proof)
         needed_codes[element["font"]].update(codes)
-    estimated_cost = _resource_cost(scene, pack, catalogue, needed_codes, {}, proof)
-    if estimated_cost > RESOURCE_BUDGET:
-        raise ValueError("This design exceeds the watch's conservative resource budget. "
-                         "Use fewer font styles, shorter labels or fewer elements before exporting.")
     ring_indices = {signature: index for index, signature in enumerate(sorted({ring_signature(scene, element)
         for element in scene["elements"] if element["source"] == "secondsRing"}))}
     resource_fonts = list(used_fonts)
@@ -286,7 +288,7 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
             resource_codes[key] = visible_codes
             pack["fonts"][key], pack["images"][key] = font, image
     icon_fonts = {}
-    for element in scene["elements"]:
+    for element in render_elements:
         if catalogue[element["source"]]["kind"] != "icon":
             continue
         signature = icon_signature(element)
@@ -298,8 +300,20 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
         resource_fonts.append(key)
         resource_codes[key] = {int(code) for code in font["glyphs"]}
         pack["fonts"][key], pack["images"][key] = font, image
+    controls = [] if proof else watch_controls(scene, catalogue, alternatives, icon_fonts)
+    base_icons = {icon_signature(element) for element in scene["elements"]
+                  if catalogue[element["source"]]["kind"] == "icon"}
+    estimated_cost = (_resource_cost(scene, pack, catalogue, needed_codes, {}, proof)
+                      + 96 * (len(icon_fonts) - len(base_icons)) + watch_settings_cost(controls))
+    if estimated_cost > RESOURCE_BUDGET:
+        advice = ["fewer font styles", "shorter labels", "fewer elements"]
+        if controls:
+            advice.append("fewer on-watch choices")
+        options = ", ".join(advice[:-1]) + " or " + advice[-1]
+        raise ValueError(f"This design exceeds the watch's conservative resource budget. Use {options} before exporting.")
     if graphics_cost(pack, resource_codes) > FONT_GRAPHICS_BUDGET:
-        raise ValueError("This design exceeds the conservative font graphics budget. Use fewer or smaller font styles before exporting.")
+        advice = "Use fewer or smaller font styles or fewer on-watch data choices" if alternatives else "Use fewer or smaller font styles"
+        raise ValueError(f"This design exceeds the conservative font graphics budget. {advice} before exporting.")
     rows = []
     from designer_activity import ICON_VARIANTS
     from designer_weather import weather_icon_switch
@@ -336,8 +350,8 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
             device_colour(element["nightBackgroundColour"]) if "nightBackgroundColour" in element else -1,
             {"top": 0, "middle": 1, "bottom": 2}.get(element.get("verticalAlign"), -1),
         ])
-    required_types = sorted({TYPE_SOURCES[e["source"]] for e in scene["elements"] if e["source"] in TYPE_SOURCES})
-    widget_types = sorted({TYPE_SOURCES[e["source"]] for e in scene["elements"]
+    required_types = sorted({TYPE_SOURCES[e["source"]] for e in render_elements if e["source"] in TYPE_SOURCES})
+    widget_types = sorted({TYPE_SOURCES[e["source"]] for e in render_elements
                            if e["source"] in {"stepsWeek", "floorsWeek", "runWeek", "walkWeek", "weeklyWalk"}})
     _provider_patch(project, required_types, widget_types)
     # Unreferenced legacy classes still consume Connect IQ VM memory. Keep only
@@ -379,7 +393,10 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
     ET.SubElement(strings, "string", {"id": "DesignerAppName"}).text = scene["name"]
     ET.ElementTree(strings).write(project / "resources/designer_strings.xml", encoding="utf-8", xml_declaration=True)
     manifest.write(manifest_path, encoding="utf-8", xml_declaration=True)
-    (project / "source/EpixCanvasApp.mc").write_text(APP_SOURCE)
+    settings_method = SETTINGS_APP_METHOD if controls else ""
+    (project / "source/EpixCanvasApp.mc").write_text(APP_SOURCE.replace("@WATCH_SETTINGS_VIEW@", settings_method))
+    if controls:
+        (project / "source/DesignerWatchSettings.mc").write_text(watch_settings_source(controls, _mc))
     text_sources = {element["source"] for element in scene["elements"] if catalogue[element["source"]]["kind"] == "text"}
     proof_values = {item["id"]: item.get("sample", "--") for item in CATALOG if item["id"] in text_sources}
     proof_dictionary = ", ".join(f"{_mc(key)} => {_mc(value)}" for key, value in proof_values.items()
@@ -393,9 +410,26 @@ def prepare_scene_project(project, scene, proof=False, preview_night=None):
         "@RING_TABLE@": ring_table,
         "@METRIC_TEXT_CASES@": text_cases(),
         "@WEATHER_ICON_SWITCH@": weather_icon_switch(ICON_VARIANTS["temperatureIcon"])
-            if any(element["source"] == "temperatureIcon" for element in scene["elements"]) else "            default: break;",
+            if any(element["source"] == "temperatureIcon" for element in render_elements) else "            default: break;",
         "@FONT_RESOURCES@": "[" + ", ".join(font_resources) + "]",
+        "@WATCH_FIELDS@": "",
+        "@WATCH_REFRESH@": "",
+        "@WATCH_HIDDEN@": "",
+        "@WATCH_METHOD@": "",
     }
+    if controls:
+        replacements.update({
+            "@BACKGROUND@": "_watchDayBackground",
+            "@NIGHT_BACKGROUND@": "_watchNightBackground",
+            "@WATCH_FIELDS@": (
+                "\n    private var _watchSettingsRevision = -1;"
+                f"\n    private var _watchDayBackground = {scene['background']};"
+                f"\n    private var _watchNightBackground = {scene.get('nightBackground', 0)};"
+            ),
+            "@WATCH_REFRESH@": "\n        refreshWatchSettings();",
+            "@WATCH_HIDDEN@": "element[8] == 3 || ",
+            "@WATCH_METHOD@": "\n" + watch_refresh_source(controls, _mc) + "\n",
+        })
     # Match only the original template. User labels can contain literal marker names.
     source = re.sub(r"@[A-Z_]+@", lambda match: replacements[match[0]], VIEW_SOURCE)
     (project / "source/DesignerView.mc").write_text(source)
@@ -408,7 +442,7 @@ using Toybox.WatchUi;
 class EpixCanvasApp extends Application.AppBase {
     function initialize() { AppBase.initialize(); }
     function getInitialView() { return [new DesignerView()]; }
-}
+@WATCH_SETTINGS_VIEW@}
 """
 
 
@@ -438,7 +472,7 @@ class DesignerView extends WatchUi.WatchFace {
     private var _snapshot as EpixCanvasComplicationSnapshot;
     private var _ringPositions as Dictionary<Number, Array<Array<Number>>> = @RING_TABLE@;
     private var _glyphCache as Dictionary<Number, Array> = {};
-    private var _dataMinute = null;
+    private var _dataMinute = null;@WATCH_FIELDS@
 
     function initialize() {
         WatchFace.initialize();
@@ -458,7 +492,7 @@ class DesignerView extends WatchUi.WatchFace {
     function onEnterSleep() { _lowPower = true; WatchUi.requestUpdate(); }
     function onExitSleep() { _lowPower = false; WatchUi.requestUpdate(); }
 
-    function onUpdate(dc) {
+    function onUpdate(dc) {@WATCH_REFRESH@
         var night = _forcedNight == null ? _lowPower : _forcedNight;
         var background = night ? @NIGHT_BACKGROUND@ : @BACKGROUND@;
         dc.setColor(background, background);
@@ -473,7 +507,7 @@ class DesignerView extends WatchUi.WatchFace {
         _values = _clockProvider.getSnapshot();
         for (var i = 0; i < _elements.size(); i += 1) {
             var element = _elements[i];
-            if ((element[8] == 1 && night) || (element[8] == 2 && !night)) { continue; }
+            if (@WATCH_HIDDEN@(element[8] == 1 && night) || (element[8] == 2 && !night)) { continue; }
             var colour = night ? element[7] : element[6];
             if (element[10].equals("text")) {
                 drawTextElement(dc, element, textFor(element[0], element[9]), i, night);
@@ -483,7 +517,7 @@ class DesignerView extends WatchUi.WatchFace {
         }
     }
 
-    private function glyphFor(font as Dictionary, code as Number) as Array<Number> or Null {
+@WATCH_METHOD@    private function glyphFor(font as Dictionary, code as Number) as Array<Number> or Null {
         if (font.hasKey(code)) { return font[code] as Array<Number>; }
         if (font.hasKey(63)) { return font[63] as Array<Number>; }
         return null;

@@ -11,6 +11,8 @@ export type FontKey = "widget" | "date" | "time" | "numeric" | "tall" | `generat
 /** Coverage resources used only by mapped drawing operations. */
 export type MaskKey = FontKey | `ring:${string}`;
 export type ClockSource = "time" | "timeSeconds" | "hours" | "minutes" | "seconds" | "secondsRing";
+export const canToggleWatchSeconds = (source: string) =>
+    source === "timeSeconds" || source === "seconds" || source === "secondsRing";
 export const isClockSource = (source: string): source is ClockSource =>
     source === "time" || source === "timeSeconds" || source === "hours" || source === "minutes" ||
     source === "seconds" || source === "secondsRing";
@@ -53,6 +55,18 @@ export interface ColourPreset {
     /** Legacy presets use colour for both appearances. */
     nightColour?: number;
 }
+export const WATCH_OPTION_LIMIT = 8;
+export const WATCH_COLOUR_NAME_LIMIT = 24;
+export interface WatchColourChoice {
+    name: string;
+    colour: number;
+    nightColour: number;
+}
+export interface WatchLayerOptions {
+    seconds?: true;
+    data?: string[];
+    colours?: WatchColourChoice[];
+}
 /** Portable, row-major, MSB-first monochrome coverage; at most 64 × 64 pixels. */
 export interface CustomIcon { name: string; width: number; height: number; bits: string; }
 /** Native coverage relative to the original fill box. Omitted coverage fills the entire box. */
@@ -62,6 +76,8 @@ export interface AreaFillMask {
     rectangles: [x: number, y: number, width: number, height: number][];
 }
 export interface SceneElement {
+    /** Opt-in choices exposed in the exported watch face settings. */
+    watchOptions?: WatchLayerOptions;
     icon?: CustomIcon;
     areaFill?: AreaFillMask;
     id: string;
@@ -121,6 +137,7 @@ export interface Scene {
     background: number;
     /** Low-power background colour. Defaults to black for older scenes. */
     nightBackground?: number;
+    watchBackgrounds?: WatchColourChoice[];
     /** Font family inherited by editable text elements; defaults to time. */
     fontFamily?: string;
     /** Numeric typography used by new text elements and explicit default application. */

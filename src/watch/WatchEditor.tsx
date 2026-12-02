@@ -46,6 +46,7 @@ import { SendToWatch } from "./SendToWatch.tsx";
 import { WatchWorkspace } from "./WatchWorkspace.tsx";
 import { ThemeToggle } from "./ThemeToggle.tsx";
 import { WatchBackgroundPanel } from "./WatchBackgroundPanel.tsx";
+import { WatchColourChoices, WatchOptionsPanel } from "./WatchOptionsPanel.tsx";
 
 import { useEditorHistory } from "./useEditorHistory.ts";
 import { isSelectionLocked, movementLayout, selectionWithGroups } from "./editor-layout.ts";
@@ -62,7 +63,7 @@ import { BatchBoxPanel } from "./BatchBoxPanel.tsx";
 import { useStylePresetChanges } from "./useStylePresetChanges.ts";
 
 type SettingsGroupId = "font" | "textPresets" | "colourPresets" | "targetWatch" | "background" | "circumference" | "grid"
-    | "alignment" | "elementFont" | "textMetrics";
+    | "alignment" | "elementFont" | "textMetrics" | "watchBackgroundChoices" | "watchLayerOptions";
 /** Keep scene constraints separate from browser-only guide visibility. */
 export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const [theme, setTheme] = useState<"light" | "dark">("light");
@@ -111,7 +112,8 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
         attachLeft, attachRight } = useSidebarDock();
     const [documentExpanded, setDocumentExpanded] = useState(true);
     const [sidebarView, setSidebarView] = useState<"all" | "elements" | "styles" | "canvas">("all");
-    const [settingsOpen, setSettingsOpen] = useState<Partial<Record<SettingsGroupId, boolean>>>({ grid: false, alignment: false, elementFont: false });
+    const [settingsOpen, setSettingsOpen] = useState<Partial<Record<SettingsGroupId, boolean>>>({ grid: false, alignment: false, elementFont: false,
+        watchBackgroundChoices: false, watchLayerOptions: false });
     const [layersExpanded, setLayersExpanded] = useState(true);
     const [inspectorExpanded, setInspectorExpanded] = useState(true);
     const [layersView, setLayersView] = useState<LayersView>("All");
@@ -514,6 +516,16 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             <SettingsGroup title="Watch background" {...disclosure("background")}>
                                 <WatchBackgroundPanel scene={scene} onSceneChange={setScene} />
                             </SettingsGroup>
+                            <SettingsGroup title="On-watch background choices" {...disclosure("watchBackgroundChoices")}>
+                                <WatchColourChoices kind="background" choices={scene.watchBackgrounds}
+                                    original={{ colour: scene.background, nightColour: scene.nightBackground ?? 0 }}
+                                    onChange={(choices) => setScene((current) => {
+                                        const next = { ...current };
+                                        if (choices.length) next.watchBackgrounds = choices;
+                                        else delete next.watchBackgrounds;
+                                        return next;
+                                    })} />
+                            </SettingsGroup>
                             <SettingsGroup title="Circumference" {...disclosure("circumference")}>
                                 <div className="control-heading">
                                     <label htmlFor="edge-inset">Edge clearance</label>
@@ -622,6 +634,19 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             </>}
                             {primary && <ElementColourPanel key={`colours-${editKey}`} scene={scene} elementId={primary.id} elementIds={editIds}
                                 onSceneChange={multi ? setInspectedScene : setScene} />}
+                            {selected && selected.source !== "heartZones" && selected.source !== "temperatureZones" &&
+                                <SettingsGroup title="On-watch settings" {...disclosure("watchLayerOptions")}>
+                                    <WatchOptionsPanel key={selected.id} element={selected} onChange={(options) => setScene((current) => ({
+                                        ...current,
+                                        elements: current.elements.map((element) => {
+                                            if (element.id !== selected.id) return element;
+                                            const next = { ...element };
+                                            if (options) next.watchOptions = options;
+                                            else delete next.watchOptions;
+                                            return next;
+                                        }),
+                                    }))} />
+                                </SettingsGroup>}
                             {actionError && <p className="typography-status" role="alert">{actionError}</p>}
                             {selectedIds.length === 0 && selectedGridLines.length === 0 && !selectedGridAreas?.length && <div className="selection-empty"><h2 className="help-tooltip-label">No selection
                                 <HelpTooltip label="About selecting an element" text="Select an element on the canvas or in the Layers list to adjust its appearance and position." />
