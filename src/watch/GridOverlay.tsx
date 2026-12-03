@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import { gridLines, moveGridLines, type GridLine, type GridSettings } from "./grid.ts";
 import { gridBoxOutline, mergeGridAreas } from "./grid-area-selection.ts";
 import { getGridSubdivision, gridSubdivisionAreas, gridSubdivisionCells, gridSubdivisionSeams, moveGridSubdivisionSeam, refreshGridAreaSelection,
@@ -38,11 +38,13 @@ type Drag = DragOrigin & (
 
 interface WheelGesture {
     key: string;
-    axis: GridSubdivisionAxis;
-    direction: number;
+    horizontal?: boolean;
+    shift: boolean;
     time: number;
-    pixels: number;
+    x: number;
+    y: number;
     lastStep: number;
+    lastDirection: number;
 }
 
 function nativePoint(svg: SVGSVGElement, x: number, y: number) {
@@ -99,41 +101,47 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
         size, inset, grid, scene, selectedArea, selectedAreas, enabled: !!onSelectArea, subdivisionAt,
     });
     const hover = hoveredArea?.path !== selectedArea?.path && !selectedAreas?.some((area) => (area.key ?? area.path) === (hoveredArea?.key ?? hoveredArea?.path)) ? hoveredArea : undefined;
-    useEffect(() => {
+    useLayoutEffect(() => {
         const svg = overlay.current;
+        const surface = svg?.parentElement;
         const key = selectedArea?.subdivisionKey;
-        if (!svg || !selectedArea || key === undefined) return;
+        if (!svg || !surface || !selectedArea || key === undefined) return;
+
+        function clearWheel() { wheel.current = undefined; }
 
         function scroll(event: WheelEvent) {
             if (!svg || !selectedArea || key === undefined || !event.cancelable || drag.current ||
                 event.ctrlKey || event.metaKey || event.altKey) return;
             const { box } = selectedArea;
             const point = nativePoint(svg, event.clientX, event.clientY);
-            if (!point || point.x < box.x || point.y < box.y || point.x >= box.x + box.width || point.y >= box.y + box.height) {
-                wheel.current = undefined;
+            if (!point || !insideBox(selectedArea, point) || Math.hypot(point.x - size / 2, point.y - size / 2) > radius) {
+                clearWheel();
                 return;
             }
             const mode = event.deltaMode;
-            const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-            if (horizontal && !event.shiftKey) return;
-            const delta = horizontal ? event.deltaX : event.deltaY;
-            if (!delta) return;
-
+            if (!event.deltaX && !event.deltaY) return;
             event.preventDefault();
-            const axis: GridSubdivisionAxis = event.shiftKey ? "columns" : "rows";
-            const direction = Math.sign(delta);
+
             const time = event.timeStamp;
             const previous = wheel.current;
-            const gesture = previous?.key === key && previous.axis === axis && previous.direction === direction && time - previous.time < 180
-                ? previous : { key, axis, direction, time, pixels: 0, lastStep: -Infinity };
+            const gesture: WheelGesture = previous?.key === key && previous.shift === event.shiftKey && time - previous.time < 180
+                ? previous : { key, shift: event.shiftKey, time, x: 0, y: 0, lastStep: -Infinity, lastDirection: 0 };
             wheel.current = gesture;
             gesture.time = time;
-            // Sums small trackpad events and treats a mouse notch as one step.
-            const pixels = Math.abs(delta) * (mode === WheelEvent.DOM_DELTA_LINE ? 24 : mode === WheelEvent.DOM_DELTA_PAGE ? 100 : 1);
-            gesture.pixels = Math.min(56, gesture.pixels + pixels);
-            if (gesture.pixels < 56 || time - gesture.lastStep < 85) return;
-            gesture.pixels = 0;
+            const scale = mode === WheelEvent.DOM_DELTA_LINE ? 24 : mode === WheelEvent.DOM_DELTA_PAGE ? 100 : 1;
+            gesture.x += event.deltaX * scale;
+            gesture.y += event.deltaY * scale;
+            // Pick the dominant axis after enough movement, then keep it for the gesture.
+            const horizontal = gesture.horizontal ?? Math.abs(gesture.x) > Math.abs(gesture.y);
+            const distance = horizontal ? gesture.x : gesture.y;
+            const direction = Math.sign(distance);
+            if (Math.abs(distance) < 56 || (direction === gesture.lastDirection && time - gesture.lastStep < 85)) return;
+            gesture.horizontal = horizontal;
+            gesture.x = 0;
+            gesture.y = 0;
             gesture.lastStep = time;
+            gesture.lastDirection = direction;
+            const axis: GridSubdivisionAxis = horizontal || event.shiftKey ? "columns" : "rows";
             const current = getGridSubdivision(grid, selectedArea);
             const next = resizeGridSubdivision(box, current, { [axis]: current[axis] + direction });
             if (current[axis] === next[axis]) return;
@@ -145,9 +153,14 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
             }
         }
 
-        svg.addEventListener("wheel", scroll, { passive: false });
-        return () => svg.removeEventListener("wheel", scroll);
-    }, [grid, onChange, selectedArea]);
+        // Artwork can receive wheel events when an undivided area sits below its hit targets.
+        surface.addEventListener("wheel", scroll, { passive: false });
+        surface.addEventListener("pointerleave", clearWheel);
+        return () => {
+            surface.removeEventListener("wheel", scroll);
+            surface.removeEventListener("pointerleave", clearWheel);
+        };
+    }, [grid, onChange, radius, selectedArea, size]);
 
     function move(event: ReactPointerEvent<SVGSVGElement>) {
         const current = drag.current;
@@ -253,7 +266,7 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
             const point = pointer(event);
             if (point) hoverAt(point);
         }}
-        onPointerLeave={() => { clearHover(); wheel.current = undefined; }} onPointerUp={(event) => finish(event, true)}
+        onPointerLeave={clearHover} onPointerUp={(event) => finish(event, true)}
         onPointerCancel={(event) => { clearHover(); finish(event, false); }}
         onLostPointerCapture={() => { clearHover(); drag.current = undefined; setPreview(undefined); }}>
         <defs><clipPath id={clip}><circle cx={size / 2} cy={size / 2} r={radius} /></clipPath></defs>

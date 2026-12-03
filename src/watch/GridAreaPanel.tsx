@@ -144,7 +144,7 @@ export function GridAreaPanel({ scene, layout, grid, revision, area, areas, sele
     }
     return <SettingsGroup title={area?.parentArea ? "Selected subdivision cell" : areaCount > 1 ? `${areaCount} grid areas selected` : "Selected grid area"}
         meta={area && `${area.box.width} × ${area.box.height} px`} contentClassName="grid-area-panel" busy={busy}
-        tooltip={area && "Scroll over the placement box to adjust rows, or hold Shift to adjust columns. Drag a divider to resize the adjoining cells."}>
+        tooltip={area && "Scroll vertically over the placement box to adjust rows. Scroll horizontally or hold Shift while scrolling to adjust columns. Drag a divider to resize the adjoining cells."}>
         {(onSelectParent || areaKey !== undefined) && <div className="grid-area-selection-actions">
             {onSelectParent && <button type="button" disabled={busy} onClick={onSelectParent}>Select parent area</button>}
             {areaKey !== undefined && <button type="button" disabled={busy || !canReset}

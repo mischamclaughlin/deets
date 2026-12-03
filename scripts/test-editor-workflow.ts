@@ -874,6 +874,7 @@ try {
             await waitFor(query('.grid-area-panel'));
         }
         const rows = '.grid-area-subdivision label:first-of-type select';
+        const columns = '.grid-area-subdivision label:nth-of-type(2) select';
         const gap = '.grid-area-panel input[aria-label="Gap value (px)"]';
         const previewCells = "[...document.querySelectorAll('.grid-area-cell')]";
         const checkCellGap = (expected: number) => waitFor(`(() => {
@@ -899,8 +900,38 @@ try {
         await checkCellGap(0);
         assert.equal((await backup()).grid.visible, false);
         assert.deepEqual((await backup()).grid.subdivisions, { '~0': { rows: 2, columns: 1, gap: 0 } });
+        await importFile('Undivided with artwork.deets.json', Buffer.from(serialiseDesign({
+            scene: dirty.scene, grid: defaultGrid,
+        })));
+        await selectGridArea(devices[face.device] / 2, devices[face.device] / 2);
+        await waitFor(query('.watch-areas .area > rect'));
+        const artworkPoint = await evaluate(`(() => {
+            for (const rect of document.querySelectorAll('.watch-areas .area > rect')) {
+                const point = new DOMPoint(rect.x.baseVal.value + rect.width.baseVal.value / 2,
+                    rect.y.baseVal.value + rect.height.baseVal.value / 2).matrixTransform(rect.getScreenCTM());
+                if (document.elementFromPoint(point.x, point.y)?.closest('.watch-areas .area'))
+                    return { x: point.x, y: point.y };
+            }
+        })()`) as { x: number; y: number };
+        assert.ok(artworkPoint, 'An artwork hit target must cover the undivided grid');
+        const wheelOverArtwork = (deltaX: number, deltaY: number, modifiers = 0) => cdp.request('Input.dispatchMouseEvent', {
+            type: 'mouseWheel', ...artworkPoint, deltaX, deltaY, modifiers,
+        }, session);
+        await wheelOverArtwork(0, 80, 8);
+        await waitFor(`${query(columns)}?.value === '2'`, 1_000);
+        assert.equal(await evaluate(`${query(rows)}?.value`), '1');
+        await wheelOverArtwork(-1, 5);
+        await wheelOverArtwork(-19, 4);
+        await wheelOverArtwork(-20, 25);
+        assert.equal(await evaluate(`${query(columns)}?.value`), '2');
+        await wheelOverArtwork(-20, 4);
+        await waitFor(`${query(columns)}?.value === '1'`, 1_000);
+        await wheelOverArtwork(80, 0);
+        await waitFor(`${query(columns)}?.value === '2'`, 1_000);
+        assert.equal(await evaluate(`${query(rows)}?.value`), '1');
+        assert.deepEqual((await backup()).scene, dirty.scene);
         await openTrail();
-        console.log('Verified clicking and subdividing the whole usable watch area without grid dividers.');
+        console.log('Verified subdividing the whole watch area, including scrolling over artwork without grid dividers.');
 
         await selectGridArea(220, 220);
         await chooseOption(rows, '2');
@@ -982,7 +1013,6 @@ try {
         await importFile('Seam.deets.json', Buffer.from(serialiseDesign({ ...dirty, grid: seamGrid })));
         await selectGridArea(centre + 1, centre);
         await chooseOption(rows, '2');
-        const columns = '.grid-area-subdivision label:nth-of-type(2) select';
         await chooseOption(columns, '3');
         await commitValue(gap, '6');
         await waitFor(`${previewCells}.length === 6 && ${query(gap)}?.value === '6'`);
