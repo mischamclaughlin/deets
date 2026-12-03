@@ -138,6 +138,7 @@ try {
             await mkdir(directory);
             await cdp.request('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: directory });
             await start();
+            const quickPollUntil = Date.now() + 250;
             const deadline = Date.now() + 140_000;
             while (Date.now() < deadline) {
                 const files = await readdir(directory);
@@ -152,7 +153,8 @@ try {
                 }
                 const error = await evaluate(`${query('.file-action-notices [role=alert]')}?.textContent`);
                 if (error) throw new Error(String(error));
-                await delay(100);
+                // Editable backups usually finish immediately. Poll less often for slower downloads.
+                await delay(Date.now() < quickPollUntil ? 10 : 100);
             }
             throw new Error('Missing download ' + suffix);
         }
@@ -867,6 +869,7 @@ try {
         console.log('Verified live on-watch colour and Element swap previews, original visibility, Library and SVG choices, Undo and editable re-import.');
 
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
+        await click('.file-action-notice:has([role=status]) .file-action-dismiss');
         await waitFor("!document.querySelector('.file-action-notice')");
         await click(row('steps'));
         await chooseView('inspector', 'group');
