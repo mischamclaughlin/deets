@@ -18,3 +18,15 @@
 }
 .watch-option-list li + li { border-top: 1px solid var(--border); }
 .watch-option-list button { min-width: var(--control-height); }
+.watch-swap-preview-option {
+    flex: 1;
+    min-width: 0;
+    border-color: transparent;
+    background: transparent;
+    text-align: left;
+    overflow-wrap: anywhere;
+}
+.watch-swap-preview-option[aria-pressed="true"] {
+    background: var(--control-selected);
+    color: var(--accent-text);
+}

@@ -71,10 +71,13 @@ export interface WatchLayerOptions {
     data?: string[];
     graphs?: string[];
     swaps?: string[];
+    /** Library replacements only, hidden until their choice is selected. */
+    hiddenSwaps?: string[];
     hide?: true;
     /** Legacy per-layer choices retained for editable design compatibility. */
     colours?: WatchColourChoice[];
 }
+export interface WatchSwapPreview { anchorId: string; choiceId: string }
 /** Portable, row-major, MSB-first monochrome coverage; at most 64 × 64 pixels. */
 export interface CustomIcon { name: string; width: number; height: number; bits: string; }
 /** Native coverage relative to the original fill box. Omitted coverage fills the entire box. */

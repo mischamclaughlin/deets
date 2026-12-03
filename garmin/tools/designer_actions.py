@@ -32,8 +32,9 @@ def copy_element(scene, element_id):
     duplicate.pop("activityId", None)
     duplicate.pop("moveTogether", None)
     options = duplicate.get("watchOptions")
-    if options and "swaps" in options:
-        options.pop("swaps")
+    if options:
+        options.pop("swaps", None)
+        options.pop("hiddenSwaps", None)
         if not options:
             duplicate.pop("watchOptions")
     edited["elements"].append(duplicate)

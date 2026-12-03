@@ -180,19 +180,20 @@ class WatchSettingsExportTests(unittest.TestCase):
         rows[5].update(x=95, y=165, colour=0xAA8844, visible="night")
         rows[5]["boxSizing"] = "fixed"
         rows[6].update(x=64, y=167, width=28, height=30, colour=0xAA8844, visible="night")
-        rows[0]["watchOptions"] = {"swaps": [rows[5]["id"], rows[3]["id"]], "hide": True}
+        rows[0]["watchOptions"] = {"swaps": [rows[5]["id"], rows[3]["id"]],
+                                   "hiddenSwaps": [rows[3]["id"]], "hide": True}
         rows[3]["watchOptions"] = {"seconds": True}
 
         generated = self.generated(scene)
         settings = generated["DesignerWatchSettings.mc"]
         self.assertIn('["Daily steps layer", ["Original", "Heart rate", "Time with seconds", "Hide"]]', settings)
         view = generated["DesignerView.mc"]
-        self.assertIn("_swapHidden as Array<Boolean> = [false, false, false, true, false, true, true];", view)
+        self.assertIn("_swapHidden as Array<Boolean> = [false, false, false, true, false, false, false];", view)
         self.assertIn("_swapHidden[0] = [false, true, true, true][selection]", view)
         self.assertIn("_swapHidden[1] = [false, true, true, true][selection]", view)
         self.assertIn("_swapHidden[3] = [true, true, false, true][selection]", view)
-        self.assertIn("_swapHidden[5] = [true, false, true, true][selection]", view)
-        self.assertIn("_swapHidden[6] = [true, false, true, true][selection]", view)
+        self.assertIn("_swapHidden[5] = [false, false, true, true][selection]", view)
+        self.assertIn("_swapHidden[6] = [false, false, true, true][selection]", view)
         self.assertNotIn("_swapHidden[2] =", view)  # The linked graph stays independent.
         self.assertIn('["heartRate", 0, 95, 165,', view)
         self.assertRegex(view, r'\["heartIcon", \d+, 64, 167, 28,')
@@ -202,7 +203,7 @@ class WatchSettingsExportTests(unittest.TestCase):
 
         proof = self.generated(scene, proof=True)
         self.assertNotIn("DesignerWatchSettings.mc", proof)
-        self.assertIn("_swapHidden as Array<Boolean> = [false, false, false, true, false, true, true];",
+        self.assertIn("_swapHidden as Array<Boolean> = [false, false, false, true, false, false, false];",
                       proof["DesignerView.mc"])
         self.assertIn("if (_swapHidden[i] || (element[8] == 1 && night)", proof["DesignerView.mc"])
         self.assertNotIn("_swapHidden[5] =", proof["DesignerView.mc"])

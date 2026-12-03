@@ -347,11 +347,13 @@ chart bands. Choose **Original** to restore the style’s design colours.
 colour to appear in the exported face’s settings.
 
 Under **Element swap**, choose any layer. Add a replacement from the Library,
-use an existing layer, or import a PNG or SVG icon directly. A new replacement
-is editable in Layers and appears only when selected on the watch. The editor’s
-default preview and the new export show the original layer. Enable **Allow
-hiding on the watch** to offer Hide as a choice. A layer can belong to one swap
-at a time.
+use an existing layer, or import a PNG or SVG icon directly. Existing layers
+keep their normal visibility when assigned. Library replacements and imported
+icons are editable in Layers and start hidden. Click a replacement name to
+preview that choice on the canvas, or click **Original** to return to the
+designed view. Previewing does not edit the design or change what is exported.
+Enable **Allow hiding on the watch** to offer Hide as a choice. A layer can
+belong to one swap at a time.
 
 Selecting a linked icon opens the same options as its data layer. The reading
 and icon change together. A data or graph alternative keeps its existing box.

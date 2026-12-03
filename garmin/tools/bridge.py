@@ -62,18 +62,18 @@ def layout(payload):
     if "preview" in payload:
         from designer_preview import scenario_values
         values = scenario_values(scenario, model.CATALOG)
-    from designer_watch_options import inactive_swap_ids
+    from designer_watch_options import inactive_swap_ids, swap_preview_hidden_ids
     hidden = inactive_swap_ids(scene)
+    if "swapPreview" in payload:
+        hidden = swap_preview_hidden_ids(scene, payload["swapPreview"], hidden)
     operations, areas = [], []
     fonts = set()
     for element in scene["elements"]:
-        if element["visible"] == ("day" if night else "night"):
+        if element["id"] in hidden or element["visible"] == ("day" if night else "night"):
             continue
         info = model.SOURCES[element["source"]]
         areas.append({"id": element["id"], "source": element["source"], "label": info["label"],
                       **{key: element[key] for key in ("x", "y", "width", "height")}})
-        if element["id"] in hidden:
-            continue
         if info["kind"] == "text":
             operations.extend(model.render_text_ops({**scene, "elements": [element]}, values=values, night=night))
             fonts.add(element["font"])
@@ -94,9 +94,10 @@ def layout(payload):
             _, images[key] = ring_font(*signature)
             fonts.add(key)
     token = mapping(scene)
-    if scenario is not None:
+    previews = {key: payload[key] for key in ("preview", "swapPreview") if key in payload}
+    if previews:
         # Preview tokens can never satisfy the live export mapping guard.
-        token = "preview:" + hashlib.sha256((token + json.dumps(scenario, sort_keys=True)).encode()).hexdigest()
+        token = "preview:" + hashlib.sha256((token + json.dumps(previews, sort_keys=True)).encode()).hexdigest()
     return {"scene": scene, "size": model.DEVICES[scene["device"]], "mapping": token,
             "background": device_colour(scene.get("nightBackground", 0) if night else scene["background"]), "areas": areas,
             "ops": [{**operation, "colour": device_colour(operation["colour"])} for operation in operations],

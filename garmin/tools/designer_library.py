@@ -6,7 +6,7 @@ from designer_colours import WATCH_OPTION_LIMIT
 from designer_typography import (
     CLOCK_SOURCES, DATE_SOURCES, add_data_text, add_date, add_divider, add_time, set_clock_source, set_date_source,
 )
-from designer_watch_options import GRAPH_MINIMUMS, inactive_swap_ids
+from designer_watch_options import GRAPH_MINIMUMS, swap_alternative_ids
 
 
 DEVICE_TEXT = {"battery", "alarms", "label"}
@@ -92,7 +92,7 @@ def add_swap(scene, anchor_id, *, source=_UNSPECIFIED, icon=_UNSPECIFIED):
     """Insert one replacement unit, preserve the original, and hide the new unit by default."""
     scene = model.validate_scene(scene)
     anchor = next((element for element in scene["elements"] if element["id"] == anchor_id), None)
-    if (anchor is None or anchor_id in inactive_swap_ids(scene)
+    if (anchor is None or anchor_id in swap_alternative_ids(scene)
             or (anchor["source"] in ICON_MASKS and anchor.get("activityId"))):
         raise ValueError("Choose an existing Element swap layer. Linked icons use their data layer.")
     swaps = anchor.get("watchOptions", {}).get("swaps", [])
@@ -127,5 +127,7 @@ def add_swap(scene, anchor_id, *, source=_UNSPECIFIED, icon=_UNSPECIFIED):
 
     anchor = next(element for element in edited["elements"] if element["id"] == anchor_id)
     replacement_id = edited["elements"][len(scene["elements"])]["id"]
-    anchor.setdefault("watchOptions", {})["swaps"] = [*swaps, replacement_id]
+    options = anchor.setdefault("watchOptions", {})
+    options["swaps"] = [*swaps, replacement_id]
+    options["hiddenSwaps"] = [*options.get("hiddenSwaps", []), replacement_id]
     return model.validate_scene(edited)

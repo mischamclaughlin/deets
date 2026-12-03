@@ -30,7 +30,7 @@ class LibrarySwapTests(unittest.TestCase):
         replacement, replacement_icon = edited["elements"][-2:]
         self.assertEqual(scene, original)
         self.assertEqual(edited["elements"][2], graph)
-        self.assertEqual(edited["elements"][0]["watchOptions"], {"hide": True, "swaps": [replacement["id"]]})
+        self.assertEqual(edited["elements"][0]["watchOptions"], {"hide": True, "swaps": [replacement["id"]], "hiddenSwaps": [replacement["id"]]})
         self.assertEqual(replacement["source"], "heartRate")
         self.assertEqual(replacement_icon["source"], "heartIcon")
         self.assertEqual(replacement_icon["activityId"], replacement["id"])
@@ -45,7 +45,8 @@ class LibrarySwapTests(unittest.TestCase):
         first = self.dispatch(scene, source="steps")["scene"]
         second = self.dispatch(first, source="steps")["scene"]
         self.assertEqual([element["id"] for element in second["elements"]], ["steps", "steps-2", "steps-3"])
-        self.assertEqual(second["elements"][0]["watchOptions"]["swaps"], ["steps-2", "steps-3"])
+        self.assertEqual(second["elements"][0]["watchOptions"],
+                         {"swaps": ["steps-2", "steps-3"], "hiddenSwaps": ["steps-2", "steps-3"]})
 
     def test_imported_mask_and_full_rectangle_fill_are_portable_alternatives(self):
         scene = add_activity(self.base(), "steps", {"icon": False})

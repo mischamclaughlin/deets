@@ -87,7 +87,12 @@ class WatchOptionsTests(unittest.TestCase):
         for night in (False, True):
             mapped = layout({"scene": checked, "night": night})
             self.assertEqual({area["id"] for area in mapped["areas"]}, {"label", "time", "steps", "stepsIcon"})
-            self.assertEqual({op["elementId"] for op in mapped["ops"]}, {"label", "time"})
+            self.assertEqual({op["elementId"] for op in mapped["ops"]}, {"label", "time", "steps", "stepsIcon"})
+        anchor["watchOptions"]["hiddenSwaps"] = ["steps"]
+        checked = validate_scene(scene)
+        mapped = layout({"scene": checked})
+        self.assertEqual({op["elementId"] for op in mapped["ops"]}, {"label", "time"})
+        self.assertEqual({area["id"] for area in mapped["areas"]}, {"label", "time"})
         duplicated = copy_element(checked, "label")
         self.assertEqual(duplicated["elements"][-1]["watchOptions"], {"hide": True})
         deleted = delete_element(checked, "steps")
@@ -113,11 +118,19 @@ class WatchOptionsTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "existing layer|only one Element swap"):
                     validate_scene(scene)
 
+    def test_initially_hidden_replacements_must_be_distinct_assigned_roots(self):
+        for hidden in ("steps", ["steps", "steps"], ["stepsIcon"], ["invalid"], [["steps"]]):
+            with self.subTest(hidden=hidden):
+                scene = self.design()
+                scene["elements"][0]["watchOptions"] = {"swaps": ["steps"], "hiddenSwaps": hidden}
+                with self.assertRaisesRegex(ValueError, "distinct members of the same swap"):
+                    validate_scene(scene)
+
     def test_removing_activity_graph_releases_its_swap_reference(self):
         scene = add_activity(self.design(), "floors", {"value": True, "graph": True})
         anchor = scene["elements"][0]
         parent, graph = scene["elements"][-2:]
-        anchor["watchOptions"] = {"swaps": [graph["id"]]}
+        anchor["watchOptions"] = {"swaps": [graph["id"]], "hiddenSwaps": [graph["id"]]}
         scene = set_activity_graph(scene, parent["id"], False)
         self.assertNotIn("watchOptions", scene["elements"][0])
 

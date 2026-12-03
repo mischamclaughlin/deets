@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
 import {
     WATCH_COLOUR_NAME_LIMIT, WATCH_OPTION_LIMIT, canToggleWatchSeconds,
-    isDataTextSource, watchGraphMinimums, type Scene, type SceneElement, type WatchColourChoice, type WatchMapping,
+    isDataTextSource, watchGraphMinimums, type Scene, type SceneElement, type WatchColourChoice, type WatchMapping, type WatchSwapPreview,
 } from "../../shared/scene.ts";
 import { addSwapElement, addSwapIcon } from "./api.ts";
 import { importIcon } from "./import-icon.ts";
@@ -166,7 +166,12 @@ interface SceneUpdates {
     onSceneChange: (update: SetStateAction<Scene>) => void;
 }
 
-function WatchElementChoices({ scene, getSnapshot, onSceneChange, element, swaps = [], onChange }: SceneUpdates & {
+interface SwapPreviewControls {
+    previewedChoice?: string;
+    onPreview: (choiceId: string | undefined) => void;
+}
+
+function WatchElementChoices({ scene, getSnapshot, onSceneChange, element, swaps = [], onChange, previewedChoice, onPreview }: SceneUpdates & SwapPreviewControls & {
     element: SceneElement;
     swaps?: readonly string[];
     onChange: (sources: string[] | undefined) => void;
@@ -217,7 +222,10 @@ function WatchElementChoices({ scene, getSnapshot, onSceneChange, element, swaps
                 data-tooltip="A replacement appears in its designed position when selected. Linked activity icons follow their readings."
                 onChange={(event) => {
                     const id = event.currentTarget.value;
-                    if (id) onChange([...swaps, id]);
+                    if (id) {
+                        onPreview(undefined);
+                        onChange([...swaps, id]);
+                    }
                 }}>
                 <option value="" disabled>Choose a layer…</option>
                 {available.map(({ id }) => <option key={id} value={id}>{elementName(scene, id)}</option>)}
@@ -252,12 +260,16 @@ function WatchElementChoices({ scene, getSnapshot, onSceneChange, element, swaps
         {adding && <p className="typography-status" role="status">Adding replacement…</p>}
         {error && <p className="typography-status" role="alert">{error}</p>}
         {!!swaps.length && <ul className="watch-option-list" aria-label="Replacement elements">
+            <li><button type="button" className="watch-swap-preview-option" aria-pressed={!previewedChoice}
+                onClick={() => onPreview(undefined)}>Original</button></li>
             {swaps.map((id) => {
                 const name = elementName(scene, id);
                 return <li key={id}>
-                    <span>{name}</span>
+                    <button type="button" className="watch-swap-preview-option" aria-label={`Preview ${name}`}
+                        aria-pressed={previewedChoice === id} onClick={() => { if (previewedChoice !== id) onPreview(id); }}>{name}</button>
                     <button type="button" className="element-action-danger" aria-label={`Remove ${name} replacement`} disabled={adding}
                         onClick={() => {
+                            if (previewedChoice === id) onPreview(undefined);
                             const remaining = swaps.filter((item) => item !== id);
                             onChange(remaining.length ? remaining : undefined);
                         }}>×</button>
@@ -269,7 +281,7 @@ function WatchElementChoices({ scene, getSnapshot, onSceneChange, element, swaps
 
 type WatchOptions = NonNullable<SceneElement["watchOptions"]>;
 
-function WatchLayerOptions({ scene, getSnapshot, onSceneChange, element, onChange }: SceneUpdates & {
+function WatchLayerOptions({ scene, getSnapshot, onSceneChange, element, onChange, previewedChoice, onPreview }: SceneUpdates & SwapPreviewControls & {
     element: SceneElement;
     onChange: (options: WatchOptions | undefined) => void;
 }) {
@@ -277,6 +289,11 @@ function WatchLayerOptions({ scene, getSnapshot, onSceneChange, element, onChang
     const owner = scene.elements.find(({ watchOptions }) => watchOptions?.swaps?.includes(element.id));
     function update(changes: WatchOptions) {
         const next = { ...options, ...changes };
+        if ("swaps" in changes && next.hiddenSwaps) {
+            const hidden = next.hiddenSwaps.filter((id) => next.swaps?.includes(id));
+            if (hidden.length) next.hiddenSwaps = hidden;
+            else delete next.hiddenSwaps;
+        }
         onChange(next.seconds || next.data?.length || next.graphs?.length || next.swaps?.length || next.hide ||
             next.colours !== undefined ? next : undefined);
     }
@@ -299,12 +316,16 @@ function WatchLayerOptions({ scene, getSnapshot, onSceneChange, element, onChang
                     onChange={(event) => update({ hide: event.currentTarget.checked ? true : undefined })} />
                 Allow hiding on the watch
             </label>
-            <WatchElementChoices scene={scene} getSnapshot={getSnapshot} onSceneChange={onSceneChange} element={element} swaps={options?.swaps} onChange={(swaps) => update({ swaps })} />
+            <WatchElementChoices scene={scene} getSnapshot={getSnapshot} onSceneChange={onSceneChange} element={element} swaps={options?.swaps}
+                previewedChoice={previewedChoice} onPreview={onPreview} onChange={(swaps) => update({ swaps })} />
         </>}
     </div>;
 }
 
-export function WatchSettingsPanel({ scene, getSnapshot, onSceneChange }: SceneUpdates) {
+export function WatchSettingsPanel({ scene, getSnapshot, onSceneChange, swapPreview, onSwapPreviewChange }: SceneUpdates & {
+    swapPreview?: WatchSwapPreview;
+    onSwapPreviewChange: (preview: WatchSwapPreview | undefined) => void;
+}) {
     const [styleId, setStyleId] = useState<string>();
     const [layerId, setLayerId] = useState("");
     const styles = scene.colourPresets ?? [];
@@ -348,14 +369,19 @@ export function WatchSettingsPanel({ scene, getSnapshot, onSceneChange }: SceneU
         {!!scene.elements.length && <SettingsGroup title="Element swap">
             <div className="watch-options">
                 <label className="font-choice">Layer
-                    <select value={selectedLayer?.id ?? ""} onChange={(event) => setLayerId(event.currentTarget.value)}>
+                    <select value={selectedLayer?.id ?? ""} onChange={(event) => {
+                        setLayerId(event.currentTarget.value);
+                        onSwapPreviewChange(undefined);
+                    }}>
                         <option value="" disabled>Choose a layer…</option>
                         {scene.elements.map(({ id }) => <option key={id} value={id}>{elementName(scene, id)}</option>)}
                     </select>
                 </label>
                 {layer && selectedLayer?.id !== layer.id && <p className="typography-status">Shares on-watch options with {elementName(scene, layer.id)}.</p>}
                 {layer && <WatchLayerOptions key={selectedLayer?.id} scene={scene} getSnapshot={getSnapshot} onSceneChange={onSceneChange}
-                    element={layer} onChange={(options) => onSceneChange((current) => ({
+                    element={layer} previewedChoice={swapPreview?.anchorId === layer.id ? swapPreview.choiceId : undefined}
+                    onPreview={(choiceId) => onSwapPreviewChange(choiceId ? { anchorId: layer.id, choiceId } : undefined)}
+                    onChange={(options) => onSceneChange((current) => ({
                     ...current,
                     elements: current.elements.map((element) => {
                         if (element.id !== layer.id) return element;

@@ -6,7 +6,7 @@ from designer_activity import ACTIVITY_GROUPS, ICON_MASKS
 from designer_charts import device_colour
 from designer_colours import zone_colours
 from designer_export_icons import icon_signature
-from designer_watch_options import swap_unit
+from designer_watch_options import inactive_swap_ids, swap_unit
 
 
 def alternative_elements(scene):
@@ -85,16 +85,19 @@ def layer_labels(scene, catalogue):
 def swap_controls(scene, groups, labels):
     indices = {element["id"]: index for index, element in enumerate(scene["elements"])}
     controls = []
+    inactive = inactive_swap_ids(scene)
     for anchor, alternatives in groups:
         anchor_index = indices[anchor]
         element = scene["elements"][anchor_index]
-        choices = [set(swap_unit(scene, element_id)) for element_id in [anchor, *alternatives]]
+        units = [set(swap_unit(scene, element_id)) for element_id in [anchor, *alternatives]]
+        members = set.union(*units)
+        choices = [members - inactive, *units[1:]]
         choice_labels = ["Original", *[labels[indices[element_id]] for element_id in alternatives]]
         if element["watchOptions"].get("hide"):
             choices.append(set())
             choice_labels.append("Hide")
         fields = [(f"_swapHidden[{index}]", [member not in unit for unit in choices])
-                  for member, index in indices.items() if any(member in unit for unit in choices)]
+                  for member, index in indices.items() if member in members]
         controls.append((f"{labels[anchor_index]} layer", choice_labels, fields))
     return controls
 

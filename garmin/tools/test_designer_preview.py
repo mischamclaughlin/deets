@@ -77,6 +77,40 @@ class PreviewTests(unittest.TestCase):
                         self.assertTrue(rendered['ops'])
                 self.assertEqual(scene, before)
 
+    def test_swap_preview_isolates_the_chosen_unit_and_composes_with_a_scenario(self):
+        scene = self.scene()
+        for source in ("steps", "heartRate", "floors", "temperature", "stress", "wind"):
+            scene = add_activity(scene, source, {"icon": True, "graph": source == "steps"})
+        rows = {element["id"]: element for element in scene["elements"]}
+        rows["steps"]["watchOptions"] = {"swaps": ["heartRate", "floors"], "hiddenSwaps": ["floors"]}
+        rows["temperature"]["watchOptions"] = {"swaps": ["stress", "wind"], "hiddenSwaps": ["stress"]}
+        original = copy.deepcopy(scene)
+
+        def visible(result):
+            return {operation["elementId"] for operation in result["ops"]}
+
+        defaults = bridge.layout({"scene": scene})
+        self.assertEqual(visible(defaults), {"steps", "stepsIcon", "stepsWeek", "heartRate", "heartIcon",
+                                             "temperature", "temperatureIcon", "wind", "windIcon"})
+        preview = {"anchorId": "steps", "choiceId": "floors"}
+        focused = bridge.layout({"scene": scene, "swapPreview": preview})
+        self.assertEqual(visible(focused), {"floors", "floorsIcon", "stepsWeek",
+                                            "temperature", "temperatureIcon", "wind", "windIcon"})
+        combined = bridge.layout({"scene": scene, "swapPreview": preview, "preview": dict(DEFAULT, readings="large")})
+        self.assertEqual(combined["scene"], defaults["scene"])
+        self.assertEqual(visible(combined), visible(focused))
+        self.assertNotEqual(combined["ops"], focused["ops"])
+        self.assertEqual(scene, original)
+        self.assertTrue(focused["mapping"].startswith("preview:"))
+        self.assertNotEqual(combined["mapping"], focused["mapping"])
+        with self.assertRaisesRegex(ValueError, "render the canvas again"):
+            bridge.compile_scene({"scene": scene, "mapping": combined["mapping"]})
+
+        for invalid in (None, {}, {"anchorId": "steps", "choiceId": "steps"},
+                        {**preview, "choiceId": "wind"}, {**preview, "choiceId": "floorsIcon"}):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "selected Element swap"):
+                bridge.layout({"scene": scene, "swapPreview": invalid})
+
     def test_preview_token_is_rejected_before_compilation(self):
         scene = self.scene()
         preview = bridge.layout(dict(scene=scene, preview=DEFAULT))

@@ -12,7 +12,7 @@ import { activeSavedDesign, rememberActiveDesign } from "./saved-designs.ts";
 import { prepareDesign, serialiseDesign } from "./design-file.ts";
 import { SavedDesignsPage } from "./SavedDesignsPage.tsx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import { devices, inheritsFont, isClockSource, isDateSource, isEditableTextSource, type Scene } from "../../shared/scene.ts";
+import { devices, inheritsFont, isClockSource, isDateSource, isEditableTextSource, type Scene, type WatchSwapPreview } from "../../shared/scene.ts";
 import { copyElement, deleteElement, refreshFonts } from "./api.ts";
 import { addGridLine, editGridLine, gridLines, type LinearGridAxis } from "./grid.ts";
 import { guidePosition } from "./grid-details.ts";
@@ -72,6 +72,10 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const { scene, getSnapshot, setScene, grid, setGrid, documentId, layout, setLayout, setDocument, recoverDocument, savedDesignId, savedRevision, markSaved, replaceInitialScene, importDocument, revision, canUndo, canRedo, navigate, newDocument, hasUnsavedChanges } = useEditorHistory(initialScene);
     const document = useMemo(() => ({ scene, grid, layout }), [scene, grid, layout]);
     const presets = useStylePresetChanges({ scene, revision, getSnapshot, setScene });
+    const [swapPreview, setSwapPreview] = useState<{ revision: number; choice: WatchSwapPreview }>();
+    const currentSwapPreview = swapPreview?.revision === revision && scene.elements.some(({ id, watchOptions }) =>
+        id === swapPreview.choice.anchorId && watchOptions?.swaps?.includes(swapPreview.choice.choiceId))
+        ? swapPreview.choice : undefined;
     const [fontsReady, setFontsReady] = useState(false);
     const [fontError, setFontError] = useState<string>();
     const [saveFeedback, setSaveFeedback] = useState<{ revision: number; savedRevision: string; name: string }>();
@@ -307,7 +311,10 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     });
     function showPage(next: typeof page) {
         if (page === "drafts" && next !== page) draftRecovery.cancel();
-        if (page !== next) setElementAction(undefined);
+        if (page !== next) {
+            setElementAction(undefined);
+            setSwapPreview(undefined);
+        }
         setPage(next);
     }
     function returnToEditor(from: "designs" | "drafts") {
@@ -387,6 +394,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 hidden={page !== "editor"}
                 scene={scene}
                 layout={layout}
+                swapPreview={currentSwapPreview}
                 editRevision={revision}
                 fileActions={<>
                     <DesignFileActions {...document} revision={revision} disabled={!fontsReady || !!fontError}
@@ -394,6 +402,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     <SendToWatch device={scene.device} captureDesign={presets.captureDesign} disabled={!fontsReady || !!fontError} onChooseTarget={() => {
                         setDocumentExpanded(true);
                         setSidebarView("canvas");
+                        setSwapPreview(undefined);
                         setSettingsOpen((current) => ({ ...current, targetWatch: true }));
                         requestAnimationFrame(() => editor.current?.querySelector<HTMLSelectElement>(
                             '#sidebar-canvas select[name="target-watch"]',
@@ -465,7 +474,10 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                         </h2>
                     </div>
                     <div id="document-tabs" hidden={!documentExpanded}>
-                        <SidebarViewFilter id="document" label="Document" active={sidebarView} onChange={setSidebarView} views={[
+                        <SidebarViewFilter id="document" label="Document" active={sidebarView} onChange={(view) => {
+                            setSidebarView(view);
+                            setSwapPreview(undefined);
+                        }} views={[
                             { value: "all", text: "All" }, { value: "elements", text: "Elements" },
                             { value: "styles", text: "Styles", tooltip: "Set a shared look with fonts and reusable presets." },
                             { value: "canvas", text: "Canvas" },
@@ -547,7 +559,8 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     <SidebarViewSection title="On-watch settings" showHeading={sidebarView === "all"} initiallyOpen={false}
                         hidden={sidebarView !== "all" && sidebarView !== "watch-settings"}>
                         <div id="sidebar-watch-settings">
-                            <WatchSettingsPanel scene={scene} getSnapshot={getSnapshot} onSceneChange={setScene} />
+                            <WatchSettingsPanel scene={scene} getSnapshot={getSnapshot} onSceneChange={setScene} swapPreview={currentSwapPreview}
+                                onSwapPreviewChange={(choice) => setSwapPreview(choice ? { revision, choice } : undefined)} />
                         </div>
                     </SidebarViewSection>
                 </div>

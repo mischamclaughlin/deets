@@ -648,6 +648,8 @@ try {
         await chooseOption(layerPicker, layerName('label'));
         const replacementPicker = watchSettings + ' .watch-swap-existing';
         await chooseOption(replacementPicker, layerName('time'));
+        const canvasElement = (elementId: string) => query(`.watch-areas [data-element-id="${elementId}"]`);
+        await waitFor(`${canvasElement(id('time'))} && ${canvasElement(id('label'))}`);
         await click(watchSettings + ' .watch-option-hide input');
         const withElementSwap = await backup();
         assert.deepEqual(withElementSwap.scene.elements.find(element => element.source === 'label')?.watchOptions, {
@@ -689,8 +691,32 @@ try {
         const importedIcon = withImportedReplacement.scene.elements.find(element => element.source === 'customIcon');
         assert.ok(importedIcon);
         assert.deepEqual(importedIcon.icon, { name: 'Trail icon', width: 2, height: 2, bits: 'f0' });
-        assert.deepEqual(withImportedReplacement.scene.elements.find(element => element.source === 'label')?.watchOptions?.swaps,
-            [id('time'), battery.id, importedIcon.id]);
+        assert.deepEqual(withImportedReplacement.scene.elements.find(element => element.source === 'label')?.watchOptions, {
+            hide: true, swaps: [id('time'), battery.id, importedIcon.id], hiddenSwaps: [battery.id, importedIcon.id],
+        });
+
+        const labelArea = canvasElement(id('label'));
+        const timeArea = canvasElement(id('time'));
+        const batteryArea = canvasElement(battery.id);
+        const importedArea = canvasElement(importedIcon.id);
+        await waitFor(`${labelArea} && ${timeArea} && !${batteryArea} && !${importedArea}`);
+        await click(watchSettings + ' ' + label('Preview ' + layerName('time')));
+        await waitFor(`!${labelArea} && ${timeArea} && !${batteryArea} && !${importedArea}`);
+        await click(watchSettings + ' ' + label('Preview Battery 1'));
+        await waitFor(`!${labelArea} && !${timeArea} && ${batteryArea} && !${importedArea}`);
+        assert.deepEqual(await backup(), withImportedReplacement);
+        await clickElement(byText('Original', query(watchSettings)));
+        await waitFor(`${labelArea} && ${timeArea} && !${batteryArea} && !${importedArea}`);
+        await click(watchSettings + ' ' + label('Preview Trail icon'));
+        await waitFor(`!${labelArea} && !${timeArea} && !${batteryArea} && ${importedArea}`);
+        await click(watchSettings + ' ' + label('Remove Trail icon replacement'));
+        const afterRemove = await backup();
+        assert.deepEqual(afterRemove.scene.elements.find(element => element.source === 'label')?.watchOptions, {
+            hide: true, swaps: [id('time'), battery.id], hiddenSwaps: [battery.id],
+        });
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), withImportedReplacement);
+        await waitFor(`${labelArea} && ${timeArea} && !${batteryArea} && !${importedArea}`);
 
         const watchStyles = watchSettings + ' .preset-list[aria-label="On-watch colour styles"]';
         const styleChoices = watchStyles + ' .watch-option-colours';
@@ -739,7 +765,7 @@ try {
         await importFile('Watch settings.deets.json', Buffer.from(serialiseDesign(renamedStyle)));
         assert.deepEqual(await backup(), renamedStyle);
         await chooseView('document', 'all');
-        console.log('Verified Element swap from the design, Library and SVG, linked data, graph choices, colours, Undo and editable re-import.');
+        console.log('Verified live Element swap preview, original visibility, Library and SVG choices, Undo and editable re-import.');
 
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
         await waitFor("!document.querySelector('.file-action-notice')");

@@ -14,7 +14,7 @@ SECONDS_SOURCES = {"timeSeconds", "seconds", "secondsRing"}
 
 
 def layer_options(options, source, width, height):
-    if not isinstance(options, dict) or options.keys() - {"seconds", "data", "graphs", "swaps", "hide", "colours"}:
+    if not isinstance(options, dict) or options.keys() - {"seconds", "data", "graphs", "swaps", "hiddenSwaps", "hide", "colours"}:
         raise ValueError("Choose supported on-watch options for this layer.")
     validated = {}
     if "seconds" in options:
@@ -45,6 +45,13 @@ def layer_options(options, source, width, height):
                 or any(not isinstance(identity, str) for identity in swaps) or len(set(swaps)) != len(swaps)):
             raise ValueError("Choose distinct replacement layers for Element swap.")
         validated["swaps"] = list(swaps)
+    if "hiddenSwaps" in options:
+        hidden = options["hiddenSwaps"]
+        if (not isinstance(hidden, list)
+                or any(not isinstance(identity, str) or identity not in validated.get("swaps", []) for identity in hidden)
+                or len(set(hidden)) != len(hidden)):
+            raise ValueError("Hidden Element swap alternatives must be distinct members of the same swap.")
+        validated["hiddenSwaps"] = list(hidden)
     if "hide" in options:
         if options["hide"] is not True:
             raise ValueError("Enable Hide with an on-watch visibility toggle.")
@@ -69,9 +76,30 @@ def swap_unit(scene, element_id):
                           if element["source"] in ICON_MASKS and element.get("activityId") == element_id]]
 
 
+def swap_alternative_ids(scene):
+    """Find every alternative root, irrespective of its initial visibility."""
+    return {identity for _, alternatives in swap_groups(scene) for identity in alternatives}
+
+
 def inactive_swap_ids(scene):
-    return {identity for _, alternatives in swap_groups(scene)
-            for alternative in alternatives for identity in swap_unit(scene, alternative)}
+    """Find layers that begin hidden, including the companions of created alternatives."""
+    return {identity for anchor in scene["elements"]
+            for alternative in anchor.get("watchOptions", {}).get("hiddenSwaps", [])
+            for identity in swap_unit(scene, alternative)}
+
+
+def swap_preview_hidden_ids(scene, preview, hidden):
+    """Isolate a selected alternative while retaining defaults for other swap groups."""
+    invalid = "Choose a replacement from the selected Element swap."
+    if (not isinstance(preview, dict) or set(preview) != {"anchorId", "choiceId"}
+            or not isinstance(preview["anchorId"], str) or not isinstance(preview["choiceId"], str)):
+        raise ValueError(invalid)
+    anchor, choice = preview["anchorId"], preview["choiceId"]
+    alternatives = dict(swap_groups(scene)).get(anchor, [])
+    if choice not in alternatives:
+        raise ValueError(invalid)
+    group = {member for element_id in [anchor, *alternatives] for member in swap_unit(scene, element_id)}
+    return (hidden | group) - set(swap_unit(scene, choice))
 
 
 def validate_swap_groups(scene):
@@ -91,10 +119,11 @@ def remove_swap_reference(scene, element_id):
     for element in scene["elements"]:
         options = element.get("watchOptions")
         if options and element_id in options.get("swaps", []):
-            remaining = [identity for identity in options["swaps"] if identity != element_id]
-            if remaining:
-                options["swaps"] = remaining
-            else:
-                options.pop("swaps")
+            for key in ("swaps", "hiddenSwaps"):
+                remaining = [identity for identity in options.get(key, []) if identity != element_id]
+                if remaining:
+                    options[key] = remaining
+                else:
+                    options.pop(key, None)
             if not options:
                 element.pop("watchOptions")
