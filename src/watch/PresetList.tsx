@@ -6,7 +6,7 @@ export function PresetList<Preset extends { id: string; name: string }>({ label,
     presets: readonly Preset[];
     expandedId: string | undefined;
     onToggle: (id: string | undefined) => void;
-    preview: (preset: Preset) => ReactNode;
+    preview?: (preset: Preset) => ReactNode;
     children: ReactNode;
     disabled?: boolean;
 }) {
@@ -20,7 +20,7 @@ export function PresetList<Preset extends { id: string; name: string }>({ label,
                 <button type="button" className="preset-row" aria-label={preset.name || "Unnamed preset"} aria-expanded={expanded}
                     aria-controls={id} disabled={disabled} onClick={() => onToggle(expanded ? undefined : preset.id)}>
                     <span className="preset-name">{preset.name || "Unnamed preset"}</span>
-                    {preview(preset)}
+                    {preview?.(preset)}
                 </button>
                 <div id={id} className="preset-editor" hidden={!expanded}>{expanded && children}</div>
             </li>;

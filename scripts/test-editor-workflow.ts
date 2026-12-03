@@ -622,9 +622,26 @@ try {
 
         await chooseView('document', 'watch-settings');
         const watchSettings = '#sidebar-watch-settings';
-        const layerPicker = watchSettings + ' .watch-options > label > select';
+        const layerPicker = watchSettings + ' select[aria-label="Configure layer"]';
+        const layerList = watchSettings + ' .preset-list[aria-label="On-watch layer options"]';
         const layerName = (source: string) => elementName(formatScene, formatScene.elements.find(element => element.source === source)!.id);
-        await chooseOption(layerPicker, layerName('seconds'));
+        const watchLayerRow = (source: string) => layerList + ' > li > button[aria-label=' + JSON.stringify(layerName(source)) + ']';
+        async function openWatchLayer(source: string) {
+            const row = query(watchLayerRow(source));
+            if (await evaluate(row + ' !== null')) {
+                if (await evaluate(row + '.getAttribute("aria-expanded")') !== 'true') await click(watchLayerRow(source));
+            } else {
+                await chooseOption(layerPicker, layerName(source));
+            }
+        }
+        const addReplacement = watchSettings + ' details.watch-swap-add';
+        async function openReplacementForm() {
+            await waitFor(query(addReplacement));
+            if (!await evaluate(query(addReplacement) + '.open')) await click(addReplacement + ' > summary');
+        }
+        const previewReplacement = watchSettings + ' .watch-option-swaps > label > select';
+        await openWatchLayer('seconds');
+        await waitFor(query(watchLayerRow('seconds')) + ' === document.activeElement');
         const secondsOption = watchSettings + ' .watch-option-seconds input';
         assert.equal(await evaluate(query(secondsOption) + '.checked'), false);
         assert.equal(await evaluate(query('#inspector-selection .watch-options') + ' === null'), true);
@@ -637,14 +654,16 @@ try {
         await click(label('Undo'));
         assert.deepEqual(await backup(), withoutWatchSettings);
         await click(label('Redo'));
-        await chooseOption(layerPicker, layerName('stepsIcon'));
+        await openWatchLayer('stepsIcon');
         await chooseOption(watchSettings + ' .watch-option-data select', 'Heart rate');
-        await chooseOption(layerPicker, layerName('steps'));
-        await waitFor(query(watchSettings + ' ' + label('Remove Heart rate choice')));
+        await openWatchLayer('steps');
+        const dataRows = watchSettings + ' .watch-option-data .preset-list';
+        await click(dataRows + ' ' + label('Heart rate'));
+        await waitFor(query(dataRows + ' ' + label('Remove Heart rate choice')));
         const linkedData = await backup();
         assert.deepEqual(linkedData.scene.elements.find(element => element.source === 'steps')?.watchOptions, { data: ['heartRate'] });
         assert.equal(linkedData.scene.elements.find(element => element.source === 'stepsIcon')?.watchOptions, undefined);
-        await chooseOption(layerPicker, layerName('stepsWeek'));
+        await openWatchLayer('stepsWeek');
         const graphChoices = watchSettings + ' .watch-option-graph select';
         const beforeGraphChoice = await backup();
         const originalGraph = beforeGraphChoice.scene.elements.find(element => element.source === 'stepsWeek');
@@ -660,11 +679,20 @@ try {
         assert.deepEqual(await backup(), beforeGraphChoice);
         await click(label('Redo'));
         assert.deepEqual(await backup(), withGraphChoice);
+        await openWatchLayer('stepsWeek');
+        const graphRows = watchSettings + ' .watch-option-graph .preset-list';
+        await click(graphRows + ' ' + label('Flights graph'));
+        await waitFor(query(graphRows + ' ' + label('Remove Flights graph choice')));
+        await click(watchLayerRow('stepsWeek'));
+        await waitFor(query(watchLayerRow('stepsWeek')) + '.getAttribute("aria-expanded") === "false"');
 
         assert.equal(await evaluate(`Array.from(${query(watchSettings)}.querySelectorAll('summary')).some(item => item.textContent === 'Element swap')`), true);
-        await chooseOption(layerPicker, layerName('label'));
+        await openWatchLayer('label');
         const replacementPicker = watchSettings + ' .watch-swap-existing';
+        assert.equal(await evaluate(query(addReplacement) + '.open'), false);
+        await openReplacementForm();
         await chooseOption(replacementPicker, layerName('time'));
+        await waitFor('!' + query(addReplacement) + '.open');
         const canvasElement = (elementId: string) => query(`.watch-areas [data-element-id="${elementId}"]`);
         await waitFor(`${canvasElement(id('time'))} && ${canvasElement(id('label'))}`);
         await click(watchSettings + ' .watch-option-hide input');
@@ -672,18 +700,21 @@ try {
         assert.deepEqual(withElementSwap.scene.elements.find(element => element.source === 'label')?.watchOptions, {
             hide: true, swaps: [id('time')],
         });
-        await chooseOption(layerPicker, layerName('time'));
+        await openWatchLayer('time');
         assert.equal(await evaluate(query(replacementPicker) + ' === null'), true);
         await click(label('Undo'));
         assert.deepEqual((await backup()).scene.elements.find(element => element.source === 'label')?.watchOptions, { swaps: [id('time')] });
         await click(label('Redo'));
         assert.deepEqual(await backup(), withElementSwap);
 
-        await chooseOption(layerPicker, layerName('label'));
+        await openWatchLayer('label');
         const libraryReplacement = watchSettings + ' .watch-swap-library';
         assert.ok(withElementSwap.scene.elements.every(element => element.source !== 'battery'));
+        await openReplacementForm();
         await chooseOption(libraryReplacement, 'Battery');
-        await waitFor(query(watchSettings + ' ' + label('Remove Battery 1 replacement')));
+        const replacementRows = watchSettings + ' .preset-list[aria-label="Replacement elements"]';
+        await waitFor(query(replacementRows + ' ' + label('Battery 1')));
+        await waitFor('!' + query(addReplacement) + '.open');
         const withLibraryReplacement = await backup();
         const battery = withLibraryReplacement.scene.elements.find(element => element.source === 'battery');
         assert.ok(battery);
@@ -693,7 +724,8 @@ try {
         await click(label('Redo'));
         assert.deepEqual(await backup(), withLibraryReplacement);
 
-        await chooseOption(layerPicker, layerName('label'));
+        await openWatchLayer('label');
+        await openReplacementForm();
         const replacementIconInput = query(watchSettings + ' input[aria-label="Choose replacement icon file"]');
         await evaluate(`(() => {
             const input = ${replacementIconInput};
@@ -703,7 +735,8 @@ try {
             input.files = transfer.files;
             input.dispatchEvent(new Event('change', { bubbles: true }));
         })()`);
-        await waitFor(query(watchSettings + ' ' + label('Remove Trail icon replacement')));
+        await waitFor(query(replacementRows + ' ' + label('Trail icon')));
+        await waitFor('!' + query(addReplacement) + '.open');
         const withImportedReplacement = await backup();
         const importedIcon = withImportedReplacement.scene.elements.find(element => element.source === 'customIcon');
         assert.ok(importedIcon);
@@ -717,16 +750,23 @@ try {
         const batteryArea = canvasElement(battery.id);
         const importedArea = canvasElement(importedIcon.id);
         await waitFor(`${labelArea} && ${timeArea} && !${batteryArea} && !${importedArea}`);
-        await click(watchSettings + ' ' + label('Preview ' + layerName('time')));
+        await chooseOption(previewReplacement, layerName('time'));
         await waitFor(`!${labelArea} && ${timeArea} && !${batteryArea} && !${importedArea}`);
-        await click(watchSettings + ' ' + label('Preview Battery 1'));
+        await chooseOption(previewReplacement, 'Battery 1');
         await waitFor(`!${labelArea} && !${timeArea} && ${batteryArea} && !${importedArea}`);
         assert.deepEqual(await backup(), withImportedReplacement);
-        await clickElement(byText('Original', query(watchSettings)));
+        await click(watchLayerRow('label'));
+        await waitFor(query(watchLayerRow('label')) + '.getAttribute("aria-expanded") === "false"');
         await waitFor(`${labelArea} && ${timeArea} && !${batteryArea} && !${importedArea}`);
-        await click(watchSettings + ' ' + label('Preview Trail icon'));
+        await openWatchLayer('label');
+        await chooseOption(previewReplacement, 'Battery 1');
+        await waitFor(`!${labelArea} && !${timeArea} && ${batteryArea} && !${importedArea}`);
+        await chooseOption(previewReplacement, 'Original');
+        await waitFor(`${labelArea} && ${timeArea} && !${batteryArea} && !${importedArea}`);
+        await chooseOption(previewReplacement, 'Trail icon');
         await waitFor(`!${labelArea} && !${timeArea} && !${batteryArea} && ${importedArea}`);
-        await click(watchSettings + ' ' + label('Remove Trail icon replacement'));
+        await click(replacementRows + ' ' + label('Trail icon'));
+        await click(replacementRows + ' ' + label('Remove Trail icon replacement'));
         const afterRemove = await backup();
         assert.deepEqual(afterRemove.scene.elements.find(element => element.source === 'label')?.watchOptions, {
             hide: true, swaps: [id('time'), battery.id], hiddenSwaps: [battery.id],
