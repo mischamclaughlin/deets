@@ -526,8 +526,22 @@ try {
         await createColourPreset('Single layer preset', '#ff0000', '#00ff00');
         const hourStyle = (await backup()).scene.colourPresets?.find(item => item.name === 'Single layer preset');
         assert.ok(hourStyle);
-        await chooseOption(pairedPreset, 'Single layer preset');
-        await waitFor(query(pairedPreset) + '.value === ' + JSON.stringify(hourStyle.id) + ' && !' + query(pairedPreset) + '.disabled');
+        const backgroundPair = '.text-background-controls > label select';
+        const hourLayer = (document: Awaited<ReturnType<typeof backup>>) =>
+            document.scene.elements.find((element) => element.source === 'hours');
+        await chooseOption(backgroundPair, 'Single layer preset');
+        const styledHours = hourLayer(await backup());
+        assert.equal(styledHours?.backgroundColourPresetId, hourStyle.id);
+        assert.equal(styledHours?.nightBackgroundColourPresetId, hourStyle.id);
+        assert.equal(styledHours?.backgroundColour, 0xff0000);
+        assert.equal(styledHours?.nightBackgroundColour, 0x00ff00);
+        await chooseOption('.text-background-channel:first-of-type select', 'Custom');
+        const customDay = hourLayer(await backup());
+        assert.equal(customDay?.backgroundColourPresetId, undefined);
+        assert.equal(customDay?.backgroundColour, 0xff0000);
+        assert.equal(customDay?.nightBackgroundColourPresetId, hourStyle.id);
+        await click(label('Undo'));
+        assert.deepEqual(hourLayer(await backup()), styledHours);
         await selectTwoFormats('weekday', 'day');
         await checkDisabledFormats('Date display', ['Weekday', 'DD']);
         await selectTwoFormats('seconds', 'secondsRing');
@@ -785,8 +799,19 @@ try {
         });
         await importFile('Watch settings.deets.json', Buffer.from(serialiseDesign(renamedStyle)));
         assert.deepEqual(await backup(), renamedStyle);
+        if (signed) {
+            const linkedHours = hourLayer(renamedStyle);
+            assert.ok(linkedHours);
+            const backgroundDesign = { scene: { ...renamedStyle.scene, elements: [linkedHours] }, grid: defaultGrid };
+            await importFile('Styled text background.deets.json', Buffer.from(serialiseDesign(backgroundDesign)));
+            const accepted = await backup();
+            assert.equal(hourLayer(accepted)?.backgroundColourPresetId, hourStyle.id);
+            const programme = await download('.prg', () => click(label('Export Garmin')));
+            assert.deepEqual(await readPrgDesign(programme.bytes), accepted);
+            console.log('Verified linked Day and Night text backgrounds in a signed Garmin export and its editable metadata.');
+        }
         await chooseView('document', 'all');
-        console.log('Verified live Element swap preview, original visibility, Library and SVG choices, Undo and editable re-import.');
+        console.log('Verified live on-watch colour and Element swap previews, original visibility, Library and SVG choices, Undo and editable re-import.');
 
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
         await waitFor("!document.querySelector('.file-action-notice')");

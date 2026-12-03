@@ -123,7 +123,7 @@ def apply_text_preset(scene, element_id, preset_id):
 
 
 def set_colour_presets(scene, presets):
-    from designer_colours import colour_presets, preset_colour, set_channel
+    from designer_colours import TEXT_BACKGROUND_CHANNELS, colour_presets, preset_colour, set_channel
     scene = validate_scene(scene)
     checked = colour_presets(presets)
     registry = {preset["id"]: preset for preset in checked}
@@ -145,6 +145,13 @@ def set_colour_presets(scene, presets):
                     preset = registry.get(identity)
                     set_channel(element, f"{appearance}:zone:{index}",
                                 preset_colour(preset, night) if preset else None, identity if preset else None)
+        for night, (background_key, link_key) in enumerate(TEXT_BACKGROUND_CHANNELS):
+            if link_key in element:
+                preset = registry.get(element[link_key])
+                if preset is None:
+                    element.pop(link_key)
+                else:
+                    element[background_key] = preset_colour(preset, night)
     return validate_scene(edited)
 
 

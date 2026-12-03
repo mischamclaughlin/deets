@@ -4,7 +4,7 @@ from collections import Counter
 
 from designer_activity import ACTIVITY_GROUPS, ICON_MASKS
 from designer_charts import device_colour
-from designer_colours import zone_colours
+from designer_colours import TEXT_BACKGROUND_CHANNELS, zone_colours
 from designer_export_icons import icon_signature
 from designer_watch_options import inactive_swap_ids, swap_unit
 
@@ -62,6 +62,10 @@ def colour_controls(scene, catalogue):
                     add_field(link, (f"{row}[{palette_field}]", band), original, colour_key)
             if uses_single_colour:
                 add_field(identity, f"{row}[{field}]", element[colour_key], colour_key, quantise)
+            background_key, background_link = TEXT_BACKGROUND_CHANNELS[night]
+            if background_link in element:
+                add_field(element[background_link], f"{row}[{26 if night else 25}]",
+                          element[background_key], colour_key, device_colour)
 
     for preset in scene.get("colourPresets", []):
         identity = preset["id"]

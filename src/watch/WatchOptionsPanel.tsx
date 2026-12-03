@@ -350,6 +350,7 @@ export function WatchSettingsPanel({ scene, getSnapshot, onSceneChange, swapPrev
     const layer = selectedLayer && swapLayer(scene, selectedLayer);
     const styleLinked = style && scene.elements.some((element) =>
         element.colourPresetId === style.id || element.nightColourPresetId === style.id ||
+        element.backgroundColourPresetId === style.id || element.nightBackgroundColourPresetId === style.id ||
         element.zoneColourPresetIds?.includes(style.id) || element.nightZoneColourPresetIds?.includes(style.id));
     return <>
         <SettingsGroup title="Colour styles">

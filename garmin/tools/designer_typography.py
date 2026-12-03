@@ -427,8 +427,10 @@ def _fit_clock(scene, element_id, metrics, *, validate=True, **changes):
     source = changes.get("source", element["source"])
     if source == "secondsRing":
         element.pop("boxSizing", None)
-        element.pop("backgroundColour", None)
-        element.pop("nightBackgroundColour", None)
+        from designer_colours import TEXT_BACKGROUND_CHANNELS
+        for channel in TEXT_BACKGROUND_CHANNELS:
+            for key in channel:
+                element.pop(key, None)
         element.pop("verticalAlign", None)
         if element["source"] != "secondsRing":
             from designer_model import DEVICES

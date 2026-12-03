@@ -5,6 +5,7 @@ import { setColourPresets, setElementColour, setElementsColourPreset } from "./a
 import { applyBatchPreset } from "./batch-presets.ts";
 import { TextBackgroundControls } from "./TextBackgroundControls.tsx";
 import { ColourInput } from "./ColourInput.tsx";
+import { ColourPresetSelect } from "./ColourPresetSelect.tsx";
 import { WorkspaceIcon } from "./WorkspaceIcon.tsx";
 import { stageSelectionEdit } from "./selection-edit.ts";
 import { commonValue } from "./selection-values.ts";
@@ -73,18 +74,10 @@ export function ElementColourPanel({ scene, elementId, elementIds, onSceneChange
     const colourChanges = pending.filter((item) => item.kind !== "create");
     const creatingPreset = colourChanges.length !== pending.length;
     const pairedChange = colourChanges.find((item) => item.channel === "both");
-    const pairedChoice = pairedChange?.kind === "preset" ? pairedChange.presetId ?? "" : pairedId ?? (elementIds ? "__mixed__" : "");
+    const pairedChoice = pairedChange?.kind === "preset" ? pairedChange.presetId ?? "" : pairedId ?? (elementIds ? undefined : "");
     return <SettingsGroup title="Colours">
-        {!!presets.length && <label className="font-choice">
-            Day and Night preset
-            <select value={pairedChoice} disabled={pending.length > 0}
-                onChange={(event) => queue({ channel: "both", kind: "preset", presetId: event.target.value === "__custom__" ? null : event.target.value })}>
-                <option value="" disabled>Choose preset…</option>
-                {pairedChoice === "__mixed__" && <option value="__mixed__" disabled>Mixed</option>}
-                <option value="__custom__">Custom (unlink both)</option>
-                {presets.map((preset) => <option key={preset.id} value={preset.id}>{preset.name}</option>)}
-            </select>
-        </label>}
+        <ColourPresetSelect label="Day and Night preset" presets={presets} value={pairedChoice} paired disabled={pending.length > 0}
+            onChange={(presetId) => queue({ channel: "both", kind: "preset", presetId })} />
         {presetDraft ? <form aria-label="New colour preset" className="inspector-preset-form" onKeyDown={(event) => {
             if (event.key !== "Escape" || creatingPreset) return;
             event.preventDefault();
@@ -146,14 +139,8 @@ export function ElementColourPanel({ scene, elementId, elementIds, onSceneChange
                 <div className="colour-channel-heading"><WorkspaceIcon kind={night ? "moon" : "sun"} />
                     {label}
                 </div>
-                {!!presets.length && <label className="font-choice">
-                    {label} preset
-                    <select value={presetId ?? "__mixed__"} disabled={creatingPreset} onChange={(event) => queue({ channel, kind: "preset", presetId: event.target.value || null })}>
-                        {presetId === undefined && <option value="__mixed__" disabled>Mixed</option>}
-                        <option value="">Custom</option>
-                        {presets.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                    </select>
-                </label>}
+                <ColourPresetSelect label={label + " preset"} presets={presets} value={presetId} disabled={creatingPreset}
+                    onChange={(presetId) => queue({ channel, kind: "preset", presetId })} />
                 <ColourInput label={`${label} colour`} value={colour}
                     disabled={creatingPreset || values.some((item) => !!item.presetId) || change?.kind === "preset"}
                     onChange={(value) => queue({ channel, kind: "colour", colour: value })} />

@@ -109,6 +109,12 @@ def set_channel(element, channel, colour=None, preset_id=None):
     element.pop("nightColourPresetId" if channel.startswith("night") else "colourPresetId", None)
 
 
+TEXT_BACKGROUND_CHANNELS = (
+    ("backgroundColour", "backgroundColourPresetId"),
+    ("nightBackgroundColour", "nightBackgroundColourPresetId"),
+)
+
+
 def watch_colour_preview(scene, choices, night):
     """Apply the watch's independent Background and Style settings to a render copy."""
     options = {"background": scene.get("watchBackgrounds", [])}
@@ -130,10 +136,14 @@ def watch_colour_preview(scene, choices, night):
     link_key = "nightColourPresetId" if night else "colourPresetId"
     palette_key = "nightZoneColours" if night else "zoneColours"
     band_key = "nightZoneColourPresetIds" if night else "zoneColourPresetIds"
+    fill_key, fill_link = TEXT_BACKGROUND_CHANNELS[night]
     for original in scene["elements"]:
         element = {**original}
         identity = element.get(link_key)
         element[colour_key] = selected.get(f"style:{identity}", element[colour_key])
+        fill_style = f"style:{element.get(fill_link)}"
+        if fill_style in selected:
+            element[fill_key] = selected[fill_style]
         if element["source"] in ZONE_SOURCES:
             links = element.get(band_key, [identity] * 5)
             element[palette_key] = [selected.get(f"style:{link}", colour)

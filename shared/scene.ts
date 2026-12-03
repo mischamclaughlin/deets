@@ -113,6 +113,8 @@ export interface SceneElement {
     /** Opaque text-box fill; omission keeps that appearance transparent. */
     backgroundColour?: number;
     nightBackgroundColour?: number;
+    backgroundColourPresetId?: string;
+    nightBackgroundColourPresetId?: string;
     colourPresetId?: string;
     nightColourPresetId?: string;
     /** Five independently editable bands for heart-rate and temperature charts. */
