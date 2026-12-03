@@ -109,6 +109,39 @@ def set_channel(element, channel, colour=None, preset_id=None):
     element.pop("nightColourPresetId" if channel.startswith("night") else "colourPresetId", None)
 
 
+def watch_colour_preview(scene, choices, night):
+    """Apply the watch's independent Background and Style settings to a render copy."""
+    options = {"background": scene.get("watchBackgrounds", [])}
+    options.update({f"style:{preset['id']}": preset.get("watchColours", []) for preset in scene.get("colourPresets", [])})
+    if not isinstance(choices, dict) or not choices or choices.keys() - options.keys():
+        raise ValueError("Choose existing on-watch colour alternatives.")
+    colour_key = "nightColour" if night else "colour"
+    selected = {}
+    for target, name in choices.items():
+        choice = next((choice for choice in options[target] if choice["name"] == name), None)
+        if choice is None:
+            raise ValueError("Choose existing on-watch colour alternatives.")
+        selected[target] = choice[colour_key]
+
+    background_key = "nightBackground" if night else "background"
+    rendered = {**scene, "elements": []}
+    if "background" in selected:
+        rendered[background_key] = selected["background"]
+    link_key = "nightColourPresetId" if night else "colourPresetId"
+    palette_key = "nightZoneColours" if night else "zoneColours"
+    band_key = "nightZoneColourPresetIds" if night else "zoneColourPresetIds"
+    for original in scene["elements"]:
+        element = {**original}
+        identity = element.get(link_key)
+        element[colour_key] = selected.get(f"style:{identity}", element[colour_key])
+        if element["source"] in ZONE_SOURCES:
+            links = element.get(band_key, [identity] * 5)
+            element[palette_key] = [selected.get(f"style:{link}", colour)
+                                    for link, colour in zip(links, zone_colours(element, night=night))]
+        rendered["elements"].append(element)
+    return rendered
+
+
 def validate_zone_colours(original, result, registry):
     for palette_key, links_key, base_link in (("zoneColours", "zoneColourPresetIds", "colourPresetId"),
                                                ("nightZoneColours", "nightZoneColourPresetIds", "nightColourPresetId")):

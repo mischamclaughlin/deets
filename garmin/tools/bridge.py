@@ -66,9 +66,13 @@ def layout(payload):
     hidden = inactive_swap_ids(scene)
     if "swapPreview" in payload:
         hidden = swap_preview_hidden_ids(scene, payload["swapPreview"], hidden)
+    rendered = scene
+    if "colourPreview" in payload:
+        from designer_colours import watch_colour_preview
+        rendered = watch_colour_preview(scene, payload["colourPreview"], night)
     operations, areas = [], []
     fonts = set()
-    for element in scene["elements"]:
+    for element in rendered["elements"]:
         if element["id"] in hidden or element["visible"] == ("day" if night else "night"):
             continue
         info = model.SOURCES[element["source"]]
@@ -94,12 +98,12 @@ def layout(payload):
             _, images[key] = ring_font(*signature)
             fonts.add(key)
     token = mapping(scene)
-    previews = {key: payload[key] for key in ("preview", "swapPreview") if key in payload}
+    previews = {key: payload[key] for key in ("preview", "swapPreview", "colourPreview") if key in payload}
     if previews:
         # Preview tokens can never satisfy the live export mapping guard.
         token = "preview:" + hashlib.sha256((token + json.dumps(previews, sort_keys=True)).encode()).hexdigest()
     return {"scene": scene, "size": model.DEVICES[scene["device"]], "mapping": token,
-            "background": device_colour(scene.get("nightBackground", 0) if night else scene["background"]), "areas": areas,
+            "background": device_colour(rendered.get("nightBackground", 0) if night else rendered["background"]), "areas": areas,
             "ops": [{**operation, "colour": device_colour(operation["colour"])} for operation in operations],
             "assets": {font: "data:image/png;base64," + base64.b64encode(images[font]).decode() for font in sorted(fonts)}}
 

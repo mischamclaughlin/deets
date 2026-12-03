@@ -12,7 +12,7 @@ import { activeSavedDesign, rememberActiveDesign } from "./saved-designs.ts";
 import { prepareDesign, serialiseDesign } from "./design-file.ts";
 import { SavedDesignsPage } from "./SavedDesignsPage.tsx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import { devices, inheritsFont, isClockSource, isDateSource, isEditableTextSource, type Scene, type WatchSwapPreview } from "../../shared/scene.ts";
+import { devices, inheritsFont, isClockSource, isDateSource, isEditableTextSource, type Scene, type WatchColourPreview, type WatchSwapPreview } from "../../shared/scene.ts";
 import { copyElement, deleteElement, refreshFonts } from "./api.ts";
 import { addGridLine, editGridLine, gridLines, type LinearGridAxis } from "./grid.ts";
 import { guidePosition } from "./grid-details.ts";
@@ -76,6 +76,23 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const currentSwapPreview = swapPreview?.revision === revision && scene.elements.some(({ id, watchOptions }) =>
         id === swapPreview.choice.anchorId && watchOptions?.swaps?.includes(swapPreview.choice.choiceId))
         ? swapPreview.choice : undefined;
+    const [colourPreview, setColourPreview] = useState<{ revision: number; choices: WatchColourPreview }>();
+    const currentColourPreview = useMemo(() => {
+        if (colourPreview?.revision !== revision) return;
+        const available = new Map([
+            ["background", scene.watchBackgrounds] as const,
+            ...(scene.colourPresets ?? []).map((preset) => ["style:" + preset.id, preset.watchColours] as const),
+        ]);
+        const choices = Object.entries(colourPreview.choices).filter(([target, name]) =>
+            available.get(target)?.some((choice) => choice.name === name));
+        return choices.length ? Object.fromEntries(choices) : undefined;
+    }, [colourPreview, revision, scene.colourPresets, scene.watchBackgrounds]);
+    function previewColour(target: string, name: string) {
+        const choices = { ...currentColourPreview };
+        if (name) choices[target] = name;
+        else delete choices[target];
+        setColourPreview({ revision, choices });
+    }
     const [fontsReady, setFontsReady] = useState(false);
     const [fontError, setFontError] = useState<string>();
     const [saveFeedback, setSaveFeedback] = useState<{ revision: number; savedRevision: string; name: string }>();
@@ -395,6 +412,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 scene={scene}
                 layout={layout}
                 swapPreview={currentSwapPreview}
+                colourPreview={currentColourPreview}
                 editRevision={revision}
                 fileActions={<>
                     <DesignFileActions {...document} revision={revision} disabled={!fontsReady || !!fontError}
@@ -560,6 +578,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                         hidden={sidebarView !== "all" && sidebarView !== "watch-settings"}>
                         <div id="sidebar-watch-settings">
                             <WatchSettingsPanel scene={scene} getSnapshot={getSnapshot} onSceneChange={setScene} swapPreview={currentSwapPreview}
+                                colourPreview={currentColourPreview} onColourPreviewChange={previewColour}
                                 onSwapPreviewChange={(choice) => setSwapPreview(choice ? { revision, choice } : undefined)} />
                         </div>
                     </SidebarViewSection>

@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type SetStateAction } from "react";
 import {
     WATCH_COLOUR_NAME_LIMIT, WATCH_OPTION_LIMIT, canToggleWatchSeconds,
-    isDataTextSource, watchGraphMinimums, type Scene, type SceneElement, type WatchColourChoice, type WatchMapping, type WatchSwapPreview,
+    isDataTextSource, watchGraphMinimums, type Scene, type SceneElement, type WatchColourChoice, type WatchColourPreview, type WatchMapping, type WatchSwapPreview,
 } from "../../shared/scene.ts";
 import { addSwapElement, addSwapIcon } from "./api.ts";
 import { importIcon } from "./import-icon.ts";
@@ -27,11 +27,13 @@ function ColourSwatches({ colour, nightColour }: Omit<WatchColourChoice, "name">
     </span>;
 }
 
-function WatchColourChoices({ label, choices = [], original, onChange }: {
+function WatchColourChoices({ label, choices = [], original, onChange, previewed, onPreview }: {
     label: string;
     choices?: readonly WatchColourChoice[];
     original: Omit<WatchColourChoice, "name">;
     onChange: (choices: WatchColourChoice[]) => void;
+    previewed?: string;
+    onPreview?: (name: string) => void;
 }) {
     const [expandedId, setExpandedId] = useState<string>();
     const items = choices.map((choice, index) => ({ ...choice, id: String(index) }));
@@ -49,15 +51,26 @@ function WatchColourChoices({ label, choices = [], original, onChange }: {
                 onChange([...choices, { ...original, name: `Colour ${number}` }]);
                 setExpandedId(String(choices.length));
             }}>Add colour alternative</button>
+        {!!choices.length && onPreview && <label className="font-choice">Preview colour
+            <select aria-label={"Preview " + label.toLowerCase()} value={previewed ?? ""}
+                onChange={(event) => onPreview(event.currentTarget.value)}>
+                <option value="">Original</option>
+                {choices.map(({ name }) => <option key={name} value={name}>{name}</option>)}
+            </select>
+        </label>}
         <PresetList label={label} presets={items} expandedId={selected?.id} onToggle={setExpandedId}
             preview={(choice) => <ColourSwatches colour={choice.colour} nightColour={choice.nightColour} />}>
             {selected && <>
                 <WatchColourName key={selected.id} name={selected.name}
                     unavailable={items.filter(({ id }) => id !== selected.id).map(({ name }) => colourNameKey(name))}
-                    onChange={(name) => edit({ name })} />
+                    onChange={(name) => {
+                        if (previewed === selected.name) onPreview?.(name);
+                        edit({ name });
+                    }} />
                 <ColourInput label="Day alternative colour" value={selected.colour} onChange={(colour) => edit({ colour })} />
                 <ColourInput label="Night alternative colour" value={selected.nightColour} onChange={(nightColour) => edit({ nightColour })} />
                 <button type="button" className="add-element preset-delete" onClick={() => {
+                    if (previewed === selected.name) onPreview?.("");
                     onChange(choices.filter((_, index) => String(index) !== selected.id));
                     setExpandedId(undefined);
                 }}>Remove colour alternative</button>
@@ -322,7 +335,10 @@ function WatchLayerOptions({ scene, getSnapshot, onSceneChange, element, onChang
     </div>;
 }
 
-export function WatchSettingsPanel({ scene, getSnapshot, onSceneChange, swapPreview, onSwapPreviewChange }: SceneUpdates & {
+export function WatchSettingsPanel({ scene, getSnapshot, onSceneChange, swapPreview, onSwapPreviewChange,
+    colourPreview, onColourPreviewChange }: SceneUpdates & {
+    colourPreview?: WatchColourPreview;
+    onColourPreviewChange: (target: string, name: string) => void;
     swapPreview?: WatchSwapPreview;
     onSwapPreviewChange: (preview: WatchSwapPreview | undefined) => void;
 }) {
@@ -341,6 +357,8 @@ export function WatchSettingsPanel({ scene, getSnapshot, onSceneChange, swapPrev
                 preview={(preset) => <ColourSwatches colour={preset.colour} nightColour={preset.nightColour ?? preset.colour} />}>
                 {style && <>
                     <WatchColourChoices key={style.id} label={`${style.name} alternatives`} choices={style.watchColours}
+                        previewed={colourPreview?.["style:" + style.id]}
+                        onPreview={styleLinked ? (name) => onColourPreviewChange("style:" + style.id, name) : undefined}
                         original={{ colour: style.colour, nightColour: style.nightColour ?? style.colour }}
                         onChange={(choices) => onSceneChange((current) => ({
                             ...current,
@@ -358,6 +376,7 @@ export function WatchSettingsPanel({ scene, getSnapshot, onSceneChange, swapPrev
         </SettingsGroup>
         <SettingsGroup title="Background">
             <WatchColourChoices label="Background alternatives" choices={scene.watchBackgrounds}
+                previewed={colourPreview?.background} onPreview={(name) => onColourPreviewChange("background", name)}
                 original={{ colour: scene.background, nightColour: scene.nightBackground ?? 0 }}
                 onChange={(choices) => onSceneChange((current) => {
                     const next = { ...current };

@@ -3,7 +3,7 @@ import copy
 import unittest
 import bridge
 import designer_model as model
-from designer_charts import device_colour
+from designer_charts import device_colour, shade
 from designer_activity import add_activity, icon_ops
 from designer_preview import scenario_values
 from designer_typography import add_time
@@ -76,6 +76,44 @@ class PreviewTests(unittest.TestCase):
                         self.assertEqual(rendered['scene'], before)
                         self.assertTrue(rendered['ops'])
                 self.assertEqual(scene, before)
+
+    def test_watch_colour_preview_changes_background_text_and_linked_chart_bands(self):
+        from designer_actions import set_element_colour_preset
+
+        scene = add_time(self.scene())
+        scene = add_activity(scene, "heartRate", {"graph": True})
+        chart = next(element for element in scene["elements"] if element["source"] == "heartZones")
+        chart_id = chart["id"]
+        text_id = scene["elements"][0]["id"]
+        trail = dict(name="Trail", colour=0xFF5500, nightColour=0x5500FF)
+        dusk = dict(name="Dusk", colour=0x00AA00, nightColour=0x000055)
+        scene["watchBackgrounds"] = [dusk]
+        scene["colourPresets"] = [dict(id="Ink", name="Ink", colour=0xFFFFFF, watchColours=[trail])]
+        scene = set_element_colour_preset(scene, text_id, "both", "Ink")
+        scene = set_element_colour_preset(scene, chart_id, "day:zone:1", "Ink")
+        scene = set_element_colour_preset(scene, chart_id, "night:zone:1", "Ink")
+        original = copy.deepcopy(scene)
+        choices = {"background": "Dusk", "style:Ink": "Trail"}
+        scenario = dict(DEFAULT, readings="large")
+        for night, key in ((False, "colour"), (True, "nightColour")):
+            with self.subTest(night=night):
+                normal = bridge.layout(dict(scene=scene, night=night, preview=scenario))
+                preview = bridge.layout(dict(scene=scene, night=night, preview=scenario, colourPreview=choices))
+                self.assertEqual(preview["scene"], normal["scene"])
+                self.assertEqual(preview["areas"], normal["areas"])
+                self.assertEqual(preview["background"], device_colour(dusk[key]))
+                self.assertEqual({op["colour"] for op in preview["ops"] if op["elementId"] == text_id},
+                                 {device_colour(trail[key])})
+                chart_preview = [op for op in preview["ops"] if op["elementId"] == chart_id]
+                chart_original = [op for op in normal["ops"] if op["elementId"] == chart_id]
+                self.assertEqual(len(chart_original), 5)
+                chart_original[1] = {**chart_original[1], "colour": device_colour(shade(trail[key], 24))}
+                self.assertEqual(chart_preview, chart_original)
+                self.assertTrue(preview["mapping"].startswith("preview:"))
+        self.assertEqual(scene, original)
+        for invalid in ({}, {"background": "Original"}, {"style:Missing": "Trail"}, {"style:Ink": []}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                bridge.layout(dict(scene=scene, colourPreview=invalid))
 
     def test_swap_preview_isolates_the_chosen_unit_and_composes_with_a_scenario(self):
         scene = self.scene()

@@ -77,6 +77,7 @@ export interface WatchLayerOptions {
     /** Legacy per-layer choices retained for editable design compatibility. */
     colours?: WatchColourChoice[];
 }
+export type WatchColourPreview = Readonly<Record<string, string>>;
 export interface WatchSwapPreview { anchorId: string; choiceId: string }
 /** Portable, row-major, MSB-first monochrome coverage; at most 64 × 64 pixels. */
 export interface CustomIcon { name: string; width: number; height: number; bits: string; }

@@ -1,7 +1,7 @@
 import { elementName } from "./element-name.ts";
 import type { PreviewScenario } from "./preview-scenario.ts";
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { devices, type Scene, type SceneElement, type WatchMapping, type WatchSwapPreview } from "../../shared/scene.ts";
+import { devices, type Scene, type SceneElement, type WatchMapping, type WatchColourPreview, type WatchSwapPreview } from "../../shared/scene.ts";
 import { previewWatch } from "./api.ts";
 import { preparedMapping } from "./mapping-cache.ts";
 import { gridLines, type GridSettings } from "./grid.ts";
@@ -20,6 +20,7 @@ interface Props {
     night?: boolean;
     previewScenario?: PreviewScenario;
     swapPreview?: WatchSwapPreview;
+    colourPreview?: WatchColourPreview;
     showAreas?: boolean;
     showCircumference?: boolean;
     showGuideLines?: boolean;
@@ -65,12 +66,13 @@ interface Result {
     night: boolean;
     previewScenario?: PreviewScenario;
     swapPreview?: WatchSwapPreview;
+    colourPreview?: WatchColourPreview;
     layout?: WatchMapping;
     error?: string;
 }
 
 /** Native watch pixels with browser-only area and circumference annotations. */
-export function WatchCanvas({ scene, layout, night = false, previewScenario, swapPreview, showAreas = true, showCircumference = false, showGuideLines = false, grid, mirrorGrid = false, selectedGridLineIds, selectedGridArea, selectedGridAreas, onSelectGridArea, onSelectGridLine, onChangeGrid, snapEnabled = false, snapToGrid = true, snapToGuides = true, snapToElements = false, snapGridToElements = true, outlineMode = "selected", onMoveSelection, onSelectElement, selectedElementId, selectedElementIds }: Props) {
+export function WatchCanvas({ scene, layout, night = false, previewScenario, swapPreview, colourPreview, showAreas = true, showCircumference = false, showGuideLines = false, grid, mirrorGrid = false, selectedGridLineIds, selectedGridArea, selectedGridAreas, onSelectGridArea, onSelectGridLine, onChangeGrid, snapEnabled = false, snapToGrid = true, snapToGuides = true, snapToElements = false, snapGridToElements = true, outlineMode = "selected", onMoveSelection, onSelectElement, selectedElementId, selectedElementIds }: Props) {
     const size = devices[scene.device];
     const canvas = useRef<HTMLCanvasElement>(null);
     const areas = useRef<SVGSVGElement>(null);
@@ -88,8 +90,8 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, swa
     const selectedGroups = (layout?.groups ?? []).filter((group) => group.elementIds.length >= 2 &&
         group.elementIds.every((id) => selectedElementIds?.includes(id)));
     const groupedSelection = new Set(selectedGroups.flatMap((group) => group.elementIds));
-    const prepared = previewScenario || swapPreview ? undefined : preparedMapping(pixelScene, night);
-    const current = result?.scene === pixelScene && result.night === night && result.previewScenario === previewScenario && result.swapPreview === swapPreview ? result
+    const prepared = previewScenario || swapPreview || colourPreview ? undefined : preparedMapping(pixelScene, night);
+    const current = result?.scene === pixelScene && result.night === night && result.previewScenario === previewScenario && result.swapPreview === swapPreview && result.colourPreview === colourPreview ? result
         : prepared ? { scene: pixelScene, night, layout: prepared } : undefined;
     const pendingMapping = current?.layout;
     const signature = pendingMapping ? `${pendingMapping.mapping}:${night}` : undefined;
@@ -99,11 +101,11 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, swa
 
     useEffect(() => {
         const controller = new AbortController();
-        if (!previewScenario && !swapPreview && preparedMapping(pixelScene, night)) return;
-        void previewWatch(pixelScene, night, controller.signal, previewScenario, swapPreview)
+        if (!previewScenario && !swapPreview && !colourPreview && preparedMapping(pixelScene, night)) return;
+        void previewWatch(pixelScene, night, controller.signal, previewScenario, swapPreview, colourPreview)
             .then((layout) => {
                 if (!controller.signal.aborted)
-                    setResult({ scene: pixelScene, night, previewScenario, swapPreview, layout });
+                    setResult({ scene: pixelScene, night, previewScenario, swapPreview, colourPreview, layout });
             })
             .catch((error) => {
                 if (!controller.signal.aborted)
@@ -112,6 +114,7 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, swa
                         night,
                         previewScenario,
                         swapPreview,
+                        colourPreview,
                         error:
                             error instanceof Error
                                 ? error.message
@@ -119,7 +122,7 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, swa
                     });
             });
         return () => controller.abort();
-    }, [pixelScene, night, previewScenario, swapPreview]);
+    }, [pixelScene, night, previewScenario, swapPreview, colourPreview]);
 
     useLayoutEffect(() => {
         if (!pendingMapping || !canvas.current || !signature) return;
@@ -135,6 +138,7 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, swa
                         night,
                         previewScenario,
                         swapPreview,
+                        colourPreview,
                         error:
                             error instanceof Error
                                 ? error.message
@@ -142,7 +146,7 @@ export function WatchCanvas({ scene, layout, night = false, previewScenario, swa
                     });
             });
         return () => controller.abort();
-    }, [pendingMapping, signature, pixelScene, night, previewScenario, swapPreview]);
+    }, [pendingMapping, signature, pixelScene, night, previewScenario, swapPreview, colourPreview]);
 
     useEffect(() => {
         if (onSelectElement && restoreFocus.current && !(selectedElementIds?.includes(restoreFocus.current) ?? restoreFocus.current === selectedElementId)) {
