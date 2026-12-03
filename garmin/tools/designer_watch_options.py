@@ -63,6 +63,20 @@ def layer_options(options, source, width, height):
     return validated
 
 
+def alternative_elements(scene):
+    """Prepare alternate data, icons and graphs with their original geometry."""
+    data = {element["id"]: element["watchOptions"]["data"] for element in scene["elements"]
+            if element.get("watchOptions", {}).get("data")}
+    alternatives = {}
+    for index, element in enumerate(scene["elements"]):
+        sources = element.get("watchOptions", {}).get("graphs") or data.get(element["id"], ())
+        if element["source"] in ICON_MASKS:
+            sources = [ACTIVITY_GROUPS[source][0] for source in data.get(element.get("activityId"), ())]
+        if sources:
+            alternatives[index] = [{**element, "source": source} for source in sources]
+    return alternatives
+
+
 def swap_groups(scene):
     for element in scene["elements"]:
         options = element.get("watchOptions", {})
@@ -100,6 +114,43 @@ def swap_preview_hidden_ids(scene, preview, hidden):
         raise ValueError(invalid)
     group = {member for element_id in [anchor, *alternatives] for member in swap_unit(scene, element_id)}
     return (hidden | group) - set(swap_unit(scene, choice))
+
+
+def preview_watch_choice(scene, preview, hidden):
+    """Render a configured layer or source choice without modifying the accepted scene."""
+    if not isinstance(preview, dict) or "kind" not in preview:
+        return scene, swap_preview_hidden_ids(scene, preview, hidden)
+    invalid = "Choose a configured data or graph preview."
+    if (set(preview) != {"anchorId", "choiceId", "kind"} or preview["kind"] not in ("data", "graphs")
+            or not isinstance(preview["anchorId"], str) or not isinstance(preview["choiceId"], str)):
+        raise ValueError(invalid)
+
+    identity, choice, kind = preview["anchorId"], preview["choiceId"], preview["kind"]
+    anchor = next((element for element in scene["elements"] if element["id"] == identity), None)
+    sources = anchor and anchor.get("watchOptions", {}).get(kind, ())
+    if not sources or choice not in sources:
+        raise ValueError(invalid)
+    if identity in hidden:
+        owner = next((owner for owner, replacements in swap_groups(scene) if identity in replacements), None)
+        if owner is not None:
+            hidden = swap_preview_hidden_ids(scene, {"anchorId": owner, "choiceId": identity}, hidden)
+
+    choice_index = sources.index(choice)
+    unit = set(swap_unit(scene, identity)) if kind == "data" else {identity}
+    alternatives = alternative_elements(scene)
+    elements = []
+    for index, element in enumerate(scene["elements"]):
+        if element["id"] in unit:
+            variant = alternatives[index][choice_index]
+            if element is anchor and kind == "data":
+                variant["boxSizing"] = "fixed"
+            if choice in ZONE_SOURCES and element["source"] not in ZONE_SOURCES:
+                # A non-zone graph's native row uses its main colour for every band.
+                variant["zoneColours"] = [element["colour"]] * 5
+                variant["nightZoneColours"] = [element["nightColour"]] * 5
+            element = variant
+        elements.append(element)
+    return {**scene, "elements": elements}, hidden
 
 
 def validate_swap_groups(scene):

@@ -41,7 +41,7 @@ function WatchChoicePreview({ label, accessibleLabel, choices, previewed, onPrev
 }) {
     if (!choices.length) return null;
     return <label className="font-choice">{label}
-        <select aria-label={accessibleLabel} value={previewed ?? ""}
+        <select aria-label={accessibleLabel ?? label} value={previewed ?? ""}
             onChange={(event) => onPreview(event.currentTarget.value || undefined)}>
             <option value="">Original</option>
             {choices.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}
@@ -169,7 +169,7 @@ function WatchColourName({ name, unavailable, onChange }: {
     </>;
 }
 
-function WatchSourceChoices({ kind, original, sources = [], choices, onChange }: {
+function WatchSourceChoices({ kind, original, sources = [], choices, onChange, previewedChoice, onPreview }: SwapPreviewControls & {
     kind: "data" | "graph";
     original: string;
     sources?: readonly string[];
@@ -198,10 +198,12 @@ function WatchSourceChoices({ kind, original, sources = [], choices, onChange }:
                 })}
             </select>
         </label>
+        <WatchChoicePreview label={"Preview " + kind} choices={names} previewed={previewedChoice} onPreview={onPreview} />
         <WatchChoiceList label={`On-watch ${kind} choices`} choices={names}
             removeLabel={(name) => `Remove ${name} choice`}
             focusFallback={() => addChoice.current?.focus()}
             onRemove={(source) => {
+                if (previewedChoice === source) onPreview(undefined);
                 const remaining = sources.filter((item) => item !== source);
                 onChange(remaining.length ? remaining : undefined);
             }} />
@@ -344,10 +346,18 @@ function WatchElementChoices({ scene, getSnapshot, onSceneChange, element, swaps
 
 type WatchOptions = NonNullable<SceneElement["watchOptions"]>;
 
-function WatchLayerOptions({ scene, getSnapshot, onSceneChange, element, onChange, previewedChoice, onPreview }: SceneUpdates & SwapPreviewControls & {
+function WatchLayerOptions({ scene, getSnapshot, onSceneChange, element, onChange, preview, onPreview }: SceneUpdates & {
     element: SceneElement;
     onChange: (options: WatchOptions | undefined) => void;
+    preview?: WatchSwapPreview;
+    onPreview: (choice: WatchSwapPreview | undefined) => void;
 }) {
+    function previewControls(kind?: WatchSwapPreview["kind"]): SwapPreviewControls {
+        return {
+            previewedChoice: preview?.kind === kind ? preview?.choiceId : undefined,
+            onPreview: (choiceId) => onPreview(choiceId ? { anchorId: element.id, choiceId, kind } : undefined),
+        };
+    }
     const options = element.watchOptions;
     const owner = scene.elements.find(({ watchOptions }) => watchOptions?.swaps?.includes(element.id));
     function update(changes: WatchOptions) {
@@ -366,9 +376,9 @@ function WatchLayerOptions({ scene, getSnapshot, onSceneChange, element, onChang
                 onChange={(event) => update({ seconds: event.currentTarget.checked ? true : undefined })} />
             Allow seconds toggle
         </label>}
-        {dataSources.has(element.source) && <WatchSourceChoices kind="data" original={element.source}
+        {dataSources.has(element.source) && <WatchSourceChoices kind="data" original={element.source} {...previewControls("data")}
             sources={options?.data} choices={dataChoices} onChange={(data) => update({ data })} />}
-        {Object.hasOwn(watchGraphMinimums, element.source) && <WatchSourceChoices kind="graph" original={element.source}
+        {Object.hasOwn(watchGraphMinimums, element.source) && <WatchSourceChoices kind="graph" original={element.source} {...previewControls("graphs")}
             sources={options?.graphs} choices={graphChoices.filter(({ source }) => {
                 const minimum = watchGraphMinimums[source];
                 return minimum.width <= element.width && minimum.height <= element.height;
@@ -380,7 +390,7 @@ function WatchLayerOptions({ scene, getSnapshot, onSceneChange, element, onChang
                 Allow hiding on the watch
             </label>
             <WatchElementChoices scene={scene} getSnapshot={getSnapshot} onSceneChange={onSceneChange} element={element} swaps={options?.swaps}
-                previewedChoice={previewedChoice} onPreview={onPreview} onChange={(swaps) => update({ swaps })} />
+                {...previewControls()} onChange={(swaps) => update({ swaps })} />
         </>}
     </div>;
 }
@@ -473,8 +483,8 @@ export function WatchSettingsPanel({ scene, getSnapshot, onSceneChange, swapPrev
                     {layer && <>
                         {selectedLayer?.id !== layer.id && <p className="typography-status">Shares on-watch options with {elementName(scene, layer.id)}.</p>}
                         <WatchLayerOptions key={layer.id} scene={scene} getSnapshot={getSnapshot} onSceneChange={onSceneChange}
-                            element={layer} previewedChoice={swapPreview?.anchorId === layer.id ? swapPreview.choiceId : undefined}
-                            onPreview={(choiceId) => onSwapPreviewChange(choiceId ? { anchorId: layer.id, choiceId } : undefined)}
+                            element={layer} preview={swapPreview?.anchorId === layer.id ? swapPreview : undefined}
+                            onPreview={onSwapPreviewChange}
                             onChange={(options) => onSceneChange((current) => ({
                                 ...current,
                                 elements: current.elements.map((element) => {

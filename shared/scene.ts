@@ -78,7 +78,12 @@ export interface WatchLayerOptions {
     colours?: WatchColourChoice[];
 }
 export type WatchColourPreview = Readonly<Record<string, string>>;
-export interface WatchSwapPreview { anchorId: string; choiceId: string }
+export interface WatchSwapPreview {
+    anchorId: string;
+    choiceId: string;
+    /** Omitted for a replacement layer. */
+    kind?: "data" | "graphs";
+}
 /** Portable, row-major, MSB-first monochrome coverage; at most 64 × 64 pixels. */
 export interface CustomIcon { name: string; width: number; height: number; bits: string; }
 /** Native coverage relative to the original fill box. Omitted coverage fills the entire box. */

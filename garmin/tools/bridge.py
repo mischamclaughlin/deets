@@ -62,14 +62,14 @@ def layout(payload):
     if "preview" in payload:
         from designer_preview import scenario_values
         values = scenario_values(scenario, model.CATALOG)
-    from designer_watch_options import inactive_swap_ids, swap_preview_hidden_ids
+    from designer_watch_options import inactive_swap_ids, preview_watch_choice
     hidden = inactive_swap_ids(scene)
-    if "swapPreview" in payload:
-        hidden = swap_preview_hidden_ids(scene, payload["swapPreview"], hidden)
     rendered = scene
     if "colourPreview" in payload:
         from designer_colours import watch_colour_preview
         rendered = watch_colour_preview(scene, payload["colourPreview"], night)
+    if "swapPreview" in payload:
+        rendered, hidden = preview_watch_choice(rendered, payload["swapPreview"], hidden)
     operations, areas = [], []
     fonts = set()
     for element in rendered["elements"]:

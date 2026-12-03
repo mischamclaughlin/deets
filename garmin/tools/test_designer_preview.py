@@ -149,6 +149,62 @@ class PreviewTests(unittest.TestCase):
             with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "selected Element swap"):
                 bridge.layout({"scene": scene, "swapPreview": invalid})
 
+    def test_data_choice_preview_preserves_fixed_bounds_and_follows_the_linked_icon(self):
+        scene = add_activity(self.scene(), "steps", {"icon": True, "graph": True})
+        rows = {element["id"]: element for element in scene["elements"]}
+        rows["steps"].update(watchOptions={"data": ["heartRate"]}, boxSizing="hug", backgroundColour=0xFFFFFF)
+        scenario = dict(DEFAULT, readings="large")
+        original = bridge.layout(dict(scene=scene, preview=scenario))
+        watch_choice = dict(anchorId="steps", choiceId="heartRate", kind="data")
+        preview = bridge.layout(dict(scene=scene, preview=scenario, swapPreview=watch_choice))
+        areas = {area["id"]: area for area in preview["areas"]}
+        self.assertEqual(areas["steps"]["source"], "heartRate")
+        self.assertEqual(areas["stepsIcon"]["source"], "heartIcon")
+        self.assertEqual(areas["stepsWeek"]["source"], "stepsWeek")
+        for area in original["areas"]:
+            for key in ("x", "y", "width", "height"):
+                self.assertEqual(areas[area["id"]][key], area[key])
+        self.assertEqual(preview["scene"], original["scene"])
+        expected = model.render_text_ops({**scene, "elements": [
+            {**rows["steps"], "source": "heartRate", "boxSizing": "fixed"},
+        ]}, values=scenario_values(scenario, model.CATALOG))
+        for op in expected:
+            op["colour"] = device_colour(op["colour"])
+        self.assertEqual([op for op in preview["ops"] if op["elementId"] == "steps"], expected)
+        self.assertEqual([op for op in preview["ops"] if op["elementId"] == "stepsWeek"],
+                         [op for op in original["ops"] if op["elementId"] == "stepsWeek"])
+        self.assertTrue(preview["mapping"].startswith("preview:"))
+        for invalid in ({**watch_choice, "kind": []}, {**watch_choice, "choiceId": "temperature"},
+                        {**watch_choice, "kind": "graphs"}, {**watch_choice, "anchorId": "stepsIcon"}):
+            with self.subTest(invalid=invalid), self.assertRaisesRegex(ValueError, "configured data or graph"):
+                bridge.layout(dict(scene=scene, swapPreview=invalid))
+
+    def test_graph_preview_reveals_hidden_choice_and_uses_the_exported_palette_fallback(self):
+        from designer_charts import chart_ops, shade
+
+        scene = self.scene()
+        base = dict(font="widget", x=160, y=175, width=80, height=30, align="centre",
+                    colour=0xFFFFFF, nightColour=0x0000FF, visible="both")
+        scene["elements"] = [
+            dict(base, id="original", source="walkWeek", watchOptions={"swaps": ["alternate"], "hiddenSwaps": ["alternate"]}),
+            dict(base, id="alternate", source="stepsWeek", colourPresetId="ink", nightColourPresetId="ink",
+                 watchOptions={"graphs": ["heartZones"]}),
+        ]
+        scene["colourPresets"] = [dict(id="ink", name="Ink", colour=0xFFFFFF, nightColour=0x0000FF,
+                                       watchColours=[dict(name="Trail", colour=0x00FF00, nightColour=0xFF0000)])]
+        original = bridge.layout(dict(scene=scene))
+        self.assertEqual([area["id"] for area in original["areas"]], ["original"])
+        choice = dict(anchorId="alternate", choiceId="heartZones", kind="graphs")
+        preview = bridge.layout(dict(scene=scene, night=True, swapPreview=choice, colourPreview={"style:ink": "Trail"}))
+        self.assertEqual([(area["id"], area["source"]) for area in preview["areas"]], [("alternate", "heartZones")])
+        expected = chart_ops({**scene["elements"][1], "source": "heartZones", "nightZoneColours": [0xFF0000] * 5}, night=True)
+        self.assertEqual(preview["ops"], [dict(op, elementId="alternate", colour=device_colour(op["colour"])) for op in expected])
+        missing = bridge.layout(dict(scene=scene, night=True, swapPreview=choice, colourPreview={"style:ink": "Trail"},
+                                     preview=dict(DEFAULT, readings="missing")))
+        self.assertEqual({op["colour"] for op in missing["ops"]}, {device_colour(shade(0xFF0000, 24))})
+        self.assertEqual(preview["scene"], original["scene"])
+        self.assertNotEqual(preview["mapping"], original["mapping"])
+
     def test_preview_token_is_rejected_before_compilation(self):
         scene = self.scene()
         preview = bridge.layout(dict(scene=scene, preview=DEFAULT))

@@ -2,25 +2,11 @@
 
 from collections import Counter
 
-from designer_activity import ACTIVITY_GROUPS, ICON_MASKS
+from designer_activity import ICON_MASKS
 from designer_charts import device_colour
 from designer_colours import TEXT_BACKGROUND_CHANNELS, zone_colours
 from designer_export_icons import icon_signature
 from designer_watch_options import inactive_swap_ids, swap_unit
-
-
-def alternative_elements(scene):
-    """Prepare alternate data, icons and graphs with their original geometry."""
-    data = {element["id"]: element["watchOptions"]["data"] for element in scene["elements"]
-            if element.get("watchOptions", {}).get("data")}
-    alternatives = {}
-    for index, element in enumerate(scene["elements"]):
-        sources = element.get("watchOptions", {}).get("graphs") or data.get(element["id"], ())
-        if element["source"] in ICON_MASKS:
-            sources = [ACTIVITY_GROUPS[source][0] for source in data.get(element.get("activityId"), ())]
-        if sources:
-            alternatives[index] = [{**element, "source": source} for source in sources]
-    return alternatives
 
 
 def colour_controls(scene, catalogue):

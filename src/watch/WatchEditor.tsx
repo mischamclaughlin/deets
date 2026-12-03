@@ -74,7 +74,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const presets = useStylePresetChanges({ scene, revision, getSnapshot, setScene });
     const [swapPreview, setSwapPreview] = useState<{ revision: number; choice: WatchSwapPreview }>();
     const currentSwapPreview = swapPreview?.revision === revision && scene.elements.some(({ id, watchOptions }) =>
-        id === swapPreview.choice.anchorId && watchOptions?.swaps?.includes(swapPreview.choice.choiceId))
+        id === swapPreview.choice.anchorId && watchOptions?.[swapPreview.choice.kind ?? "swaps"]?.includes(swapPreview.choice.choiceId))
         ? swapPreview.choice : undefined;
     const [colourPreview, setColourPreview] = useState<{ revision: number; choices: WatchColourPreview }>();
     const currentColourPreview = useMemo(() => {

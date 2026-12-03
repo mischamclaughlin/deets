@@ -17,9 +17,9 @@ from designer_fonts import write_fonts, graphics_cost, FONT_GRAPHICS_BUDGET
 from designer_export_icons import icon_font, icon_signature
 from designer_fill import area_fill_rectangles
 from designer_colours import zone_colours
-from designer_watch_options import inactive_swap_ids, swap_groups
+from designer_watch_options import alternative_elements, inactive_swap_ids, swap_groups
 from designer_watch_settings import (
-    SETTINGS_APP_METHOD, alternative_elements, watch_controls, watch_refresh_source,
+    SETTINGS_APP_METHOD, watch_controls, watch_refresh_source,
     watch_settings_cost, watch_settings_source,
 )
 import designer_metrics

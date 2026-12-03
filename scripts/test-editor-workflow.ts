@@ -663,7 +663,15 @@ try {
         const linkedData = await backup();
         assert.deepEqual(linkedData.scene.elements.find(element => element.source === 'steps')?.watchOptions, { data: ['heartRate'] });
         assert.equal(linkedData.scene.elements.find(element => element.source === 'stepsIcon')?.watchOptions, undefined);
+        const canvasElement = (elementId: string) => query(`.watch-areas [data-element-id="${elementId}"]`);
+        const sourceLabel = (source: string, label: string) =>
+            canvasElement(id(source)) + '?.getAttribute("aria-label")?.startsWith(' + JSON.stringify(label + ' ·') + ')';
+        const dataPreview = watchSettings + ' select[aria-label="Preview data"]';
+        await chooseOption(dataPreview, 'Heart rate');
+        await waitFor(sourceLabel('steps', 'Heart rate') + ' && ' + sourceLabel('stepsIcon', 'Heart icon'));
+        assert.deepEqual(await backup(), linkedData);
         await openWatchLayer('stepsWeek');
+        await waitFor(sourceLabel('steps', 'Daily steps') + ' && ' + sourceLabel('stepsIcon', 'Steps icon'));
         const graphChoices = watchSettings + ' .watch-option-graph select';
         const beforeGraphChoice = await backup();
         const originalGraph = beforeGraphChoice.scene.elements.find(element => element.source === 'stepsWeek');
@@ -680,6 +688,12 @@ try {
         await click(label('Redo'));
         assert.deepEqual(await backup(), withGraphChoice);
         await openWatchLayer('stepsWeek');
+        const graphPreview = watchSettings + ' select[aria-label="Preview graph"]';
+        await chooseOption(graphPreview, 'Flights graph');
+        await waitFor(sourceLabel('stepsWeek', 'Weekly floors'));
+        assert.deepEqual(await backup(), withGraphChoice);
+        await chooseOption(graphPreview, 'Original');
+        await waitFor(sourceLabel('stepsWeek', 'Weekly steps'));
         const graphRows = watchSettings + ' .watch-option-graph .preset-list';
         await click(graphRows + ' ' + label('Flights graph'));
         await waitFor(query(graphRows + ' ' + label('Remove Flights graph choice')));
@@ -693,7 +707,6 @@ try {
         await openReplacementForm();
         await chooseOption(replacementPicker, layerName('time'));
         await waitFor('!' + query(addReplacement) + '.open');
-        const canvasElement = (elementId: string) => query(`.watch-areas [data-element-id="${elementId}"]`);
         await waitFor(`${canvasElement(id('time'))} && ${canvasElement(id('label'))}`);
         await click(watchSettings + ' .watch-option-hide input');
         const withElementSwap = await backup();
