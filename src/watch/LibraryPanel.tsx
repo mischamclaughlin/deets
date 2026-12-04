@@ -16,6 +16,8 @@ interface Props {
 
 export function LibraryPanel({ scene, onSelect, onSceneChange }: Props) {
     const fileInput = useRef<HTMLInputElement>(null);
+    const searchInput = useRef<HTMLInputElement>(null);
+    const [query, setQuery] = useState("");
     const [importing, setImporting] = useState(false);
     const [open, setOpen] = useState(false);
     const [adding, setAdding] = useState<LibrarySource>();
@@ -89,7 +91,22 @@ export function LibraryPanel({ scene, onSelect, onSceneChange }: Props) {
                     aria-haspopup="dialog" aria-expanded={open} aria-label="Browse element library">Browse <span aria-hidden="true">↗</span></button>
             </div>
         </div>
-        <LibraryList onAdd={(source) => void add(source)} adding={adding} remaining={importing ? 0 : Math.max(0, 40-scene.elements.length)} />
+        <div className="picker-search library-search">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6" /><path d="m15 15 5 5" /></svg>
+            <input ref={searchInput} type="search" aria-label="Search elements" placeholder="Search elements…"
+                value={query} onChange={(event) => setQuery(event.currentTarget.value)} onKeyDown={(event) => {
+                    if (event.key !== "Escape" || !query) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setQuery("");
+                }} />
+            {query && <button type="button" aria-label="Clear element search" onClick={() => {
+                setQuery("");
+                searchInput.current?.focus();
+            }}>×</button>}
+        </div>
+        <LibraryList query={query} onAdd={(source) => void add(source)} adding={adding}
+            remaining={importing ? 0 : Math.max(0, 40 - scene.elements.length)} />
         <p className="library-announcement" role="status">{announcement}</p>
         {!open && error && <p className="typography-status" role="alert">{error}</p>}
         {scene.elements.length >= 40 && <p className="library-announcement">All 40 slots are in use. Delete an element to add another.</p>}

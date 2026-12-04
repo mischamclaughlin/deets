@@ -5,7 +5,8 @@ import { parseDesign, serialiseDesign } from '../src/watch/design-file.ts';
 import { createEditorState, reduceEditor } from '../src/watch/editor-document.ts';
 import { mergeGridAreas } from '../src/watch/grid-area-selection.ts';
 import { selectGridArea } from '../src/watch/grid-area.ts';
-import { getGridSubdivision, gridAreaSubdivisionKey, gridSubdivisionCells, gridSubdivisionSeams, moveGridSubdivisionSeam,
+import { fillGridArea } from '../src/watch/grid-area-fill.ts';
+import { getGridSubdivision, gridAreaSubdivisionKey, gridSubdivisionAreas, gridSubdivisionCells, gridSubdivisionSeams, moveGridSubdivisionSeam,
     refreshGridArea, refreshGridAreaSelection, rememberGridPlacementAnchor, resizeGridSubdivision, setGridSubdivision } from '../src/watch/grid-subdivision.ts';
 import { defaultGrid, editGridLine, setGridLineGaps, setGridLineMirrors, type GridSettings } from '../src/watch/grid.ts';
 import { scene } from '../src/watch/scene.ts';
@@ -57,6 +58,28 @@ test('dragged seams resize adjacent cells and keep an identical gap everywhere',
     assert.equal(moveGridSubdivisionSeam(box, clamped, 'rows', 2, 0), clamped);
 });
 
+test('mirrored seam moves clamp both dividers together and preserve fixed gaps', () => {
+    const box = { x: 10, y: 5, width: 79, height: 60 };
+    const start = { rows: 3, columns: 5, gap: 3, columnSeams: [.14, .29, .6, .85] };
+    const [top, bottom] = gridSubdivisionSeams(box, start, 'rows');
+    const inward = moveGridSubdivisionSeam(box, start, 'rows', 0, bottom, true);
+    const [movedTop, movedBottom] = gridSubdivisionSeams(box, inward, 'rows');
+    assert.equal(movedTop - top, bottom - movedBottom);
+    const middle = gridSubdivisionCells(box, inward)[5];
+    assert.equal(middle.height, 2);
+    assert.equal(movedBottom - movedTop, start.gap + middle.height);
+    assert.equal(moveGridSubdivisionSeam(box, inward, 'rows', 0, bottom, true), inward);
+
+    const outward = moveGridSubdivisionSeam(box, start, 'rows', 1, 100, true);
+    assert.deepEqual(gridSubdivisionSeams(box, outward, 'rows'), [top - 17, bottom + 17]);
+    assert.equal(gridSubdivisionCells(box, outward)[0].height, 1);
+    assert.equal(gridSubdivisionCells(box, outward)[10].height, 1);
+    const columns = gridSubdivisionSeams(box, start, 'columns');
+    const paired = moveGridSubdivisionSeam(box, start, 'columns', 0, columns[0] + 4, true);
+    assert.deepEqual(gridSubdivisionSeams(box, paired, 'columns'), [columns[0] + 4, columns[1], columns[2], columns[3] - 4]);
+    assert.deepEqual(gridSubdivisionSeams(box, paired, 'rows'), [top, bottom]);
+});
+
 test('adjusting counts and gaps keeps the other axis proportional and clamps the gap to fit', () => {
     const box = { x: 0, y: 0, width: 38, height: 52 };
     const start = { rows: 2, columns: 3, gap: 7 };
@@ -96,6 +119,64 @@ test('custom subdivision seams round-trip, undo atomically and reject malformed 
         const grid = { ...edited, subdivisions: { [gridAreaSubdivisionKey(area)!]: { ...moved, columnSeams } } };
         assert.throws(() => parseDesign(JSON.stringify({ ...saved, grid })), /invalid grid subdivisions/);
     }
+});
+
+test('subdivision cells have their own placement boxes, fills and saved subdivisions', () => {
+    const parent = selectGridArea(size, inset, fixture, leftPoint)!;
+    assert.deepEqual(gridSubdivisionAreas(fixture, parent), []);
+    const withCells = setGridSubdivision(fixture, parent, subdivision);
+    const children = gridSubdivisionAreas(withCells, parent);
+    assert.deepEqual(children.map(({ box }) => box), gridSubdivisionCells(parent.box, subdivision));
+    assert.equal(new Set(children.map(({ subdivisionKey }) => subdivisionKey)).size, 6);
+    const child = children[1];
+    assert.equal(child.parentArea, parent);
+    const filled = fillGridArea(scene, child.box, [child], 0xffffff, true, 'cell-fill').elements[0];
+    const { x, y, width, height } = child.box;
+    assert.deepEqual([filled.x, filled.y, filled.width, filled.height], [x, y, width, height]);
+    assert.deepEqual(filled.areaFill, { width, height, rectangles: [[0, 0, width, height]] });
+
+    const settings = { rows: 2, columns: 1, gap: 3 };
+    const grid = setGridSubdivision(withCells, child, settings);
+    const grandchild = gridSubdivisionAreas(grid, child)[0];
+    const grandchildSettings = { rows: 1, columns: 2, gap: 1 };
+    const saved = setGridSubdivision(grid, grandchild, grandchildSettings);
+    const reopened = parseDesign(serialiseDesign({ scene, grid: saved })).grid;
+    const reopenedParent = selectGridArea(size, inset, reopened, leftPoint)!;
+    const reopenedChild = gridSubdivisionAreas(reopened, reopenedParent)[1];
+    const reopenedGrandchild = gridSubdivisionAreas(reopened, reopenedChild)[0];
+    assert.equal(reopenedChild.subdivisionKey, child.subdivisionKey);
+    assert.deepEqual(getGridSubdivision(reopened, reopenedChild), settings);
+    assert.deepEqual(getGridSubdivision(reopened, reopenedGrandchild), grandchildSettings);
+    assert.deepEqual(getGridSubdivision(reopened, parent), subdivision);
+    assert.deepEqual(getGridSubdivision(reopened, children[2]), { rows: 1, columns: 1, gap: 0 });
+});
+
+test('nested cells track their parent through seam and guide edits and disappear when their grid is reset', () => {
+    const parent = selectGridArea(size, inset, fixture, leftPoint)!;
+    const grid = setGridSubdivision(fixture, parent, subdivision);
+    const child = gridSubdivisionAreas(grid, parent)[1];
+    const nested = { rows: 2, columns: 1, gap: 2 };
+    const withNested = setGridSubdivision(grid, child, nested);
+    const grandchild = gridSubdivisionAreas(withNested, child)[0];
+    assert.equal(refreshGridArea(size, inset, withNested, grandchild), grandchild);
+
+    const origin = gridSubdivisionSeams(parent.box, subdivision, 'columns')[0];
+    const updated = moveGridSubdivisionSeam(parent.box, subdivision, 'columns', 0, origin - 6);
+    const seamed = setGridSubdivision(withNested, parent, updated);
+    const refreshed = refreshGridAreaSelection(size, inset, seamed, [grandchild])?.[0];
+    assert.equal(refreshed?.subdivisionKey, grandchild.subdivisionKey);
+    assert.notDeepEqual(refreshed?.box, grandchild.box);
+    const moved = editGridLine(size, inset, seamed, 'columns-2', -.1);
+    const movedChild = refreshGridArea(size, inset, moved, child)!;
+    assert.ok(movedChild.parentArea!.box.width < parent.box.width);
+    assert.deepEqual(getGridSubdivision(moved, movedChild), nested);
+
+    const reset = setGridSubdivision(moved, movedChild.parentArea!, { rows: 1, columns: 1, gap: 0 });
+    assert.equal(reset.subdivisions, undefined);
+    assert.equal(refreshGridAreaSelection(size, inset, reset, [grandchild]), undefined);
+    assert.throws(() => setGridSubdivision(reset, child, nested), /select a valid grid area/i);
+    const malformed = { ...withNested, subdivisions: { [child.subdivisionKey!]: nested } };
+    assert.throws(() => parseDesign(serialiseDesign({ scene, grid: malformed })), /invalid grid area reference/);
 });
 
 test('independent area settings round-trip in editable documents while older files keep the default', () => {

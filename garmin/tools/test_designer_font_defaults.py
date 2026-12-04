@@ -1,16 +1,52 @@
 """Bundled default fonts and legacy font migration."""
 import base64
 import copy
-from pathlib import Path
+import os
 import tempfile
 import unittest
+from concurrent.futures import ProcessPoolExecutor
+from multiprocessing import get_context
+from pathlib import Path
 from unittest.mock import patch
 
 import designer_typography as typography
 import test_designer_typography as fixtures
 
 
+def styled_coverage(family, thickness):
+    # Give the thinnest cuts enough pixels to survive erosion.
+    size = 96 if thickness < 0 else 70
+    with tempfile.TemporaryDirectory() as directory, patch.object(typography, 'CACHE', Path(directory)):
+        _, record = typography.generate('epix2pro47mm', {
+            'family': family, 'size': size, 'width': 125,
+            'thickness': thickness, 'letterSpacing': -2})
+        _, _, alpha = typography._raw(base64.b64decode(record['image']))
+        return set(alpha), record['font']['coverageBits']
+
+
+def monospace_and_restore(family):
+    scene = typography.set_watch_font(fixtures.TypographyTests().scene(), family)
+    scene = typography.add_data_text(typography.add_date(scene), 'label')
+    glyph_metrics = []
+    for element in scene['elements']:
+        glyphs = typography.load(element['font'], scene['device'])['font']['glyphs'].values()
+        glyph_metrics.append((
+            {glyph['xadvance'] for glyph in glyphs},
+            any(glyph['xoffset'] > 0 for glyph in glyphs),
+        ))
+    with tempfile.TemporaryDirectory() as directory, patch.object(typography, 'CACHE', Path(directory)):
+        restored = typography.refresh_fonts(scene)
+    return glyph_metrics, restored, scene
+
+
 class FontDefaultTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Each process can rasterise fonts with its own patched cache.
+        cls.pool = ProcessPoolExecutor(
+            max_workers=min(4, os.cpu_count() or 1), mp_context=get_context('spawn'))
+        cls.addClassCleanup(cls.pool.shutdown)
+
     def test_default_scene_refresh_uses_mono_and_is_idempotent(self):
         original = fixtures.TypographyTests().scene()
         before = copy.deepcopy(original)
@@ -52,31 +88,29 @@ class FontDefaultTests(unittest.TestCase):
         self.assertEqual(changed['elements'][-1]['typography']['family'], 'time')
 
     def test_all_families_keep_partial_coverage_after_styling(self):
-        with tempfile.TemporaryDirectory() as directory, patch.object(typography, 'CACHE', Path(directory)):
-            for family in typography.INCLUDED_FONTS:
-                for thickness in (-1, 0, 1):
-                    with self.subTest(family=family, thickness=thickness):
-                        # Give the thinnest cuts enough pixels to survive erosion.
-                        size = 96 if thickness < 0 else 70
-                        _, record = typography.generate('epix2pro47mm', {
-                            'family': family, 'size': size, 'width': 125,
-                            'thickness': thickness, 'letterSpacing': -2})
-                        _, _, alpha = typography._raw(base64.b64decode(record['image']))
-                        self.assertTrue(any(0 < value < 255 for value in alpha))
-                        self.assertTrue(set(alpha) <= set(range(0, 256, 17)))
-                        self.assertEqual(record['font']['coverageBits'], 4)
+        cases = {
+            (family, thickness): self.pool.submit(styled_coverage, family, thickness)
+            for family in typography.INCLUDED_FONTS for thickness in (-1, 0, 1)
+        }
+        for (family, thickness), future in cases.items():
+            with self.subTest(family=family, thickness=thickness):
+                alpha, bits = future.result()
+                self.assertTrue(any(0 < value < 255 for value in alpha))
+                self.assertTrue(alpha <= set(range(0, 256, 17)))
+                self.assertEqual(bits, 4)
 
     def test_bundled_monospace_fonts_keep_equal_advances_and_restore_without_cache(self):
-        for family in sorted(typography.FIXED_ADVANCE_FONTS):
+        cases = {
+            family: self.pool.submit(monospace_and_restore, family)
+            for family in sorted(typography.FIXED_ADVANCE_FONTS)
+        }
+        for family, future in cases.items():
             with self.subTest(family=family):
-                scene = typography.set_watch_font(fixtures.TypographyTests().scene(), family)
-                scene = typography.add_data_text(typography.add_date(scene), 'label')
-                for element in scene['elements']:
-                    glyphs = typography.load(element['font'], scene['device'])['font']['glyphs']
-                    self.assertEqual(len({glyph['xadvance'] for glyph in glyphs.values()}), 1)
-                    self.assertTrue(any(glyph['xoffset'] > 0 for glyph in glyphs.values()))
-                with tempfile.TemporaryDirectory() as directory, patch.object(typography, 'CACHE', Path(directory)):
-                    self.assertEqual(typography.refresh_fonts(scene), scene)
+                glyph_metrics, restored, scene = future.result()
+                for advances, padded in glyph_metrics:
+                    self.assertEqual(len(advances), 1)
+                    self.assertTrue(padded)
+                self.assertEqual(restored, scene)
 
 
 if __name__ == '__main__':

@@ -1,4 +1,5 @@
 import { isAdditionalDataSource, type AdditionalDataSource } from "./data-metrics.ts";
+import graphGeometry from "./watch-graph-geometry.json" with { type: "json" };
 
 export const devices = {
     epix2pro42mm: 390,
@@ -11,6 +12,8 @@ export type FontKey = "widget" | "date" | "time" | "numeric" | "tall" | `generat
 /** Coverage resources used only by mapped drawing operations. */
 export type MaskKey = FontKey | `ring:${string}`;
 export type ClockSource = "time" | "timeSeconds" | "hours" | "minutes" | "seconds" | "secondsRing";
+export const canToggleWatchSeconds = (source: string) =>
+    source === "timeSeconds" || source === "seconds" || source === "secondsRing";
 export const isClockSource = (source: string): source is ClockSource =>
     source === "time" || source === "timeSeconds" || source === "hours" || source === "minutes" ||
     source === "seconds" || source === "secondsRing";
@@ -52,6 +55,34 @@ export interface ColourPreset {
     colour: number;
     /** Legacy presets use colour for both appearances. */
     nightColour?: number;
+    /** Alternatives for channels linked to this style on the exported watch face. */
+    watchColours?: WatchColourChoice[];
+}
+export const WATCH_OPTION_LIMIT = 8;
+export const WATCH_COLOUR_NAME_LIMIT = 24;
+export interface WatchColourChoice {
+    name: string;
+    colour: number;
+    nightColour: number;
+}
+export const watchGraphMinimums: Readonly<Record<string, { width: number; height: number }>> = graphGeometry;
+export interface WatchLayerOptions {
+    seconds?: true;
+    data?: string[];
+    graphs?: string[];
+    swaps?: string[];
+    /** Library replacements only, hidden until their choice is selected. */
+    hiddenSwaps?: string[];
+    hide?: true;
+    /** Legacy per-layer choices retained for editable design compatibility. */
+    colours?: WatchColourChoice[];
+}
+export type WatchColourPreview = Readonly<Record<string, string>>;
+export interface WatchSwapPreview {
+    anchorId: string;
+    choiceId: string;
+    /** Omitted for a replacement layer. */
+    kind?: "data" | "graphs";
 }
 /** Portable, row-major, MSB-first monochrome coverage; at most 64 × 64 pixels. */
 export interface CustomIcon { name: string; width: number; height: number; bits: string; }
@@ -62,6 +93,8 @@ export interface AreaFillMask {
     rectangles: [x: number, y: number, width: number, height: number][];
 }
 export interface SceneElement {
+    /** Opt-in choices exposed in the exported watch face settings. */
+    watchOptions?: WatchLayerOptions;
     icon?: CustomIcon;
     areaFill?: AreaFillMask;
     id: string;
@@ -85,6 +118,8 @@ export interface SceneElement {
     /** Opaque text-box fill; omission keeps that appearance transparent. */
     backgroundColour?: number;
     nightBackgroundColour?: number;
+    backgroundColourPresetId?: string;
+    nightBackgroundColourPresetId?: string;
     colourPresetId?: string;
     nightColourPresetId?: string;
     /** Five independently editable bands for heart-rate and temperature charts. */
@@ -121,6 +156,7 @@ export interface Scene {
     background: number;
     /** Low-power background colour. Defaults to black for older scenes. */
     nightBackground?: number;
+    watchBackgrounds?: WatchColourChoice[];
     /** Font family inherited by editable text elements; defaults to time. */
     fontFamily?: string;
     /** Numeric typography used by new text elements and explicit default application. */

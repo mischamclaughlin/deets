@@ -209,7 +209,7 @@ def activity_parent(scene, element_id):
     return parent
 
 
-def add_activity(scene, source, options=_NO_OPTIONS):
+def add_activity(scene, source, options=_NO_OPTIONS, *, arrange=_arrange_activity_group):
     """Add data and its chosen companions atomically, preserving independent parts."""
     from designer_model import validate_scene
     scene = validate_scene(scene)
@@ -243,7 +243,7 @@ def add_activity(scene, source, options=_NO_OPTIONS):
         parent["moveTogether"] = True
         for companion in additions[1:]:
             companion["activityId"] = parent["id"]
-        _arrange_activity_group(scene, additions)
+        arrange(scene, additions)
     elif source in ACTIVITY_GROUPS:
         # Attach each missing role to the newest compatible data value. If every
         # value already has that role, retain the explicitly requested loose icon.
@@ -277,6 +277,8 @@ def set_activity_graph(scene, element_id, enabled):
     edited = copy.deepcopy(scene)
     if not enabled:
         edited["elements"] = [item for item in edited["elements"] if item["id"] != existing["id"]]
+        from designer_watch_options import remove_swap_reference
+        remove_swap_reference(edited, existing["id"])
     else:
         if len(edited["elements"]) >= 40:
             raise ValueError("A design can contain at most 40 elements.")

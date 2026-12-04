@@ -16,6 +16,28 @@ test("a settings response supplies preview pixels without a second layout reques
     assert.equal(fetch.mock.callCount(), 1);
 });
 
+test("an Element swap preview bypasses and does not populate the default mapping cache", async (context) => {
+    const changed = { ...scene, name: "Element swap preview cache" };
+    const swapPreview = { anchorId: "time", choiceId: "label" };
+    const mapping: WatchMapping = { scene: changed, mapping: "canonical", size: 416,
+        background: 0, ops: [], areas: [], assets: {} };
+    const fetch = context.mock.method(globalThis, "fetch", async (_input: RequestInfo | URL, init?: RequestInit) => {
+        const payload = JSON.parse(String(init?.body));
+        if (payload.swapPreview) {
+            assert.deepEqual(payload.swapPreview, swapPreview);
+            return Response.json({ ...mapping, mapping: "preview:swap", background: 0x123456 });
+        }
+        return Response.json(mapping);
+    });
+    const original = await previewWatch(changed);
+    const preview = await previewWatch(original.scene, false, undefined, undefined, swapPreview);
+    assert.equal(preview.mapping, "preview:swap");
+    assert.equal(preview.background, 0x123456);
+    assert.equal((await previewWatch(preview.scene)).background, original.background);
+    assert.equal(await previewWatch(original.scene), original);
+    assert.equal(fetch.mock.callCount(), 2);
+});
+
 test("prepared font masks repaint synchronously without creating or decoding another image", async (context) => {
     const originalImage = Object.getOwnPropertyDescriptor(globalThis, "Image");
     const originalDocument = Object.getOwnPropertyDescriptor(globalThis, "document");

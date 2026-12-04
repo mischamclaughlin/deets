@@ -1,4 +1,4 @@
-// Exercise the shipped WatchEditor in a disposable Chrome profile with the real local compiler.
+// Exercise the shipped WatchEditor in a disposable Chrome profile.
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -14,9 +14,11 @@ import { scene } from '../src/watch/scene.ts';
 import { defaultGrid } from '../src/watch/grid.ts';
 import { parseDesign, serialiseDesign } from '../src/watch/design-file.ts';
 import { readPrgDesign } from '../src/watch/prg-design.ts';
+import { elementName } from '../src/watch/element-name.ts';
 import { devices, type WatchMapping } from '../shared/scene.ts';
 import { bluetoothProducts } from '../shared/wireless-sync.ts';
 
+const signed = !process.argv.includes('--unsigned');
 const native = async (operation: 'add' | 'label-text', payload: unknown) =>
     (await callBridge<WatchMapping>(operation, payload)).scene;
 let face = await native('add', { scene: { ...scene, name: 'Trail' }, source: 'steps', options: { icon: true, graph: true } });
@@ -45,7 +47,7 @@ const wirelessTransport: WirelessTransport = {
                 yield { event: 'ready', value: { product, unit: 213, firmware: '27.18' } };
                 assert.ok(sentProgramme?.length);
                 yield { event: 'progress', value: sentProgramme.length };
-                yield { event: 'result', value: { syncAcknowledged: true, faceNames: [] } };
+                yield { event: 'result', value: { syncAcknowledged: true, faceIDs: [] } };
             },
             sendProgramme(programme) { sentProgramme = programme; },
             dispose: async () => {},
@@ -54,7 +56,7 @@ const wirelessTransport: WirelessTransport = {
 };
 const server = await createServer({
     configFile: false,
-    plugins: [react(), garmin(wirelessTransport)],
+    plugins: [react(), garmin(signed ? wirelessTransport : undefined)],
     server: { host: '127.0.0.1', port: 0, strictPort: false, hmr: false },
 });
 try {
@@ -93,10 +95,13 @@ try {
             await click(`#${pane}-filter`);
             await click(`#${pane}-view-${view}`);
         }
-        async function fill(selector: string, value: string) {
-            await evaluate(`(() => { const input = ${query(selector)};
+        const setInput = (selector: string, value: string) => `{
+                const input = ${query(selector)};
                 Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(value)});
-                input.dispatchEvent(new Event('input', {bubbles:true})); })()`);
+                input.dispatchEvent(new Event('input', {bubbles:true}));
+            }`;
+        async function fill(selector: string, value: string) {
+            await evaluate(`(() => ${setInput(selector, value)})()`);
         }
         async function chooseOption(selector: string, name: string) {
             await waitFor(`${query(selector)} && [...${query(selector)}.options].some(option => option.textContent.trim() === ${JSON.stringify(name)})`);
@@ -133,13 +138,23 @@ try {
             await mkdir(directory);
             await cdp.request('Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: directory });
             await start();
+            const quickPollUntil = Date.now() + 250;
             const deadline = Date.now() + 140_000;
             while (Date.now() < deadline) {
-                const name = (await readdir(directory)).find(file => file.endsWith(suffix));
-                if (name) return { name, bytes: await readFile(join(directory, name)) };
+                const files = await readdir(directory);
+                const name = files.find(file => file.endsWith(suffix));
+                if (name && !files.some(file => file.endsWith('.crdownload'))) {
+                    // Chrome can reserve the final filename with an empty placeholder.
+                    const bytes = await readFile(join(directory, name)).catch((error: NodeJS.ErrnoException) => {
+                        if (error.code !== 'ENOENT') throw error;
+                        return undefined;
+                    });
+                    if (bytes?.length) return { name, bytes };
+                }
                 const error = await evaluate(`${query('.file-action-notices [role=alert]')}?.textContent`);
                 if (error) throw new Error(String(error));
-                await delay(100);
+                // Editable backups usually finish immediately. Poll less often for slower downloads.
+                await delay(Date.now() < quickPollUntil ? 10 : 100);
             }
             throw new Error('Missing download ' + suffix);
         }
@@ -151,6 +166,34 @@ try {
         }
         const row = (source: string, control = '.element-choice') => `[data-layer-id="${id(source)}"] ${control}`;
         await save('Baseline');
+
+        await chooseView('document', 'elements');
+        const library = '#sidebar-elements .element-library-launcher';
+        const elementSearch = library + ' input[type="search"]';
+        const librarySections = `[...document.querySelectorAll('${library} .library-section-sidebar')]`;
+        const visibleRows = `[...document.querySelectorAll('${library} details[open] .compact-library-row')]`;
+        const weatherGroup = `${librarySections}.find(section => section.querySelector('summary').textContent.includes('Weather & sun'))`;
+        await waitFor(query(elementSearch));
+        if (await evaluate(`(${weatherGroup}).open`)) await clickElement(`(${weatherGroup}).querySelector('summary')`);
+        await fill(elementSearch, 'DAYLIGHT gr');
+        await waitFor(`${visibleRows}.length === 1`);
+        assert.deepEqual(await evaluate(`${visibleRows}.map(button => button.getAttribute('aria-label'))`), ['Add daylight graph']);
+        await fill(elementSearch, 'stairs icon');
+        await waitFor(`${visibleRows}.some(button => button.getAttribute('aria-label') === 'Add stairs icon')`);
+        assert.deepEqual(await evaluate(`${visibleRows}.map(button => button.getAttribute('aria-label'))`), ['Add stairs icon']);
+        await fill(elementSearch, 'no-such-element');
+        await waitFor(`document.querySelector('${library} [role="status"]').textContent === 'No matching elements'`);
+        await click(library + ' ' + label('Clear element search'));
+        await waitFor(`${librarySections}.length > 1 && !(${weatherGroup}).open`);
+        assert.equal(await evaluate(query(elementSearch) + ' === document.activeElement'), true);
+        await fill(elementSearch, 'daylight');
+        await click(library + ' ' + label('Add daylight graph'));
+        await waitFor(`[...document.querySelectorAll('${library} [role="status"]')].some(item => item.textContent === 'Daylight graph added')`);
+        assert.ok((await backup()).scene.elements.some(element => element.source === 'solarTimeline'));
+        await click(label('Undo'));
+        assert.ok(!(await backup()).scene.elements.some(element => element.source === 'solarTimeline'));
+        await chooseView('document', 'all');
+        console.log('Verified Document element search, independent icon and graph results, clearing and adding from a result.');
 
         const labelTemplate = face.elements.find(element => element.source === 'label')!;
         const spacingFixture = { scene: { ...face, name: 'Spacing', elements: [100, 135, 200].map((x, index) => ({
@@ -289,6 +332,8 @@ try {
             ...spacingFixture.scene.elements.slice(0, 2).map((element, index) => ({
                 ...element, text: index ? 'B' : 'A', colour: index ? 0x0000ff : 0xff0000,
                 nightColour: index ? 0xffffff : 0x000000,
+                align: index ? 'left' as const : 'right' as const,
+                verticalAlign: index ? 'top' as const : 'bottom' as const,
             })),
             independentIcon,
         ] };
@@ -313,6 +358,23 @@ try {
         assert.ok(await evaluate(query('.arrange-panel [role=group][aria-label=Align]') + ' !== null'));
 
         const inspectorBaseline = await backup();
+        const alignmentSummary = `[...document.querySelectorAll('#inspector-selection summary')].find(item => item.textContent.trim() === 'Alignment')`;
+        await evaluate(`if (!(${alignmentSummary}).parentElement.open) (${alignmentSummary}).click()`);
+        const alignment = query('#inspector-selection .text-alignment-controls');
+        await waitFor(alignment);
+        assert.equal(await evaluate(`${alignment}.querySelectorAll('button[aria-pressed="true"]').length`), 0);
+        await clickElement(byText('Centre', alignment));
+        await clickElement(byText('Middle', alignment));
+        await waitFor(`(${byText('Centre', alignment)}).getAttribute('aria-pressed') === 'true' &&
+            (${byText('Middle', alignment)}).getAttribute('aria-pressed') === 'true'`);
+        assert.deepEqual((await backup()).scene.elements, inspectorBaseline.scene.elements.map((element, index) =>
+            index < 2 ? { ...element, align: 'centre', verticalAlign: 'middle' } : element));
+        await click(label('Undo'));
+        assert.deepEqual((await backup()).scene.elements, inspectorBaseline.scene.elements.map((element, index) =>
+            index < 2 ? { ...element, align: 'centre' } : element));
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+        console.log('Verified mixed text alignment and atomic horizontal and vertical changes for selected layers.');
         await fill(textValue, 'Shared');
         await textButton('Apply text');
         await waitFor(query(textValue) + ".value === 'Shared' && !" + query(textValue) + '.placeholder');
@@ -337,6 +399,59 @@ try {
             index < 2 ? { ...element, colour: 0x00ff00 } : element));
         await click(label('Undo'));
         assert.deepEqual(await backup(), inspectorBaseline);
+
+        const presetForm = '#inspector-selection form[aria-label="New colour preset"]';
+        const newPresetButton = byText('New colour preset', query('#inspector-selection'));
+        async function createColourPreset(name: string, day: string, night: string) {
+            await clickElement(newPresetButton);
+            await fill(presetForm + ' input[name="preset-name"]', name);
+            await fill(presetForm + ' input[aria-label="Preset day colour picker"] + input', day);
+            await fill(presetForm + ' input[aria-label="Preset night colour picker"] + input', night);
+            await click(presetForm + ' button[type="submit"]');
+            await waitFor('!' + query(presetForm));
+        }
+        await createColourPreset('Trail accent', '#00ff00', '#ff0000');
+        const withPreset = await backup();
+        const preset = withPreset.scene.colourPresets?.find(item => item.name === 'Trail accent');
+        assert.ok(preset);
+        assert.deepEqual([preset.colour, preset.nightColour], [0x00ff00, 0xff0000]);
+        assert.deepEqual(withPreset.scene.elements, inspectorBaseline.scene.elements);
+        const pairedPreset = '#inspector-selection select:has(option[value="__custom__"])';
+        await chooseOption(pairedPreset, 'Trail accent');
+        await waitFor(`${query(pairedPreset)}.value === ${JSON.stringify(preset.id)} && !${query(pairedPreset)}.disabled`);
+        assert.deepEqual((await backup()).scene.elements, inspectorBaseline.scene.elements.map((element, index) => index < 2
+            ? { ...element, colour: preset.colour, nightColour: preset.nightColour, colourPresetId: preset.id, nightColourPresetId: preset.id }
+            : element));
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), withPreset);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+        console.log('Verified creating and applying a colour preset from the multi-selection inspector.');
+
+        const fontSummary = `[...document.querySelectorAll('#inspector-selection summary')].find(item => item.textContent.trim() === 'Font')`;
+        await evaluate(`if (!(${fontSummary}).parentElement.open) (${fontSummary}).click()`);
+        const textPresetForm = '#inspector-selection form[aria-label="New text preset"]';
+        await clickElement(byText('New text preset', query('#inspector-selection')));
+        await fill(textPresetForm + ' input[name="preset-name"]', 'Trail text');
+        await commitValue(textPresetForm + ' input[aria-label="Preset Size value (px)"]', '84 / 2');
+        await click(textPresetForm + ' button[type="submit"]');
+        await waitFor('!' + query(textPresetForm));
+        const withTextPreset = await backup();
+        const textPreset = withTextPreset.scene.textPresets?.find(item => item.name === 'Trail text');
+        assert.ok(textPreset);
+        assert.equal(textPreset.size, 42);
+        assert.deepEqual(withTextPreset.scene.elements, inspectorBaseline.scene.elements);
+        const textPresetSelect = '#inspector-selection select[data-tooltip^="Typography follows the selected preset"]';
+        await chooseOption(textPresetSelect, 'Trail text');
+        await waitFor(`${query(textPresetSelect)}?.value === ${JSON.stringify(textPreset.id)} && !${query(textPresetSelect)}.disabled`);
+        const linkedTypography = (await backup()).scene.elements;
+        assert.deepEqual(linkedTypography.slice(0, 2).map(item => [item.textPresetId, item.typography?.size]), [[textPreset.id, 42], [textPreset.id, 42]]);
+        assert.deepEqual(linkedTypography[2], inspectorBaseline.scene.elements[2]);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), withTextPreset);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
+        console.log('Verified creating, applying and undoing a text preset from the multi-selection inspector.');
 
         await click(label('Bring selected elements to the front'));
         const bringToFront = query(label('Bring selected elements to the front'));
@@ -364,9 +479,397 @@ try {
         assert.equal(await evaluate(query(textValue) + ' === null'), true);
         assert.equal(await evaluate(query(typeSize) + ' === null'), true);
         assert.equal(await evaluate(query(dayHex) + ' !== null'), true);
+        async function pressDelete(selector: string, key = 'Delete', repeat = false) {
+            return evaluate(query(selector) + ".dispatchEvent(new KeyboardEvent('keydown', " +
+                JSON.stringify({ key, repeat, bubbles: true, cancelable: true }) + "))");
+        }
+        await click(movementLayer(0));
+        await click('.elements-panel input[type=checkbox]');
+        await click(movementLayer(1));
+        await click('.elements-panel input[type=checkbox]');
+        await click(label('Duplicate selected elements'));
+        await waitFor(`JSON.stringify(${selectedLayers}) === JSON.stringify(${JSON.stringify(duplicates)})`);
+        assert.equal(await pressDelete(typeSize, 'Backspace'), true, 'Value fields keep their normal editing keys');
+        assert.equal(await pressDelete('.element-choice[aria-pressed="true"]', 'Backspace', true), false);
+        assert.deepEqual((await backup()).scene.elements.map(element => element.id).slice(-2), duplicates);
+        assert.equal(await pressDelete('.element-choice[aria-pressed="true"]', 'Backspace'), false);
+        await waitFor(`!${query('[data-layer-id="' + duplicates[0] + '"]')}`);
+        assert.deepEqual(await backup(), inspectorBaseline);
+        await click(label('Undo'));
+        assert.deepEqual((await backup()).scene.elements.map(element => element.id).slice(-2), duplicates);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), inspectorBaseline);
         console.log('Verified multi-selection inspector controls, mixed values, atomic edits and compatible control availability.');
 
+        let formatScene = { ...face, name: 'Format selection' };
+        for (const source of ['hours', 'minutes', 'weekday', 'day', 'seconds', 'secondsRing']) {
+            formatScene = await native('add', { scene: formatScene, source });
+        }
+        await importFile('Formats.deets.json', Buffer.from(serialiseDesign({ scene: formatScene, grid: defaultGrid })));
+        const formatLayer = (source: string) =>
+            `[data-layer-id="${formatScene.elements.find(element => element.source === source)!.id}"] .element-choice`;
+        const formatGroup = (name: string) => query(`#inspector-selection [role="group"][aria-label="${name}"]`);
+        async function selectTwoFormats(first: string, second: string) {
+            await click(formatLayer(first));
+            await click('.elements-panel input[type=checkbox]');
+            await click(formatLayer(second));
+            await click('.elements-panel input[type=checkbox]');
+        }
+        async function checkDisabledFormats(name: string, active: string[]) {
+            const group = formatGroup(name);
+            await waitFor(group);
+            assert.equal(await evaluate(`${group}.querySelectorAll('button:not(:disabled)').length`), 0);
+            assert.deepEqual(await evaluate(`[...${group}.querySelectorAll('button[aria-pressed="true"]')].map(button => button.textContent.trim())`), active);
+        }
+        await selectTwoFormats('hours', 'minutes');
+        await checkDisabledFormats('Time display', ['HH', 'MM']);
+        await click(formatLayer('hours'));
+        assert.equal(await evaluate(`${formatGroup('Time display')}.querySelector('button[aria-label="Minutes only"]').disabled`), false);
+        await createColourPreset('Single layer preset', '#ff0000', '#00ff00');
+        const hourStyle = (await backup()).scene.colourPresets?.find(item => item.name === 'Single layer preset');
+        assert.ok(hourStyle);
+        const backgroundPair = '.text-background-controls > label select';
+        const hourLayer = (document: Awaited<ReturnType<typeof backup>>) =>
+            document.scene.elements.find((element) => element.source === 'hours');
+        await chooseOption(backgroundPair, 'Single layer preset');
+        const styledHours = hourLayer(await backup());
+        assert.equal(styledHours?.backgroundColourPresetId, hourStyle.id);
+        assert.equal(styledHours?.nightBackgroundColourPresetId, hourStyle.id);
+        assert.equal(styledHours?.backgroundColour, 0xff0000);
+        assert.equal(styledHours?.nightBackgroundColour, 0x00ff00);
+        await chooseOption('.text-background-channel:first-of-type select', 'Custom');
+        const customDay = hourLayer(await backup());
+        assert.equal(customDay?.backgroundColourPresetId, undefined);
+        assert.equal(customDay?.backgroundColour, 0xff0000);
+        assert.equal(customDay?.nightBackgroundColourPresetId, hourStyle.id);
+        await click(label('Undo'));
+        assert.deepEqual(hourLayer(await backup()), styledHours);
+        await selectTwoFormats('weekday', 'day');
+        await checkDisabledFormats('Date display', ['Weekday', 'DD']);
+        await selectTwoFormats('seconds', 'secondsRing');
+        await checkDisabledFormats('Time display', ['SS']);
+        await checkDisabledFormats('Seconds display', ['Digits', 'Outer ring']);
+        console.log('Verified single-selection format controls and highlighted read-only time and date variants in multi-selection.');
+
+        await chooseView('document', 'styles');
+        const styles = query('#sidebar-styles');
+        for (const groupTitle of ['Text presets', 'Colour presets']) {
+            const summary = `[...${styles}.querySelectorAll('summary')].find(item => item.textContent.trim() === ${JSON.stringify(groupTitle)})`;
+            await evaluate(`if (!(${summary}).parentElement.open) (${summary}).click()`);
+        }
+        const textList = '#sidebar-styles .preset-list[aria-label="Text presets"]';
+        const colourList = '#sidebar-styles .preset-list[aria-label="Colour presets"]';
+        await clickElement(byText('New text preset', styles));
+        const textRow = textList + ' button.preset-row[aria-expanded="true"]';
+        const textName = textList + ' .preset-editor:not([hidden]) input[type="text"]';
+        await waitFor(query(textRow));
+        await fill(textName, 'Document text');
+        await waitFor(`!${query('#sidebar-styles .preset-library [role="status"]')}`);
+        assert.ok((await backup()).scene.textPresets?.some(item => item.name === 'Document text'));
+        await click(textRow);
+        await waitFor(`!${query(textList + ' .preset-editor:not([hidden])')}`);
+        await click(textList + ' button[aria-label="Document text"]');
+        await waitFor(query(textRow));
+        const exportButton = query(label('Export Garmin'));
+        const sendButton = byText('Send to watch');
+        async function renameAndClick(name: string, button: string) {
+            await waitFor(`(${button}) && !(${button}).disabled`);
+            // Dispatch both actions in one browser task so the debounce cannot run first.
+            await evaluate(`(async () => {
+                ${setInput(textName, name)}
+                await Promise.resolve();
+                (${button}).click();
+            })()`);
+        }
+        const presetError = query('.file-action-notices .file-action-notice [role=alert]');
+        for (const button of [exportButton, sendButton]) {
+            await renameAndClick('', button);
+            await waitFor(`${presetError}?.textContent.includes('Give each text preset a unique name')`);
+            assert.equal(await evaluate(query('.wireless-dialog[open]') + ' === null'), true);
+            await waitFor(`${query(textName)}.value === 'Document text'`);
+            await clickElement(`${presetError}.closest('.file-action-notice').querySelector('button')`);
+        }
+        console.log('Verified Export and Send report preset validation errors before proceeding.');
+
+        let renamedPreset = 'Document text';
+        if (signed) {
+            renamedPreset = 'Last visible text preset edit';
+            const programme = await download('.prg', () => renameAndClick(renamedPreset, exportButton));
+            await importFile(programme.name, programme.bytes);
+            assert.ok((await backup()).scene.textPresets?.some(item => item.name === renamedPreset));
+            await click(textList + ' button[aria-label="' + renamedPreset + '"]');
+            await waitFor(query(textRow));
+            console.log('Verified immediately exporting a renamed preset and restoring its new name from the compiled file.');
+        }
+        await clickElement(byText('Delete text preset', query(textList)));
+        await waitFor(`!${query('#sidebar-styles .preset-library [role="status"]')}`);
+        assert.ok(!(await backup()).scene.textPresets?.some(item => item.name === renamedPreset));
+
+        const savedColourRow = colourList + ' button[aria-label="Single layer preset"]';
+        await waitFor(query(savedColourRow));
+        assert.equal(await evaluate(query(savedColourRow) + ".querySelectorAll('.preset-swatch').length"), 2);
+        await clickElement(byText('New colour preset', styles));
+        const colourRow = colourList + ' button.preset-row[aria-expanded="true"]';
+        await waitFor(query(colourRow));
+        await fill(colourList + ' .preset-editor:not([hidden]) input[type="text"]', 'Document colour');
+        await waitFor(`!${query('#sidebar-styles .preset-library [role="status"]')}`);
+        assert.deepEqual((await backup()).scene.colourPresets?.map(item => item.name), ['Single layer preset', 'Document colour']);
+        await click(savedColourRow);
+        assert.equal(await evaluate(query(colourRow) + ".getAttribute('aria-label')"), 'Single layer preset');
+        assert.equal(await evaluate(query(colourList) + ".querySelectorAll('.preset-editor:not([hidden])').length"), 1);
+        await click(savedColourRow);
+        await waitFor(`!${query(colourList + ' .preset-editor:not([hidden])')}`);
+        await chooseView('document', 'all');
+        console.log('Verified browsing, expanding, renaming and deleting presets in the Document lists.');
+
+        await chooseView('document', 'watch-settings');
+        const watchSettings = '#sidebar-watch-settings';
+        const layerPicker = watchSettings + ' select[aria-label="Configure layer"]';
+        const layerList = watchSettings + ' .preset-list[aria-label="On-watch layer options"]';
+        const layerName = (source: string) => elementName(formatScene, formatScene.elements.find(element => element.source === source)!.id);
+        const watchLayerRow = (source: string) => layerList + ' > li > button[aria-label=' + JSON.stringify(layerName(source)) + ']';
+        async function openWatchLayer(source: string) {
+            const row = query(watchLayerRow(source));
+            if (await evaluate(row + ' !== null')) {
+                if (await evaluate(row + '.getAttribute("aria-expanded")') !== 'true') await click(watchLayerRow(source));
+            } else {
+                await chooseOption(layerPicker, layerName(source));
+            }
+        }
+        const addReplacement = watchSettings + ' details.watch-swap-add';
+        async function openReplacementForm() {
+            await waitFor(query(addReplacement));
+            if (!await evaluate(query(addReplacement) + '.open')) await click(addReplacement + ' > summary');
+        }
+        const previewReplacement = watchSettings + ' .watch-option-swaps > label > select';
+        await openWatchLayer('seconds');
+        await waitFor(query(watchLayerRow('seconds')) + ' === document.activeElement');
+        const secondsOption = watchSettings + ' .watch-option-seconds input';
+        assert.equal(await evaluate(query(secondsOption) + '.checked'), false);
+        assert.equal(await evaluate(query('#inspector-selection .watch-options') + ' === null'), true);
+        const withoutWatchSettings = await backup();
+        assert.ok(withoutWatchSettings.scene.elements.every(element => !element.watchOptions));
+        assert.ok(withoutWatchSettings.scene.colourPresets?.every(preset => !preset.watchColours));
+        assert.equal(withoutWatchSettings.scene.watchBackgrounds, undefined);
+        await click(secondsOption);
+        assert.equal((await backup()).scene.elements.find(element => element.source === 'seconds')?.watchOptions?.seconds, true);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), withoutWatchSettings);
+        await click(label('Redo'));
+        await openWatchLayer('stepsIcon');
+        await chooseOption(watchSettings + ' .watch-option-data select', 'Heart rate');
+        await openWatchLayer('steps');
+        const dataRows = watchSettings + ' .watch-option-data .preset-list';
+        await click(dataRows + ' ' + label('Heart rate'));
+        await waitFor(query(dataRows + ' ' + label('Remove Heart rate choice')));
+        const linkedData = await backup();
+        assert.deepEqual(linkedData.scene.elements.find(element => element.source === 'steps')?.watchOptions, { data: ['heartRate'] });
+        assert.equal(linkedData.scene.elements.find(element => element.source === 'stepsIcon')?.watchOptions, undefined);
+        const canvasElement = (elementId: string) => query(`.watch-areas [data-element-id="${elementId}"]`);
+        const sourceLabel = (source: string, label: string) =>
+            canvasElement(id(source)) + '?.getAttribute("aria-label")?.startsWith(' + JSON.stringify(label + ' ·') + ')';
+        const dataPreview = watchSettings + ' select[aria-label="Preview data"]';
+        await chooseOption(dataPreview, 'Heart rate');
+        await waitFor(sourceLabel('steps', 'Heart rate') + ' && ' + sourceLabel('stepsIcon', 'Heart icon'));
+        assert.deepEqual(await backup(), linkedData);
+        await openWatchLayer('stepsWeek');
+        await waitFor(sourceLabel('steps', 'Daily steps') + ' && ' + sourceLabel('stepsIcon', 'Steps icon'));
+        const graphChoices = watchSettings + ' .watch-option-graph select';
+        const beforeGraphChoice = await backup();
+        const originalGraph = beforeGraphChoice.scene.elements.find(element => element.source === 'stepsWeek');
+        assert.ok(originalGraph);
+        await waitFor(query(graphChoices));
+        assert.equal(await evaluate(`${query(graphChoices)}.querySelector('option[value="stepsWeek"]') === null`), true);
+        await chooseOption(graphChoices, 'Flights graph');
+        const withGraphChoice = await backup();
+        assert.deepEqual(withGraphChoice.scene.elements.find(element => element.source === 'stepsWeek'), {
+            ...originalGraph, watchOptions: { graphs: ['floorsWeek'] },
+        });
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), beforeGraphChoice);
+        await click(label('Redo'));
+        assert.deepEqual(await backup(), withGraphChoice);
+        await openWatchLayer('stepsWeek');
+        const graphPreview = watchSettings + ' select[aria-label="Preview graph"]';
+        await chooseOption(graphPreview, 'Flights graph');
+        await waitFor(sourceLabel('stepsWeek', 'Weekly floors'));
+        assert.deepEqual(await backup(), withGraphChoice);
+        await chooseOption(graphPreview, 'Original');
+        await waitFor(sourceLabel('stepsWeek', 'Weekly steps'));
+        const graphRows = watchSettings + ' .watch-option-graph .preset-list';
+        await click(graphRows + ' ' + label('Flights graph'));
+        await waitFor(query(graphRows + ' ' + label('Remove Flights graph choice')));
+        await click(watchLayerRow('stepsWeek'));
+        await waitFor(query(watchLayerRow('stepsWeek')) + '.getAttribute("aria-expanded") === "false"');
+
+        assert.equal(await evaluate(`Array.from(${query(watchSettings)}.querySelectorAll('summary')).some(item => item.textContent === 'Element swap')`), true);
+        await openWatchLayer('label');
+        const replacementPicker = watchSettings + ' .watch-swap-existing';
+        assert.equal(await evaluate(query(addReplacement) + '.open'), false);
+        await openReplacementForm();
+        await chooseOption(replacementPicker, layerName('time'));
+        await waitFor('!' + query(addReplacement) + '.open');
+        await waitFor(`${canvasElement(id('time'))} && ${canvasElement(id('label'))}`);
+        await click(watchSettings + ' .watch-option-hide input');
+        const withElementSwap = await backup();
+        assert.deepEqual(withElementSwap.scene.elements.find(element => element.source === 'label')?.watchOptions, {
+            hide: true, swaps: [id('time')],
+        });
+        await openWatchLayer('time');
+        assert.equal(await evaluate(query(replacementPicker) + ' === null'), true);
+        await click(label('Undo'));
+        assert.deepEqual((await backup()).scene.elements.find(element => element.source === 'label')?.watchOptions, { swaps: [id('time')] });
+        await click(label('Redo'));
+        assert.deepEqual(await backup(), withElementSwap);
+
+        await openWatchLayer('label');
+        const libraryReplacement = watchSettings + ' .watch-swap-library';
+        assert.ok(withElementSwap.scene.elements.every(element => element.source !== 'battery'));
+        await openReplacementForm();
+        await chooseOption(libraryReplacement, 'Battery');
+        const replacementRows = watchSettings + ' .preset-list[aria-label="Replacement elements"]';
+        await waitFor(query(replacementRows + ' ' + label('Battery 1')));
+        await waitFor('!' + query(addReplacement) + '.open');
+        const withLibraryReplacement = await backup();
+        const battery = withLibraryReplacement.scene.elements.find(element => element.source === 'battery');
+        assert.ok(battery);
+        assert.deepEqual(withLibraryReplacement.scene.elements.find(element => element.source === 'label')?.watchOptions?.swaps, [id('time'), battery.id]);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), withElementSwap);
+        await click(label('Redo'));
+        assert.deepEqual(await backup(), withLibraryReplacement);
+
+        await openWatchLayer('label');
+        await openReplacementForm();
+        const replacementIconInput = query(watchSettings + ' input[aria-label="Choose replacement icon file"]');
+        await evaluate(`(() => {
+            const input = ${replacementIconInput};
+            const transfer = new DataTransfer();
+            const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 2 2"><rect width="2" height="2"/></svg>';
+            transfer.items.add(new File([svg], 'Trail icon.svg', { type: 'image/svg+xml' }));
+            input.files = transfer.files;
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        })()`);
+        await waitFor(query(replacementRows + ' ' + label('Trail icon')));
+        await waitFor('!' + query(addReplacement) + '.open');
+        const withImportedReplacement = await backup();
+        const importedIcon = withImportedReplacement.scene.elements.find(element => element.source === 'customIcon');
+        assert.ok(importedIcon);
+        assert.deepEqual(importedIcon.icon, { name: 'Trail icon', width: 2, height: 2, bits: 'f0' });
+        assert.deepEqual(withImportedReplacement.scene.elements.find(element => element.source === 'label')?.watchOptions, {
+            hide: true, swaps: [id('time'), battery.id, importedIcon.id], hiddenSwaps: [battery.id, importedIcon.id],
+        });
+
+        const labelArea = canvasElement(id('label'));
+        const timeArea = canvasElement(id('time'));
+        const batteryArea = canvasElement(battery.id);
+        const importedArea = canvasElement(importedIcon.id);
+        await waitFor(`${labelArea} && ${timeArea} && !${batteryArea} && !${importedArea}`);
+        await chooseOption(previewReplacement, layerName('time'));
+        await waitFor(`!${labelArea} && ${timeArea} && !${batteryArea} && !${importedArea}`);
+        await chooseOption(previewReplacement, 'Battery 1');
+        await waitFor(`!${labelArea} && !${timeArea} && ${batteryArea} && !${importedArea}`);
+        assert.deepEqual(await backup(), withImportedReplacement);
+        await click(watchLayerRow('label'));
+        await waitFor(query(watchLayerRow('label')) + '.getAttribute("aria-expanded") === "false"');
+        await waitFor(`${labelArea} && ${timeArea} && !${batteryArea} && !${importedArea}`);
+        await openWatchLayer('label');
+        await chooseOption(previewReplacement, 'Battery 1');
+        await waitFor(`!${labelArea} && !${timeArea} && ${batteryArea} && !${importedArea}`);
+        await chooseOption(previewReplacement, 'Original');
+        await waitFor(`${labelArea} && ${timeArea} && !${batteryArea} && !${importedArea}`);
+        await chooseOption(previewReplacement, 'Trail icon');
+        await waitFor(`!${labelArea} && !${timeArea} && !${batteryArea} && ${importedArea}`);
+        await click(replacementRows + ' ' + label('Trail icon'));
+        await click(replacementRows + ' ' + label('Remove Trail icon replacement'));
+        const afterRemove = await backup();
+        assert.deepEqual(afterRemove.scene.elements.find(element => element.source === 'label')?.watchOptions, {
+            hide: true, swaps: [id('time'), battery.id], hiddenSwaps: [battery.id],
+        });
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), withImportedReplacement);
+        await waitFor(`${labelArea} && ${timeArea} && !${batteryArea} && !${importedArea}`);
+
+        const watchStyles = watchSettings + ' .preset-list[aria-label="On-watch colour styles"]';
+        const styleChoices = watchStyles + ' .watch-option-colours';
+        const backgroundChoices = watchSettings + ' details:nth-of-type(2) .watch-option-colours';
+        const alternativeName = ' .font-choice input';
+        async function addAlternative(choices: string, day: string, night: string) {
+            await clickElement(byText('Add colour alternative', query(choices)));
+            await commitValue(choices + alternativeName, 'Trail');
+            await fill(choices + ' input[aria-label="Day alternative colour picker"] + input', day);
+            await fill(choices + ' input[aria-label="Night alternative colour picker"] + input', night);
+        }
+        await click(watchStyles + ' ' + label('Single layer preset'));
+        await addAlternative(styleChoices, '#abcdef', '#123456');
+        await click(watchStyles + ' ' + label('Document colour'));
+        await addAlternative(styleChoices, '#00aabb', '#001234');
+        await addAlternative(backgroundChoices, '#000055', '#000000');
+        await click(label('Day'));
+        const beforeRename = await backup();
+        const backgroundPreview = backgroundChoices + ' select[aria-label="Preview background alternatives"]';
+        const cornerPixel = 'JSON.stringify(Array.from(document.querySelector(".watch canvas").getContext("2d").getImageData(0,0,1,1).data))';
+        const originalBackground = await evaluate(cornerPixel);
+        await chooseOption(backgroundPreview, 'Trail');
+        await waitFor(cornerPixel + " === '[0,0,82,255]'");
+        await click(watchStyles + ' ' + label('Single layer preset'));
+        const stylePreview = styleChoices + ' select[aria-label="Preview single layer preset alternatives"]';
+        const currentFrame = await evaluate('document.querySelector(".watch canvas").toDataURL()');
+        await chooseOption(stylePreview, 'Trail');
+        await waitFor('document.querySelector(".watch canvas").toDataURL() !== ' + JSON.stringify(currentFrame));
+        assert.equal(await evaluate(cornerPixel), '[0,0,82,255]');
+        assert.deepEqual(await backup(), beforeRename);
+        await chooseOption(stylePreview, 'Original');
+        await chooseOption(backgroundPreview, 'Original');
+        await waitFor(cornerPixel + ' === ' + JSON.stringify(originalBackground));
+        await click(watchStyles + ' ' + label('Document colour'));
+        await click(styleChoices + ' ' + label('Trail'));
+        await commitValue(styleChoices + alternativeName, 'Open trail');
+        const withWatchSettings = await backup();
+        assert.deepEqual(withWatchSettings.scene.elements.find(element => element.source === 'steps')?.watchOptions, { data: ['heartRate'] });
+        assert.deepEqual(withWatchSettings.scene.colourPresets?.map(({ name, watchColours }) => [name, watchColours]), [
+            ['Single layer preset', [{ name: 'Trail', colour: 0xabcdef, nightColour: 0x123456 }]],
+            ['Document colour', [{ name: 'Open trail', colour: 0x00aabb, nightColour: 0x001234 }]],
+        ]);
+        assert.deepEqual(withWatchSettings.scene.watchBackgrounds, [{ name: 'Trail', colour: 0x000055, nightColour: 0 }]);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), beforeRename);
+        await click(label('Redo'));
+        assert.deepEqual(await backup(), withWatchSettings);
+        await click(watchStyles + ' ' + label('Single layer preset'));
+        await click(styleChoices + ' ' + label('Trail'));
+        await chooseView('document', 'styles');
+        await click(savedColourRow);
+        // Model the two edits landing before Styles' debounce completes.
+        await evaluate(`(async () => {
+            ${setInput(colourList + ' .preset-editor:not([hidden]) input[type="text"]', 'Renamed colour preset')}
+            await Promise.resolve();
+            ${setInput(styleChoices + ' input[aria-label="Day alternative colour picker"] + input', '#fedcba')}
+        })()`);
+        await waitFor(`!${query('#sidebar-styles .preset-library [role="status"]')}`);
+        const renamedStyle = await backup();
+        assert.deepEqual(renamedStyle.scene.colourPresets?.[0], {
+            ...withWatchSettings.scene.colourPresets![0], name: 'Renamed colour preset',
+            watchColours: [{ name: 'Trail', colour: 0xfedcba, nightColour: 0x123456 }],
+        });
+        await importFile('Watch settings.deets.json', Buffer.from(serialiseDesign(renamedStyle)));
+        assert.deepEqual(await backup(), renamedStyle);
+        if (signed) {
+            const linkedHours = hourLayer(renamedStyle);
+            assert.ok(linkedHours);
+            const backgroundDesign = { scene: { ...renamedStyle.scene, elements: [linkedHours] }, grid: defaultGrid };
+            await importFile('Styled text background.deets.json', Buffer.from(serialiseDesign(backgroundDesign)));
+            const accepted = await backup();
+            assert.equal(hourLayer(accepted)?.backgroundColourPresetId, hourStyle.id);
+            const programme = await download('.prg', () => click(label('Export Garmin')));
+            assert.deepEqual(await readPrgDesign(programme.bytes), accepted);
+            console.log('Verified linked Day and Night text backgrounds in a signed Garmin export and its editable metadata.');
+        }
+        await chooseView('document', 'all');
+        console.log('Verified live on-watch colour and Element swap previews, original visibility, Library and SVG choices, Undo and editable re-import.');
+
         await importFile('Trail.deets.json', Buffer.from(sourceFile));
+        await click('.file-action-notice:has([role=status]) .file-action-dismiss');
         await waitFor("!document.querySelector('.file-action-notice')");
         await click(row('steps'));
         await chooseView('inspector', 'group');
@@ -411,6 +914,32 @@ try {
         await click(label('Open Trail'));
         await waitFor(query('.watch-editor') + ".dataset.page==='editor'");
         assert.deepEqual(await backup(), dirty);
+        await click(row('time'));
+        assert.equal(await evaluate(query(label('Delete element')) + '.disabled'), true);
+        assert.equal(await pressDelete(row('time')), false);
+        assert.deepEqual(await backup(), dirty);
+
+        const guideId = Object.keys(dirty.grid.edits ?? {}).at(-1)!;
+        const guide = 'svg.grid-editor [data-grid-id="' + guideId + '"]';
+        await waitFor(query(guide));
+        await evaluate(query(guide) + '.focus()');
+        await waitFor(query(guide) + ".getAttribute('aria-pressed') === 'true'");
+        assert.equal(await pressDelete(guide), false);
+        await waitFor(`!${query(guide)}`);
+        const deletedGuide = await backup();
+        assert.deepEqual(deletedGuide.scene, dirty.scene);
+        assert.deepEqual(deletedGuide.grid.edits, { ...dirty.grid.edits, [guideId]: null });
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), dirty);
+        await waitFor(query(guide));
+        await evaluate(query(guide) + '.focus()');
+        await textButton('Delete line');
+        await waitFor(`!${query(guide)}`);
+        assert.deepEqual(await backup(), deletedGuide);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), dirty);
+        console.log('Verified Delete and Backspace for selected layers and guides, locked layers, input guards and single-step Undo.');
+
         async function nudge(source: string, key: string) {
             await click(row(source));
             const shape = query('[data-element-id="' + id(source) + '"]');
@@ -447,6 +976,7 @@ try {
             await waitFor(query('.grid-area-panel'));
         }
         const rows = '.grid-area-subdivision label:first-of-type select';
+        const columns = '.grid-area-subdivision label:nth-of-type(2) select';
         const gap = '.grid-area-panel input[aria-label="Gap value (px)"]';
         const previewCells = "[...document.querySelectorAll('.grid-area-cell')]";
         const checkCellGap = (expected: number) => waitFor(`(() => {
@@ -454,6 +984,59 @@ try {
             return first && second && !extra && Number(second.getAttribute('y')) -
                 Number(first.getAttribute('y')) - Number(first.getAttribute('height')) === ${expected};
         })()`);
+        await importFile('Undivided.deets.json', Buffer.from(serialiseDesign({
+            scene: { ...dirty.scene, elements: [] }, grid: defaultGrid,
+        })));
+        const emptyGridHit = query('svg.grid-editor .grid-area-hit');
+        await waitFor(emptyGridHit);
+        const wholeFacePoint = await evaluate(`(() => {
+            const hit = ${emptyGridHit};
+            const centre = hit.cx.baseVal.value;
+            const point = new DOMPoint(centre + hit.r.baseVal.value * .9, centre).matrixTransform(hit.getScreenCTM());
+            return { x: point.x, y: point.y };
+        })()`) as { x: number; y: number };
+        await cdp.request('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...wholeFacePoint }, session);
+        await cdp.request('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', clickCount: 1, ...wholeFacePoint }, session);
+        await waitFor(query('.grid-area-selection path') + ' && ' + query('.grid-area-panel'));
+        await chooseOption(rows, '2');
+        await checkCellGap(0);
+        assert.equal((await backup()).grid.visible, false);
+        assert.deepEqual((await backup()).grid.subdivisions, { '~0': { rows: 2, columns: 1, gap: 0 } });
+        await importFile('Undivided with artwork.deets.json', Buffer.from(serialiseDesign({
+            scene: dirty.scene, grid: defaultGrid,
+        })));
+        await selectGridArea(devices[face.device] / 2, devices[face.device] / 2);
+        await waitFor(query('.watch-areas .area > rect'));
+        const artworkPoint = await evaluate(`(() => {
+            for (const rect of document.querySelectorAll('.watch-areas .area > rect')) {
+                const point = new DOMPoint(rect.x.baseVal.value + rect.width.baseVal.value / 2,
+                    rect.y.baseVal.value + rect.height.baseVal.value / 2).matrixTransform(rect.getScreenCTM());
+                if (document.elementFromPoint(point.x, point.y)?.closest('.watch-areas .area'))
+                    return { x: point.x, y: point.y };
+            }
+        })()`) as { x: number; y: number };
+        assert.ok(artworkPoint, 'An artwork hit target must cover the undivided grid');
+        const wheelOverArtwork = (deltaX: number, deltaY: number, modifiers = 0, timestamp?: number) => cdp.request('Input.dispatchMouseEvent', {
+            type: 'mouseWheel', ...artworkPoint, deltaX, deltaY, modifiers, timestamp,
+        }, session);
+        await wheelOverArtwork(0, 80, 8);
+        await waitFor(`${query(columns)}?.value === '2'`, 1_000);
+        assert.equal(await evaluate(`${query(rows)}?.value`), '1');
+        // Chrome expects epoch seconds. Keep each wheel burst together across DevTools round trips.
+        const artworkGestureTime = Date.now() / 1_000;
+        await wheelOverArtwork(-1, 5, 0, artworkGestureTime);
+        await wheelOverArtwork(-19, 4, 0, artworkGestureTime);
+        await wheelOverArtwork(-20, 25, 0, artworkGestureTime);
+        assert.equal(await evaluate(`${query(columns)}?.value`), '2');
+        await wheelOverArtwork(-20, 4, 0, artworkGestureTime);
+        await waitFor(`${query(columns)}?.value === '1'`, 1_000);
+        await wheelOverArtwork(80, 0);
+        await waitFor(`${query(columns)}?.value === '2'`, 1_000);
+        assert.equal(await evaluate(`${query(rows)}?.value`), '1');
+        assert.deepEqual((await backup()).scene, dirty.scene);
+        await openTrail();
+        console.log('Verified subdividing the whole watch area, including scrolling over artwork without grid dividers.');
+
         await selectGridArea(220, 220);
         await chooseOption(rows, '2');
         await checkCellGap(0);
@@ -534,7 +1117,6 @@ try {
         await importFile('Seam.deets.json', Buffer.from(serialiseDesign({ ...dirty, grid: seamGrid })));
         await selectGridArea(centre + 1, centre);
         await chooseOption(rows, '2');
-        const columns = '.grid-area-subdivision label:nth-of-type(2) select';
         await chooseOption(columns, '3');
         await commitValue(gap, '6');
         await waitFor(`${previewCells}.length === 6 && ${query(gap)}?.value === '6'`);
@@ -609,18 +1191,19 @@ try {
             const point = new DOMPoint(rect.x.baseVal.value + 12, rect.y.baseVal.value + 12).matrixTransform(rect.getScreenCTM());
             return { x: point.x, y: point.y };
         })()`) as { x: number; y: number };
-        const wheel = (deltaY: number, modifiers = 0) => cdp.request('Input.dispatchMouseEvent', {
-            type: 'mouseWheel', ...wheelPoint, deltaX: 0, deltaY, modifiers,
+        const wheel = (deltaY: number, modifiers = 0, timestamp?: number) => cdp.request('Input.dispatchMouseEvent', {
+            type: 'mouseWheel', ...wheelPoint, deltaX: 0, deltaY, modifiers, timestamp,
         }, session);
         const waitForCounts = (rowCount: number, columnCount: number) => waitFor(
             `${query(rows)}?.value === '${rowCount}' && ${query(columns)}?.value === '${columnCount}' &&
                 ${previewCells}.length === ${rowCount * columnCount}`,
         );
         await cdp.request('Input.dispatchMouseEvent', { type: 'mouseMoved', ...wheelPoint }, session);
-        await wheel(20);
-        await wheel(20);
+        const rowGestureTime = Date.now() / 1_000;
+        await wheel(20, 0, rowGestureTime);
+        await wheel(20, 0, rowGestureTime);
         assert.equal(await evaluate(`${query(rows)}?.value`), '2');
-        await wheel(20);
+        await wheel(20, 0, rowGestureTime);
         await waitForCounts(3, 3);
         await delay(120);
         await wheel(-80);
@@ -664,7 +1247,117 @@ try {
         assert.deepEqual(afterSubdivisionDrag.scene, beforeSubdivisionDrag.scene);
         await click(label('Undo'));
         assert.deepEqual(await backup(), beforeSubdivisionDrag);
-        console.log('Verified wheel subdivision counts, draggable seams, uniform gaps and atomic Undo.');
+        const option = 1; // Chrome DevTools modifier bit for Alt/Option.
+        const mirroredCells = originalCells.map(([x, y, width, height], index) =>
+            index < 3 ? [x, y, width, height + 8] : index < 6 ? [x, y + 8, width, height - 16] : [x, y - 8, width, height + 8]);
+        await mouse('mousePressed', points[0], option);
+        await mouse('mouseMoved', points[1], option);
+        await waitFor(`Number(${previewCells}[3]?.getAttribute('height')) === ${originalCells[3][3] - 16}`);
+        await mouse('mouseReleased', points[1], option);
+        assert.deepEqual((await evaluate(readCells) as string[][]).map(cell => cell.map(Number)), mirroredCells);
+        const afterMirroredDrag = await backup();
+        assert.notDeepEqual(afterMirroredDrag.grid, beforeSubdivisionDrag.grid);
+        assert.deepEqual(afterMirroredDrag.scene, beforeSubdivisionDrag.scene);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), beforeSubdivisionDrag);
+        console.log('Verified wheel subdivision counts, independent and Option-mirrored drags, uniform gaps and atomic Undo.');
+
+        async function clickSubdivisionCell(index: number) {
+            await waitFor(`${previewCells}[${index}]`);
+            const point = await evaluate(`(() => {
+                const cell = ${previewCells}[${index}];
+                const centre = new DOMPoint(cell.x.baseVal.value + cell.width.baseVal.value / 2,
+                    cell.y.baseVal.value + cell.height.baseVal.value / 2).matrixTransform(cell.getScreenCTM());
+                return { x: centre.x, y: centre.y };
+            })()`) as { x: number; y: number };
+            await cdp.request('Input.dispatchMouseEvent', { type: 'mouseMoved', ...point }, session);
+            await mouse('mousePressed', point);
+            await mouse('mouseReleased', point);
+            await waitFor(byText('Select parent area'));
+        }
+        const cellBox = originalCells[0];
+        const expectSelectedCell = (expectedBox = cellBox) =>
+            waitFor(`JSON.stringify(${readPlacementBox}) === ${JSON.stringify(JSON.stringify(expectedBox.map(String)))}`);
+        await clickSubdivisionCell(0);
+        await expectSelectedCell();
+        await waitFor(`${query(rows)}?.value === '1' && ${query(columns)}?.value === '1' &&
+            ${query(groupPicker)} && ${byText('Add from library')} && ${byText('Fill area')}`);
+        await chooseOption(rows, '2');
+        await waitFor(`${previewCells}.length === 2`);
+        const beforeCellPlacement = await backup();
+        assert.deepEqual(beforeCellPlacement.scene, beforeSubdivisionDrag.scene);
+        assert.notDeepEqual(beforeCellPlacement.grid, beforeSubdivisionDrag.grid);
+        await textButton('Select parent area');
+        await waitForCounts(3, 3);
+        assert.deepEqual(await evaluate(readPlacementBox), box);
+        await save('Nested cells');
+
+        async function openNestedCell() {
+            await click(label('Saved designs'));
+            await click(label('Open Nested cells'));
+            await waitFor(query('.watch-editor') + ".dataset.page==='editor'");
+            await selectGridArea(centre + 1, centre);
+            await waitForCounts(3, 3);
+            await clickSubdivisionCell(0);
+            await expectSelectedCell();
+            await waitForCounts(2, 1);
+        }
+        await openNestedCell();
+        const cellBaseline = await backup();
+        assert.deepEqual(cellBaseline.grid, beforeCellPlacement.grid);
+        assert.deepEqual(cellBaseline.scene, { ...beforeCellPlacement.scene, name: 'Nested cells' });
+        await textButton('Reset grid');
+        await waitFor(`${query(rows)}?.value === '1' && ${query(columns)}?.value === '1' &&
+            ${query(gap)}?.value === '0' && ${previewCells}.length === 0 && (${byText('Reset grid')}).disabled`);
+        await expectSelectedCell();
+        assert.deepEqual(await backup(), { ...cellBaseline, grid: beforeSubdivisionDrag.grid });
+        await click(label('Undo'));
+        await waitForCounts(2, 1);
+        assert.deepEqual(await backup(), cellBaseline);
+        console.log('Verified resetting a nested grid area preserves its parent and restores in one Undo.');
+        const nestedBox = (await evaluate(readCells) as string[][])[0].map(Number);
+        await clickSubdivisionCell(0);
+        await expectSelectedCell(nestedBox);
+        await textButton('Add from library');
+        await fill('.element-picker input[type="search"]', 'divider');
+        await click('.element-picker ' + label('Add divider'));
+        await waitFor("!document.querySelector('.element-picker[open]')");
+        const withDivider = await backup();
+        const divider = withDivider.scene.elements.find(element => element.source === 'divider' &&
+            !cellBaseline.scene.elements.some(previous => previous.id === element.id));
+        assert.ok(divider, 'The library must add a divider to the selected cell');
+        assert.deepEqual([divider.x, divider.y, divider.width, divider.height], nestedBox);
+        assert.deepEqual(withDivider.grid, cellBaseline.grid);
+        assert.deepEqual(withDivider.scene.elements.filter(element => element.id !== divider.id), cellBaseline.scene.elements);
+        await selectGridArea(centre + 1, centre);
+        await waitForCounts(3, 3);
+        await clickSubdivisionCell(1);
+        await expectSelectedCell(originalCells[1]);
+        const dividerOption = await evaluate(query(`${groupPicker} option[value="element:${divider.id}"]`) + '?.textContent') as string;
+        await chooseOption(groupPicker, dividerOption);
+        await textButton('Place element');
+        await waitFor(`!${query('.grid-area-panel')}`);
+        const repositionedDivider = (await backup()).scene.elements.find(element => element.id === divider.id);
+        assert.ok(repositionedDivider);
+        assert.deepEqual([repositionedDivider.x, repositionedDivider.y, repositionedDivider.width, repositionedDivider.height], originalCells[1]);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), withDivider);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), cellBaseline);
+
+        await openNestedCell();
+        await textButton('Fill area');
+        await waitFor(`!${query('.grid-area-panel')}`);
+        const withFill = await backup();
+        const cellFill = withFill.scene.elements.find(element => element.source === 'areaFill' &&
+            !cellBaseline.scene.elements.some(previous => previous.id === element.id));
+        assert.ok(cellFill, 'Fill area must add a fill to the selected cell');
+        assert.deepEqual([cellFill.x, cellFill.y, cellFill.width, cellFill.height], cellBox);
+        assert.deepEqual(withFill.grid, cellBaseline.grid);
+        assert.deepEqual(withFill.scene.elements.filter(element => element.id !== cellFill.id), cellBaseline.scene.elements);
+        await click(label('Undo'));
+        assert.deepEqual(await backup(), cellBaseline);
+        console.log('Verified selecting subdivision cells, parent navigation, saved nested settings, adding and placing elements, filling cells, and Undo.');
 
         const ringGrid = { ...defaultGrid, visible: true, edits: { 'rings-1': .5 } };
         const unplacedRing = { ...dirty, grid: ringGrid };
@@ -714,15 +1407,19 @@ try {
         await textButton('Place group');
         await waitFor(byText('Place again'));
         assert.deepEqual(await backup(), reopenedRing);
-        const ringPrg = await download('.prg', () => click(label('Export Garmin')));
-        assert.deepEqual(await readPrgDesign(ringPrg.bytes), reopenedRing);
         const ringJson = await download('.deets.json', async () => {
             await click(label('Save design'));
             await textButton('Download editable design');
             await textButton('Cancel');
         });
         assert.deepEqual(parseDesign(ringJson.bytes.toString()), reopenedRing);
-        for (const file of [ringJson, ringPrg]) {
+        const ringFiles = [ringJson];
+        if (signed) {
+            const ringPrg = await download('.prg', () => click(label('Export Garmin')));
+            assert.deepEqual(await readPrgDesign(ringPrg.bytes), reopenedRing);
+            ringFiles.push(ringPrg);
+        }
+        for (const file of ringFiles) {
             await importFile(file.name, file.bytes);
             await selectGridArea(right.x, right.y);
             assert.deepEqual(await evaluate(readPlacementBox), topBox);
@@ -745,43 +1442,45 @@ try {
         assert.deepEqual(await backup(), dirty);
         console.log('Verified ring placement, locked rejection, atomic Undo and anchor stability after resetting rows, reopening and re-importing.');
 
-        for (const selection of ['none', 'member', 'group']) {
-            if (selection !== 'none') await click(row('label'));
-            if (selection === 'group') {
-                await chooseView('inspector', 'group');
-                await textButton('Select group');
-            }
-            const count = { none: 0, member: 1, group: 2 }[selection];
-            assert.equal(await evaluate("document.querySelectorAll('.element-choice[aria-pressed=true]').length"), count);
-            const file = await download('.prg', async () => {
-                await click(label('Export Garmin'));
-                if (selection === 'member') await click(label('Add horizontal line'));
-            });
-            if (selection === 'member') {
-                const edited = await backup();
-                assert.notDeepEqual(edited.grid, dirty.grid);
+        if (signed) {
+            for (const selection of ['none', 'member', 'group']) {
+                if (selection !== 'none') await click(row('label'));
+                if (selection === 'group') {
+                    await chooseView('inspector', 'group');
+                    await textButton('Select group');
+                }
+                const count = { none: 0, member: 1, group: 2 }[selection];
+                assert.equal(await evaluate("document.querySelectorAll('.element-choice[aria-pressed=true]').length"), count);
+                const file = await download('.prg', async () => {
+                    await click(label('Export Garmin'));
+                    if (selection === 'member') await click(label('Add horizontal line'));
+                });
+                if (selection === 'member') {
+                    const edited = await backup();
+                    assert.notDeepEqual(edited.grid, dirty.grid);
+                    await importFile(file.name, file.bytes);
+                    await click(label('Drafts'));
+                    await click(label('Restore draft Trail'));
+                    await waitFor(query('.watch-editor') + ".dataset.page==='editor'");
+                    assert.deepEqual(await backup(), edited);
+                }
+                assert.deepEqual(await readPrgDesign(file.bytes), dirty);
                 await importFile(file.name, file.bytes);
-                await click(label('Drafts'));
-                await click(label('Restore draft Trail'));
-                await waitFor(query('.watch-editor') + ".dataset.page==='editor'");
-                assert.deepEqual(await backup(), edited);
+                assert.deepEqual(await backup(), dirty);
+                console.log(`Verified ${selection} selected: ${file.bytes.length} compiled bytes and exact editor re-import.`);
             }
-            assert.deepEqual(await readPrgDesign(file.bytes), dirty);
-            await importFile(file.name, file.bytes);
+            await textButton('Send to watch');
+            await textButton('Scan for watch');
+            await click('.wireless-dialog[open] input[type=radio]');
+            await textButton('Pair and send');
+            await waitFor("[...document.querySelectorAll('dialog[open] [role=status]')].some(e=>e.textContent.includes('Transferred. Installation is unconfirmed.'))", 140_000);
+            await click('dialog[open] ' + label('Close'));
+            assert.ok(sentProgramme);
+            assert.deepEqual(await readPrgDesign(sentProgramme), dirty);
+            await importFile('Sent.prg', sentProgramme);
             assert.deepEqual(await backup(), dirty);
-            console.log(`Verified ${selection} selected: ${file.bytes.length} compiled bytes and exact editor re-import.`);
+            console.log(`Verified Send to watch: ${sentProgramme.length} compiled bytes and exact editor re-import with a simulated Bluetooth transport.`);
         }
-        await textButton('Send to watch');
-        await textButton('Scan for watch');
-        await click('.wireless-dialog[open] input[type=radio]');
-        await textButton('Pair and send');
-        await waitFor("[...document.querySelectorAll('dialog[open] [role=status]')].some(e=>e.textContent.includes('Transferred. Installation is unconfirmed.'))", 140_000);
-        await click('dialog[open] ' + label('Close'));
-        assert.ok(sentProgramme);
-        assert.deepEqual(await readPrgDesign(sentProgramme), dirty);
-        await importFile('Sent.prg', sentProgramme);
-        assert.deepEqual(await backup(), dirty);
-        console.log(`Verified Send to watch: ${sentProgramme.length} compiled bytes and exact editor re-import with a simulated Bluetooth transport.`);
         const json = await download('.deets.json', async () => {
             await click(label('Save design'));
             await textButton('Download editable design');

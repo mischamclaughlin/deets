@@ -1,7 +1,7 @@
 import { SettingsGroup } from "./SettingsGroup.tsx";
 import { HelpTooltip } from "./HelpTooltip.tsx";
 import { SliderValue } from "./SliderValue.tsx";
-import { editGridLine, gridLineGap, maxGridLineGap, setGridLineGaps, setGridLineMirrors, type GridSettings } from "./grid.ts";
+import { gridLineGap, maxGridLineGap, setGridLineGaps, setGridLineMirrors, type GridSettings } from "./grid.ts";
 import { copyGridLines, editGridLineCoordinate, gridLineDetails } from "./grid-details.ts";
 import "./GridLinePanel.css";
 
@@ -82,10 +82,7 @@ export function GridLinePanel({ size, inset, grid, selectedIds, onChange, onDele
                 onChange(copied.grid);
                 onSelect?.(copied.ids);
             }}>Mirror copy</button>
-        <button type="button" className="snap-button" onClick={() => {
-            onChange(selectedIds.reduce((next, id) => editGridLine(size, inset, next, id, null), grid));
-            onDelete();
-        }}>Delete {selectedIds.length === 1 ? "line" : "lines"}</button>
+        <button type="button" className="snap-button" aria-keyshortcuts="Delete Backspace" onClick={onDelete}>Delete {selectedIds.length === 1 ? "line" : "lines"}</button>
         </div>
     </SettingsGroup>;
 }

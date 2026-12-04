@@ -22,7 +22,7 @@ import { isSelectionLocked, linkedElementIds, type EditorLayout } from "./editor
 
 type PlacementMode = GroupAreaPlacement["mode"];
 
-export function GridAreaPanel({ scene, layout, grid, revision, area, areas, selectionError, onGridChange, onDocumentChange, onSelect }: {
+export function GridAreaPanel({ scene, layout, grid, revision, area, areas, selectionError, onGridChange, onDocumentChange, onSelect, onSelectParent }: {
     scene: Scene;
     layout?: EditorLayout;
     grid: GridSettings;
@@ -33,6 +33,7 @@ export function GridAreaPanel({ scene, layout, grid, revision, area, areas, sele
     onGridChange: (grid: GridSettings) => void;
     onDocumentChange: (update: (document: DesignDocument) => DesignDocument) => void;
     onSelect: (id: string) => void;
+    onSelectParent?: () => void;
 }) {
     const areaCount = areas.length;
     const placementHint = `${areaCount > 1 ? "Use the combined rectangle" : "Use this area"} as the element’s box. Text size stays unchanged.`;
@@ -61,6 +62,7 @@ export function GridAreaPanel({ scene, layout, grid, revision, area, areas, sele
     const elementLocked = element && isSelectionLocked(linkedElementIds(scene, element.id), layout);
     const areaKey = area && gridAreaSubdivisionKey(area);
     const placeAgain = lastPlacement?.choice === existing && lastPlacement.areaKey === areaKey;
+    const canReset = subdivision && (subdivision.rows !== 1 || subdivision.columns !== 1 || subdivision.gap !== 0);
 
     function changeSubdivision(change: Partial<Pick<GridSubdivision, "rows" | "columns" | "gap">>) {
         if (!area || !subdivision) return;
@@ -140,9 +142,15 @@ export function GridAreaPanel({ scene, layout, grid, revision, area, areas, sele
             return { next: fillGridArea(scene, area?.box, areas, fillColour, fillFollowsEdges, id), id };
         });
     }
-    return <SettingsGroup title={areaCount > 1 ? `${areaCount} grid areas selected` : "Selected grid area"}
+    return <SettingsGroup title={area?.parentArea ? "Selected subdivision cell" : areaCount > 1 ? `${areaCount} grid areas selected` : "Selected grid area"}
         meta={area && `${area.box.width} × ${area.box.height} px`} contentClassName="grid-area-panel" busy={busy}
-        tooltip={area && "Scroll over the placement box to adjust rows, or hold Shift to adjust columns. Drag a divider to resize the adjoining cells."}>
+        tooltip={area && "Scroll vertically over the placement box to adjust rows. Scroll horizontally or hold Shift while scrolling to adjust columns. Drag a divider to resize the adjoining cells."}>
+        {(onSelectParent || areaKey !== undefined) && <div className="grid-area-selection-actions">
+            {onSelectParent && <button type="button" disabled={busy} onClick={onSelectParent}>Select parent area</button>}
+            {areaKey !== undefined && <button type="button" disabled={busy || !canReset}
+                data-tooltip="Restore one row, one column and zero gap in this area."
+                onClick={() => changeSubdivision({ rows: 1, columns: 1, gap: 0 })}>Reset grid</button>}
+        </div>}
         {selectionError && <p className="grid-area-selection-status" role="status">{selectionError}</p>}
         {area && subdivision && <div className="grid-area-subdivision" role="group" aria-label="Grid area subdivisions">
             {(["rows", "columns"] as const).map((axis) => {

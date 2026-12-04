@@ -1,7 +1,7 @@
-import { useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import { editGridLine, gridLines, moveGridLines, type GridLine, type GridSettings } from "./grid.ts";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { gridLines, moveGridLines, type GridLine, type GridSettings } from "./grid.ts";
 import { gridBoxOutline, mergeGridAreas } from "./grid-area-selection.ts";
-import { getGridSubdivision, gridSubdivisionCells, gridSubdivisionSeams, moveGridSubdivisionSeam, refreshGridAreaSelection,
+import { getGridSubdivision, gridSubdivisionAreas, gridSubdivisionCells, gridSubdivisionSeams, moveGridSubdivisionSeam, refreshGridAreaSelection,
     resizeGridSubdivision, setGridSubdivision, type GridSubdivision, type GridSubdivisionAxis } from "./grid-subdivision.ts";
 import { useGridAreaHover } from "./useGridAreaHover.ts";
 import { selectGridArea, type GridArea } from "./grid-area.ts";
@@ -38,17 +38,24 @@ type Drag = DragOrigin & (
 
 interface WheelGesture {
     key: string;
-    axis: GridSubdivisionAxis;
-    direction: number;
+    horizontal?: boolean;
+    shift: boolean;
     time: number;
-    pixels: number;
+    x: number;
+    y: number;
     lastStep: number;
+    lastDirection: number;
 }
 
 function nativePoint(svg: SVGSVGElement, x: number, y: number) {
     const transform = svg.getScreenCTM();
     if (!transform) return;
     return new DOMPoint(x, y).matrixTransform(transform.inverse());
+}
+
+function insideBox(area: GridArea, point: { x: number; y: number }): boolean {
+    const { x, y, width, height } = area.box;
+    return point.x >= x && point.y >= y && point.x < x + width && point.y < y + height;
 }
 
 const pointer = (event: ReactPointerEvent<SVGSVGElement>) => nativePoint(event.currentTarget, event.clientX, event.clientY);
@@ -75,43 +82,66 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
         [placementArea, previewAreas]);
     const radius = size / 2 - inset;
     const clip = useId();
-    const { hoveredArea, hoverAt, clearHover } = useGridAreaHover({ size, inset, grid, scene, selectedArea, selectedAreas, enabled: !!onSelectArea });
+    const selectionLevels = useMemo(() => {
+        const levels: { area: GridArea; children: GridArea[] }[] = [];
+        for (let area = selectedArea; area; area = area.parentArea)
+            levels.push({ area, children: gridSubdivisionAreas(grid, area) });
+        return levels;
+    }, [grid, selectedArea]);
+    const parent = placementArea?.parentArea;
+    const parentCells = useMemo(() => parent ? gridSubdivisionAreas(preview ?? grid, parent) : [], [grid, parent, preview]);
+
+    function subdivisionAt(point: { x: number; y: number }): GridArea | undefined {
+        const level = selectionLevels.find(({ area }) => insideBox(area, point));
+        if (!level || (!level.children.length && !level.area.parentArea)) return;
+        return level.children.find((cell) => insideBox(cell, point)) ?? level.area;
+    }
+
+    const { hoveredArea, hoverAt, clearHover } = useGridAreaHover({
+        size, inset, grid, scene, selectedArea, selectedAreas, enabled: !!onSelectArea, subdivisionAt,
+    });
     const hover = hoveredArea?.path !== selectedArea?.path && !selectedAreas?.some((area) => (area.key ?? area.path) === (hoveredArea?.key ?? hoveredArea?.path)) ? hoveredArea : undefined;
-    useEffect(() => {
+    useLayoutEffect(() => {
         const svg = overlay.current;
+        const surface = svg?.parentElement;
         const key = selectedArea?.subdivisionKey;
-        if (!svg || !selectedArea || key === undefined) return;
+        if (!svg || !surface || !selectedArea || key === undefined) return;
+
+        function clearWheel() { wheel.current = undefined; }
 
         function scroll(event: WheelEvent) {
             if (!svg || !selectedArea || key === undefined || !event.cancelable || drag.current ||
                 event.ctrlKey || event.metaKey || event.altKey) return;
             const { box } = selectedArea;
             const point = nativePoint(svg, event.clientX, event.clientY);
-            if (!point || point.x < box.x || point.y < box.y || point.x >= box.x + box.width || point.y >= box.y + box.height) {
-                wheel.current = undefined;
+            if (!point || !insideBox(selectedArea, point) || Math.hypot(point.x - size / 2, point.y - size / 2) > radius) {
+                clearWheel();
                 return;
             }
             const mode = event.deltaMode;
-            const horizontal = Math.abs(event.deltaX) > Math.abs(event.deltaY);
-            if (horizontal && !event.shiftKey) return;
-            const delta = horizontal ? event.deltaX : event.deltaY;
-            if (!delta) return;
-
+            if (!event.deltaX && !event.deltaY) return;
             event.preventDefault();
-            const axis: GridSubdivisionAxis = event.shiftKey ? "columns" : "rows";
-            const direction = Math.sign(delta);
+
             const time = event.timeStamp;
             const previous = wheel.current;
-            const gesture = previous?.key === key && previous.axis === axis && previous.direction === direction && time - previous.time < 180
-                ? previous : { key, axis, direction, time, pixels: 0, lastStep: -Infinity };
+            const gesture: WheelGesture = previous?.key === key && previous.shift === event.shiftKey && time - previous.time < 180
+                ? previous : { key, shift: event.shiftKey, time, x: 0, y: 0, lastStep: -Infinity, lastDirection: 0 };
             wheel.current = gesture;
             gesture.time = time;
-            // Sums small trackpad events and treats a mouse notch as one step.
-            const pixels = Math.abs(delta) * (mode === WheelEvent.DOM_DELTA_LINE ? 24 : mode === WheelEvent.DOM_DELTA_PAGE ? 100 : 1);
-            gesture.pixels = Math.min(56, gesture.pixels + pixels);
-            if (gesture.pixels < 56 || time - gesture.lastStep < 85) return;
-            gesture.pixels = 0;
+            const scale = mode === WheelEvent.DOM_DELTA_LINE ? 24 : mode === WheelEvent.DOM_DELTA_PAGE ? 100 : 1;
+            gesture.x += event.deltaX * scale;
+            gesture.y += event.deltaY * scale;
+            // Pick the dominant axis after enough movement, then keep it for the gesture.
+            const horizontal = gesture.horizontal ?? Math.abs(gesture.x) > Math.abs(gesture.y);
+            const distance = horizontal ? gesture.x : gesture.y;
+            const direction = Math.sign(distance);
+            if (Math.abs(distance) < 56 || (direction === gesture.lastDirection && time - gesture.lastStep < 85)) return;
+            gesture.horizontal = horizontal;
+            gesture.x = 0;
+            gesture.y = 0;
             gesture.lastStep = time;
+            gesture.lastDirection = direction;
+            const axis: GridSubdivisionAxis = horizontal || event.shiftKey ? "columns" : "rows";
             const current = getGridSubdivision(grid, selectedArea);
             const next = resizeGridSubdivision(box, current, { [axis]: current[axis] + direction });
             if (current[axis] === next[axis]) return;
@@ -123,9 +153,14 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
             }
         }
 
-        svg.addEventListener("wheel", scroll, { passive: false });
-        return () => svg.removeEventListener("wheel", scroll);
-    }, [grid, onChange, selectedArea]);
+        // Artwork can receive wheel events when an undivided area sits below its hit targets.
+        surface.addEventListener("wheel", scroll, { passive: false });
+        surface.addEventListener("pointerleave", clearWheel);
+        return () => {
+            surface.removeEventListener("wheel", scroll);
+            surface.removeEventListener("pointerleave", clearWheel);
+        };
+    }, [grid, onChange, radius, selectedArea, size]);
 
     function move(event: ReactPointerEvent<SVGSVGElement>) {
         const current = drag.current;
@@ -135,7 +170,7 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
         if (current.kind === "subdivision") {
             const { area, subdivision, axis, index, position, start } = current;
             const delta = axis === "rows" ? point.y - start.y : point.x - start.x;
-            const next = moveGridSubdivisionSeam(area.box, subdivision, axis, index, position + Math.round(delta));
+            const next = moveGridSubdivisionSeam(area.box, subdivision, axis, index, position + Math.round(delta), event.altKey);
             current.latest = setGridSubdivision(current.grid, area, next);
             setPreview(current.latest);
             return;
@@ -202,12 +237,14 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
             const line = gridLines(size, inset, grid).find((item) => item.id === target?.dataset.gridId);
             if (!line) {
                 if (!onSelectArea) return;
-                const area = selectGridArea(size, inset, grid, start);
+                const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+                const area = (!additive ? subdivisionAt(start) : undefined) ?? selectGridArea(size, inset, grid, start);
                 if (!area) return;
                 event.preventDefault();
                 event.stopPropagation();
+                event.currentTarget.querySelector<SVGCircleElement>(".grid-area-hit")?.focus({ preventScroll: true });
                 keyboardPoint.current = { grid, point: { x: start.x, y: start.y } };
-                onSelectArea(area, event.shiftKey || event.metaKey || event.ctrlKey);
+                onSelectArea(area, additive);
                 return;
             }
             event.preventDefault();
@@ -229,7 +266,7 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
             const point = pointer(event);
             if (point) hoverAt(point);
         }}
-        onPointerLeave={() => { clearHover(); wheel.current = undefined; }} onPointerUp={(event) => finish(event, true)}
+        onPointerLeave={clearHover} onPointerUp={(event) => finish(event, true)}
         onPointerCancel={(event) => { clearHover(); finish(event, false); }}
         onLostPointerCapture={() => { clearHover(); drag.current = undefined; setPreview(undefined); }}>
         <defs><clipPath id={clip}><circle cx={size / 2} cy={size / 2} r={radius} /></clipPath></defs>
@@ -245,9 +282,13 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
                     : selectedAreas?.at(-1)?.anchor ?? selectedArea?.anchor ?? { x: size / 2, y: size / 2 };
                 const point = { x: anchor.x + (direction?.[0] ?? 0), y: anchor.y + (direction?.[1] ?? 0) };
                 if (direction) { keyboardPoint.current = { grid, point }; hoverAt(point); return; }
-                const area = selectGridArea(size, inset, grid, point);
-                if (area) { clearHover(); onSelectArea(area, event.shiftKey || event.metaKey || event.ctrlKey); }
+                const additive = event.shiftKey || event.metaKey || event.ctrlKey;
+                const area = (!additive ? subdivisionAt(point) : undefined) ?? selectGridArea(size, inset, grid, point);
+                if (area) { clearHover(); onSelectArea(area, additive); }
             }} />}
+        {parentCells.length > 0 && <g className="grid-area-parent" aria-hidden="true">
+            {parentCells.map(({ subdivisionKey, box }) => <rect className="grid-area-parent-cell" key={subdivisionKey} {...box} />)}
+        </g>}
         {hover && <g className="grid-area-hover" clipPath={`url(#${clip})`} aria-hidden="true">
             <path d={hover.path} />
         </g>}
@@ -276,7 +317,9 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
                     data-subdivision-axis={axis} data-subdivision-index={index} aria-orientation={rows ? "vertical" : "horizontal"}
                     aria-label={`${label} ${index + 1}`} aria-valuemin={min - offset} aria-valuemax={max - offset}
                     aria-valuenow={position - offset} aria-valuetext={`${position - offset} px`}
-                    data-tooltip={rows ? "Drag or press the up and down arrow keys to move this divider." : "Drag or press the left and right arrow keys to move this divider."}
+                    data-tooltip={index === seams.length - 1 - index
+                        ? rows ? "Drag or use the up and down arrow keys to move this divider." : "Drag or use the left and right arrow keys to move this divider."
+                        : "Hold Option while dragging or using the arrow keys to move the opposite divider by the same amount."}
                     onKeyDown={(event) => {
                         if (event.key === "Escape" && drag.current?.kind === "subdivision") {
                             event.preventDefault();
@@ -288,7 +331,10 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
                             if (svg?.hasPointerCapture(id)) svg.releasePointerCapture(id);
                             return;
                         }
-                        if (drag.current) return;
+                        if (drag.current) {
+                            if (event.key === "Delete" || event.key === "Backspace") event.preventDefault();
+                            return;
+                        }
                         const backward = event.key === (rows ? "ArrowUp" : "ArrowLeft");
                         const forward = event.key === (rows ? "ArrowDown" : "ArrowRight");
                         const step = event.shiftKey ? 10 : 1;
@@ -297,7 +343,7 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
                         if (target === undefined) return;
                         event.preventDefault();
                         event.stopPropagation();
-                        const next = moveGridSubdivisionSeam(box, subdivision, axis, index, target);
+                        const next = moveGridSubdivisionSeam(box, subdivision, axis, index, target, event.altKey);
                         onChange(setGridSubdivision(grid, placementArea, next));
                     }}>
                     <line className="grid-subdivision-guide" {...line} vectorEffect="non-scaling-stroke" />
@@ -324,12 +370,8 @@ export function GridOverlay({ size, inset, grid, mirror, scene, night = false, s
                     event.currentTarget.blur();
                     return;
                 }
-                if (drag.current) return;
-                if (["Delete", "Backspace"].includes(event.key)) {
-                    event.preventDefault();
-                    const ids = selectedIds.includes(line.id) ? selectedIds : [line.id];
-                    onChange(ids.reduce((next, id) => editGridLine(size, inset, next, id, null, mirror), grid));
-                    onSelect(undefined);
+                if (drag.current) {
+                    if (event.key === "Delete" || event.key === "Backspace") event.preventDefault();
                     return;
                 }
                 if (event.key === "Enter" || event.key === " ") {

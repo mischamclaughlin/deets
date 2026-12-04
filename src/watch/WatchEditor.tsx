@@ -12,9 +12,9 @@ import { activeSavedDesign, rememberActiveDesign } from "./saved-designs.ts";
 import { prepareDesign, serialiseDesign } from "./design-file.ts";
 import { SavedDesignsPage } from "./SavedDesignsPage.tsx";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from "react";
-import { devices, inheritsFont, isClockSource, isDateSource, isEditableTextSource, type Scene } from "../../shared/scene.ts";
-import { refreshFonts } from "./api.ts";
-import { addGridLine, gridLines, type LinearGridAxis } from "./grid.ts";
+import { devices, inheritsFont, isClockSource, isDateSource, isEditableTextSource, type Scene, type WatchColourPreview, type WatchSwapPreview } from "../../shared/scene.ts";
+import { copyElement, deleteElement, refreshFonts } from "./api.ts";
+import { addGridLine, editGridLine, gridLines, type LinearGridAxis } from "./grid.ts";
 import { guidePosition } from "./grid-details.ts";
 import { GuideLayers } from "./GuideLayers.tsx";
 import { SidebarViewFilter } from "./SidebarViewFilter.tsx";
@@ -46,18 +46,21 @@ import { SendToWatch } from "./SendToWatch.tsx";
 import { WatchWorkspace } from "./WatchWorkspace.tsx";
 import { ThemeToggle } from "./ThemeToggle.tsx";
 import { WatchBackgroundPanel } from "./WatchBackgroundPanel.tsx";
+import { WatchSettingsPanel } from "./WatchOptionsPanel.tsx";
 
 import { useEditorHistory } from "./useEditorHistory.ts";
-import { movementLayout, selectionWithGroups } from "./editor-layout.ts";
+import { isSelectionLocked, movementLayout, selectionWithGroups } from "./editor-layout.ts";
 import { GroupPanel } from "./GroupPanel.tsx";
 import { maxEdgeClearance, type GroupArrangementOptions } from "./layout-geometry.ts";
 import { selectElement } from "./history.ts";
+import { stageSelectionEdit } from "./selection-edit.ts";
 import { LayoutPanel } from "./LayoutPanel.tsx";
 import { DraftsPage } from "./DraftsPage.tsx";
 import { useDraftRecovery } from "./useDraftRecovery.ts";
 import { TargetWatchPanel } from "./TargetWatchPanel.tsx";
 import { TextLabelPanel } from "./TextLabelPanel.tsx";
 import { BatchBoxPanel } from "./BatchBoxPanel.tsx";
+import { useStylePresetChanges } from "./useStylePresetChanges.ts";
 
 type SettingsGroupId = "font" | "textPresets" | "colourPresets" | "targetWatch" | "background" | "circumference" | "grid"
     | "alignment" | "elementFont" | "textMetrics";
@@ -66,8 +69,30 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const [theme, setTheme] = useState<"light" | "dark">("light");
     const [page, setPage] = useState<"editor" | "designs" | "drafts">("editor");
     const editor = useRef<HTMLDivElement>(null);
-    const { scene, setScene, grid, setGrid, documentId, layout, setLayout, setDocument, recoverDocument, savedDesignId, savedRevision, markSaved, replaceInitialScene, importDocument, revision, canUndo, canRedo, navigate, newDocument, hasUnsavedChanges } = useEditorHistory(initialScene);
+    const { scene, getSnapshot, setScene, grid, setGrid, documentId, layout, setLayout, setDocument, recoverDocument, savedDesignId, savedRevision, markSaved, replaceInitialScene, importDocument, revision, canUndo, canRedo, navigate, newDocument, hasUnsavedChanges } = useEditorHistory(initialScene);
     const document = useMemo(() => ({ scene, grid, layout }), [scene, grid, layout]);
+    const presets = useStylePresetChanges({ scene, revision, getSnapshot, setScene });
+    const [swapPreview, setSwapPreview] = useState<{ revision: number; choice: WatchSwapPreview }>();
+    const currentSwapPreview = swapPreview?.revision === revision && scene.elements.some(({ id, watchOptions }) =>
+        id === swapPreview.choice.anchorId && watchOptions?.[swapPreview.choice.kind ?? "swaps"]?.includes(swapPreview.choice.choiceId))
+        ? swapPreview.choice : undefined;
+    const [colourPreview, setColourPreview] = useState<{ revision: number; choices: WatchColourPreview }>();
+    const currentColourPreview = useMemo(() => {
+        if (colourPreview?.revision !== revision) return;
+        const available = new Map([
+            ["background", scene.watchBackgrounds] as const,
+            ...(scene.colourPresets ?? []).map((preset) => ["style:" + preset.id, preset.watchColours] as const),
+        ]);
+        const choices = Object.entries(colourPreview.choices).filter(([target, name]) =>
+            available.get(target)?.some((choice) => choice.name === name));
+        return choices.length ? Object.fromEntries(choices) : undefined;
+    }, [colourPreview, revision, scene.colourPresets, scene.watchBackgrounds]);
+    function previewColour(target: string, name: string) {
+        const choices = { ...currentColourPreview };
+        if (name) choices[target] = name;
+        else delete choices[target];
+        setColourPreview({ revision, choices });
+    }
     const [fontsReady, setFontsReady] = useState(false);
     const [fontError, setFontError] = useState<string>();
     const [saveFeedback, setSaveFeedback] = useState<{ revision: number; savedRevision: string; name: string }>();
@@ -107,7 +132,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const { layout: sidebarLayout, mounts: paneMounts, heights: dockHeights, grip: paneGrip, message: dockMessage,
         attachLeft, attachRight } = useSidebarDock();
     const [documentExpanded, setDocumentExpanded] = useState(true);
-    const [sidebarView, setSidebarView] = useState<"all" | "elements" | "styles" | "canvas">("all");
+    const [sidebarView, setSidebarView] = useState<"all" | "elements" | "styles" | "canvas" | "watch-settings">("all");
     const [settingsOpen, setSettingsOpen] = useState<Partial<Record<SettingsGroupId, boolean>>>({ grid: false, alignment: false, elementFont: false });
     const [layersExpanded, setLayersExpanded] = useState(true);
     const [inspectorExpanded, setInspectorExpanded] = useState(true);
@@ -202,6 +227,48 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const setInspectedLayout = useCallback((next: typeof layout) => setDocument((current) =>
         current.scene === scene && current.layout === layout ? { ...current, layout: next } : current
     ), [scene, layout, setDocument]);
+    const selectionLocked = isSelectionLocked(selectedIds, layout);
+    const [elementAction, setElementAction] = useState<{ kind: "copy" | "delete"; revision: number; ids: string[]; scene: Scene; layout: typeof layout }>();
+    const [selectionError, setSelectionError] = useState<{ revision: number; selection: string[]; guides: string[]; message: string }>();
+    const pendingElementAction = elementAction?.revision === revision && elementAction.ids === selectedIds
+        && elementAction.scene === scene && elementAction.layout === layout ? elementAction : undefined;
+    const actionError = selectionError?.revision === revision && selectionError.selection === selection
+        && selectionError.guides === selectedGridLineIds ? selectionError.message : undefined;
+    function startElementAction(kind: "copy" | "delete") {
+        if (pendingElementAction || !selectedIds.length || (kind === "delete" && selectionLocked)) return;
+        setSelectionError(undefined);
+        setElementAction({ kind, revision, ids: selectedIds, scene, layout });
+    }
+    const restoreEditorFocus = useCallback(() => {
+        requestAnimationFrame(() => {
+            const root = editor.current;
+            if (root && root.ownerDocument.activeElement === root.ownerDocument.body) root.focus({ preventScroll: true });
+        });
+    }, []);
+    useEffect(() => {
+        if (page !== "editor" || !pendingElementAction) return;
+        const { kind, ids } = pendingElementAction;
+        const controller = new AbortController();
+        const update = kind === "copy" ? copyElement : deleteElement;
+        void stageSelectionEdit(scene, ids, async (working, id, signal) => (await update(working, id, signal)).scene, controller.signal)
+            .then((next) => {
+                if (controller.signal.aborted) return;
+                const index = scene.elements.findIndex((element) => ids.includes(element.id));
+                const neighbour = next.elements[Math.min(index, next.elements.length - 1)];
+                const selected = kind === "copy"
+                    ? next.elements.filter((element) => !scene.elements.some((original) => original.id === element.id)).map((element) => element.id)
+                    : neighbour ? [neighbour.id] : [];
+                setInspectedScene(next);
+                setInspected(selected);
+                setElementAction(undefined);
+                if (kind === "delete") restoreEditorFocus();
+            }).catch((failure) => {
+                if (controller.signal.aborted) return;
+                setElementAction(undefined);
+                setSelectionError({ revision, selection, guides: selectedGridLineIds, message: failure instanceof Error ? failure.message : "The selected elements could not be changed." });
+            });
+        return () => controller.abort();
+    }, [page, pendingElementAction, scene, revision, selection, selectedGridLineIds, setInspectedScene, setInspected, restoreEditorFocus]);
     const size = devices[scene.device];
     const inset = scene.edgeInset ?? 0;
     const maxInset = maxEdgeClearance(scene);
@@ -210,6 +277,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     const guides = useMemo(() => gridLines(size, inset, { ...grid, visible: true })
         .map((line) => guidePosition(size, inset, grid, line)), [size, inset, grid]);
     const guideIds = new Set(guides.map((guide) => guide.id));
+    const canSelectGridArea = gridSelectionEnabled && (grid.visible || guides.length === 0);
     function selectGuideFromLayers(id: string, additive: boolean) {
         if (!grid.visible) setGrid({ ...grid, visible: true });
         setGridSelectionEnabled(true);
@@ -219,23 +287,36 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     // a later edit can create an unrelated area in its former position.
     if (gridAreaSelection && (gridAreaSelection.grid !== grid || gridAreaSelection.size !== size
         || gridAreaSelection.inset !== inset || gridAreaSelection.documentId !== documentId)) {
-        const areas = gridAreaSelection.documentId === documentId
+        const areas = canSelectGridArea && gridAreaSelection.documentId === documentId
             ? refreshGridAreaSelection(size, inset, grid, gridAreaSelection.areas) : undefined;
         setGridAreaSelection(areas ? { areas, grid, documentId, size, inset } : undefined);
     }
-    const selectedGridAreas = gridSelectionEnabled && grid.visible ? gridAreaSelection?.areas : undefined;
+    const selectedGridAreas = canSelectGridArea ? gridAreaSelection?.areas : undefined;
     const areaCollection = useMemo(() => mergeGridAreas(size, inset, selectedGridAreas ?? []), [size, inset, selectedGridAreas]);
     function selectGridArea(area: GridArea, additive = false) {
-        const areas = toggleGridArea(selectedGridAreas ?? [], area, additive);
+        const areas = additive && !area.parentArea && !selectedGridAreas?.some((item) => item.parentArea)
+            ? toggleGridArea(selectedGridAreas ?? [], area, true) : [...(area.members ?? [area])];
         if (areas.length) setInspectorView((view) => view === "group" ? "selection" : view);
         setSelectedId(undefined);
         setGridAreaSelection(areas.length ? { areas, grid, documentId, size, inset } : undefined);
     }
     const selectedGridLines = gridSelectionEnabled && grid.visible ? selectedGridLineIds.filter((id) => guideIds.has(id)) : [];
+    function deleteGridSelection() {
+        if (!selectedGridLines.length) return;
+        setSelectionError(undefined);
+        try {
+            setGrid(selectedGridLines.reduce((next, id) => editGridLine(size, inset, next, id, null), grid));
+            setSelectedGridLines([]);
+            restoreEditorFocus();
+        } catch (failure) {
+            setSelectionError({ revision, selection, guides: selectedGridLineIds, message: failure instanceof Error ? failure.message : "The selected grid lines could not be deleted." });
+        }
+    }
     const selectionTab = selectedGridLines.length ? "Selected grid lines" : selectedGridAreas?.length ? "Selected area"
         : selectedIds.length === 1 ? "Selected element" : "Selected elements";
-    const areaSelectionTip = selectedGridAreas?.length
-        ? "Shift-click neighbouring areas to combine them. Shift-click again to remove an area." : undefined;
+    const areaSelectionTip = areaCollection.area?.parentArea
+        ? "Select a subdivision cell to edit it. Use Select parent area to go back."
+        : selectedGridAreas?.length ? "Click a subdivision cell to edit it. Shift-click neighbouring grid areas to combine them." : undefined;
     const draftRecovery = useDraftRecovery({
         document, savedDesignId, savedRevision, dirty: hasUnsavedChanges, ready: fontsReady && !fontError, revision, open: page === "drafts",
         onRestore: (recovered) => {
@@ -247,6 +328,10 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
     });
     function showPage(next: typeof page) {
         if (page === "drafts" && next !== page) draftRecovery.cancel();
+        if (page !== next) {
+            setElementAction(undefined);
+            setSwapPreview(undefined);
+        }
         setPage(next);
     }
     function returnToEditor(from: "designs" | "drafts") {
@@ -286,6 +371,18 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                     if (fontsReady) navigate(event.shiftKey || event.key.toLowerCase() === "y" ? "redo" : "undo");
                     return;
                 }
+                if (event.key === "Delete" || event.key === "Backspace") {
+                    if (event.defaultPrevented || editing || event.nativeEvent.isComposing || event.metaKey || event.ctrlKey || event.altKey
+                        || (event.target instanceof Element && event.target.closest("dialog, :popover-open, [data-preview='true']"))
+                        || !fontsReady || fontError) return;
+                    if (!selectedGridLines.length && !selectedIds.length && !selectedGridAreas?.length) return;
+                    event.preventDefault();
+                    if (event.repeat) return;
+                    if (selectedGridLines.length) deleteGridSelection();
+                    else if (selectedIds.length) startElementAction("delete");
+                    else setGridAreaSelection(undefined);
+                    return;
+                }
                 if (event.key !== "Escape") return;
                 if (event.currentTarget.querySelector(":popover-open")) return;
                 event.preventDefault();
@@ -314,19 +411,22 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 hidden={page !== "editor"}
                 scene={scene}
                 layout={layout}
+                swapPreview={currentSwapPreview}
+                colourPreview={currentColourPreview}
                 editRevision={revision}
                 fileActions={<>
                     <DesignFileActions {...document} revision={revision} disabled={!fontsReady || !!fontError}
                         onImport={(document) => { draftRecovery.switchDocument(hasUnsavedChanges ? { document } : undefined); importDocument(document); clearSelection(); }} />
-                    <SendToWatch {...document} disabled={!fontsReady || !!fontError} onChooseTarget={() => {
+                    <SendToWatch device={scene.device} captureDesign={presets.captureDesign} disabled={!fontsReady || !!fontError} onChooseTarget={() => {
                         setDocumentExpanded(true);
                         setSidebarView("canvas");
+                        setSwapPreview(undefined);
                         setSettingsOpen((current) => ({ ...current, targetWatch: true }));
                         requestAnimationFrame(() => editor.current?.querySelector<HTMLSelectElement>(
                             '#sidebar-canvas select[name="target-watch"]',
                         )?.focus());
                     }} />
-                    <GarminExportButton {...document} disabled={!fontsReady || !!fontError} />
+                    <GarminExportButton scene={scene} captureDesign={presets.captureDesign} disabled={!fontsReady || !!fontError} />
                 </>}
                 onToggleSnapping={() => setSnapEnabled((enabled) => !enabled)}
                 canvasSettings={{
@@ -353,7 +453,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                 selectedGridLineIds={selectedGridLines}
                 selectedGridArea={areaCollection.area}
                 selectedGridAreas={selectedGridAreas}
-                onSelectGridArea={selectGridArea}
+                onSelectGridArea={canSelectGridArea ? selectGridArea : undefined}
                 onSelectGridLine={gridSelectionEnabled ? setSelectedGridLineId : undefined}
                 onChangeGrid={gridSelectionEnabled ? setGrid : undefined}
                 snapEnabled={snapEnabled}
@@ -392,10 +492,14 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                         </h2>
                     </div>
                     <div id="document-tabs" hidden={!documentExpanded}>
-                        <SidebarViewFilter id="document" label="Document" active={sidebarView} onChange={setSidebarView} views={[
+                        <SidebarViewFilter id="document" label="Document" active={sidebarView} onChange={(view) => {
+                            setSidebarView(view);
+                            setSwapPreview(undefined);
+                        }} views={[
                             { value: "all", text: "All" }, { value: "elements", text: "Elements" },
                             { value: "styles", text: "Styles", tooltip: "Set a shared look with fonts and reusable presets." },
                             { value: "canvas", text: "Canvas" },
+                            { value: "watch-settings", text: "On-watch settings" },
                         ]} />
                     </div>
                 </header>
@@ -426,10 +530,10 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                                 <WatchFontPanel scene={scene} onSceneChange={setScene} uploads={uploads} onUpload={rememberFont} />
                             </SettingsGroup>
                             <SettingsGroup title="Text presets" {...disclosure("textPresets")}>
-                                <TextPresetsPanel scene={scene} elementId={selectedId} onSceneChange={setScene} />
+                                <TextPresetsPanel scene={scene} elementId={selectedId} changes={presets.text} />
                             </SettingsGroup>
                             <SettingsGroup title="Colour presets" {...disclosure("colourPresets")}>
-                                <ColourPresetsPanel scene={scene} elementId={selectedId} onSceneChange={setScene} />
+                                <ColourPresetsPanel scene={scene} elementId={selectedId} changes={presets.colour} />
                             </SettingsGroup>
                         </div>
                     </SidebarViewSection>
@@ -470,6 +574,14 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             </SettingsGroup>
                         </div>
                     </SidebarViewSection>
+                    <SidebarViewSection title="On-watch settings" showHeading={sidebarView === "all"} initiallyOpen={false}
+                        hidden={sidebarView !== "all" && sidebarView !== "watch-settings"}>
+                        <div id="sidebar-watch-settings">
+                            <WatchSettingsPanel scene={scene} getSnapshot={getSnapshot} onSceneChange={setScene} swapPreview={currentSwapPreview}
+                                colourPreview={currentColourPreview} onColourPreviewChange={previewColour}
+                                onSwapPreviewChange={(choice) => setSwapPreview(choice ? { revision, choice } : undefined)} />
+                        </div>
+                    </SidebarViewSection>
                 </div>
             </>, paneMounts.document)}
             {createPortal(
@@ -507,7 +619,8 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                         hidden={inspectorView === "group"}>
                         <div id="inspector-selection" key={selectedGridAreas?.length ? `area-${documentId}` : `selection-${revision}`}>
                             {primary && <ElementActionsPanel scene={scene} layout={layout} ids={selectedIds} key={`actions-${editKey}`}
-                                onLayoutChange={setInspectedLayout} onSceneChange={setInspectedScene} onSelect={setInspected}
+                                onLayoutChange={setInspectedLayout} onSceneChange={setInspectedScene}
+                                busy={!!pendingElementAction} onAction={startElementAction}
                                 label={multi ? (selectedGroup?.elementIds.length === selectedIds.length ? selectedGroup.name : `${selectedIds.length} elements`)
                                     : elementLabel(scene, primary.id)}
                                 groupAction={multi ? selectedGroup ? "Group settings" : "Group…" : undefined} onManageGroup={inspectGroup} />}
@@ -521,9 +634,13 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             </div>}
                             {selectedIds.length > 1 && <BatchBoxPanel layout={layout} key={`box-${editKey}`} scene={scene} ids={selectedIds} onDocumentChange={setDocument} />}
                             {!!selectedGridAreas?.length && <GridAreaPanel layout={layout} scene={scene} grid={grid} onGridChange={setGrid} revision={revision} area={areaCollection.area} areas={selectedGridAreas}
-                                selectionError={areaCollection.error} onDocumentChange={setDocument} onSelect={setSelectedId} />}
+                                selectionError={areaCollection.error} onDocumentChange={setDocument} onSelect={setSelectedId}
+                                onSelectParent={areaCollection.area?.parentArea ? () => {
+                                    const parent = areaCollection.area?.parentArea;
+                                    if (parent) selectGridArea(parent);
+                                } : undefined} />}
                             {selectedGridLines.length > 0 && <GridLinePanel key={selectedGridLines.join("|")} size={size} inset={inset} grid={grid}
-                                selectedIds={selectedGridLines} onChange={setGrid} onSelect={setSelectedGridLines} onDelete={() => setSelectedGridLineId(undefined)} />}
+                                selectedIds={selectedGridLines} onChange={setGrid} onSelect={setSelectedGridLines} onDelete={deleteGridSelection} />}
                             {primary && <ActivitySettingsPanel key={`activity-${editKey}`} layout={layout} scene={scene} elementId={primary.id}
                                 elementIds={editIds} onSceneChange={multi ? setInspectedScene : setScene} onSelect={setSelectedId} onSelectElements={setInspected} />}
                             {selected && <ElementBoxPanel layout={selectedMovementLayout} key={selected.id}
@@ -545,6 +662,7 @@ export function WatchEditor({ initialScene }: { initialScene: Scene }) {
                             </>}
                             {primary && <ElementColourPanel key={`colours-${editKey}`} scene={scene} elementId={primary.id} elementIds={editIds}
                                 onSceneChange={multi ? setInspectedScene : setScene} />}
+                            {actionError && <p className="typography-status" role="alert">{actionError}</p>}
                             {selectedIds.length === 0 && selectedGridLines.length === 0 && !selectedGridAreas?.length && <div className="selection-empty"><h2 className="help-tooltip-label">No selection
                                 <HelpTooltip label="About selecting an element" text="Select an element on the canvas or in the Layers list to adjust its appearance and position." />
                             </h2></div>}

@@ -6,7 +6,9 @@ import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { scene } from "../src/watch/scene.ts";
 import type { WatchMapping } from "../shared/scene.ts";
+import type { WirelessEvent } from "../shared/wireless-sync.ts";
 import { callBridge } from "./bridge.ts";
+import { createWirelessSender } from "./garmin-wireless.ts";
 
 test("Garmin export reports missing prerequisites and compiler failures, then accepts a retry", async (context) => {
     const fixture = await mkdtemp(join(tmpdir(), "deets-export-diagnostics-"));
@@ -99,4 +101,51 @@ sleep 60
     const retry = await callBridge<{ application: string; mapping: string }>("export", snapshot);
     assert.equal(retry.mapping, snapshot.mapping);
     assert.equal(Buffer.from(retry.application, "base64").toString(), "fixture programme");
+
+    await context.test("Bluetooth confirmation requires the compiled revision's ID", async () => {
+        // A stand-in for monkeyc writes the application ID from its input manifest as the programme.
+        await writeFile(compiler, String.raw`#!/bin/sh
+while [ "$1" != -o ]; do shift; done
+sed -n 's/.*<iq:application id="\([a-f0-9]*\)".*/\1/p' manifest.xml > "$2"
+`);
+        const previous = await callBridge<{ application: string; applicationID: string }>("wireless-export", snapshot);
+        const previousID = Buffer.from(previous.application, "base64").toString().trim();
+        assert.match(previousID, /^[a-f0-9]{32}$/);
+        assert.equal(previous.applicationID, previousID);
+
+        const next = await callBridge<WatchMapping>("layout", { scene: { ...mapped.scene, background: 0x24273a } });
+        assert.equal(next.scene.name, mapped.scene.name);
+        const watch = { id: "01234567-1234-1234-1234-0123456789ab", name: "Test watch",
+            product: 4313, unit: 123456, firmware: "28.10" };
+        const payload = { scene: next.scene, mapping: next.mapping, watch, pair: false };
+
+        async function send(inventory: (nextID: string) => object) {
+            let programme: Buffer;
+            const events: WirelessEvent[] = [];
+            const sender = createWirelessSender(work => work(), {
+                build: async () => undefined,
+                start: () => ({
+                    exit: Promise.resolve(0),
+                    sendProgramme: bytes => { programme = bytes; },
+                    async *events() {
+                        yield { event: "ready", value: watch };
+                        const nextID = programme.toString().trim();
+                        assert.match(nextID, /^[a-f0-9]{32}$/);
+                        assert.notEqual(nextID, previousID);
+                        yield { event: "progress", value: programme.length };
+                        yield { event: "result", value: { syncAcknowledged: true, ...inventory(nextID) } };
+                    },
+                    dispose: async () => undefined,
+                }),
+            });
+            await sender.send(payload, event => events.push(event), new AbortController().signal);
+            return events.at(-1);
+        }
+
+        const complete = { phase: "complete", syncAcknowledged: true, designName: next.scene.name };
+        const faceNames = [next.scene.name];
+        assert.deepEqual(await send(() => ({ faceIDs: [previousID], faceNames })), { ...complete, face: "missing" });
+        assert.deepEqual(await send(nextID => ({ faceIDs: [previousID, nextID] })), { ...complete, face: "listed" });
+        assert.deepEqual(await send(() => ({ faceNames })), complete);
+    });
 });

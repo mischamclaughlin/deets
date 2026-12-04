@@ -31,6 +31,12 @@ def copy_element(scene, element_id):
     duplicate["id"] = identity
     duplicate.pop("activityId", None)
     duplicate.pop("moveTogether", None)
+    options = duplicate.get("watchOptions")
+    if options:
+        options.pop("swaps", None)
+        options.pop("hiddenSwaps", None)
+        if not options:
+            duplicate.pop("watchOptions")
     edited["elements"].append(duplicate)
     return validate_scene(edited)
 
@@ -40,6 +46,8 @@ def delete_element(scene, element_id):
     index, _ = _target(scene, element_id)
     edited = copy.deepcopy(scene)
     edited["elements"].pop(index)
+    from designer_watch_options import remove_swap_reference
+    remove_swap_reference(edited, element_id)
     for element in edited["elements"]:
         if element.get("activityId") == element_id:
             element.pop("activityId", None)
@@ -115,7 +123,7 @@ def apply_text_preset(scene, element_id, preset_id):
 
 
 def set_colour_presets(scene, presets):
-    from designer_colours import colour_presets, preset_colour, set_channel
+    from designer_colours import TEXT_BACKGROUND_CHANNELS, colour_presets, preset_colour, set_channel
     scene = validate_scene(scene)
     checked = colour_presets(presets)
     registry = {preset["id"]: preset for preset in checked}
@@ -137,6 +145,13 @@ def set_colour_presets(scene, presets):
                     preset = registry.get(identity)
                     set_channel(element, f"{appearance}:zone:{index}",
                                 preset_colour(preset, night) if preset else None, identity if preset else None)
+        for night, (background_key, link_key) in enumerate(TEXT_BACKGROUND_CHANNELS):
+            if link_key in element:
+                preset = registry.get(element[link_key])
+                if preset is None:
+                    element.pop(link_key)
+                else:
+                    element[background_key] = preset_colour(preset, night)
     return validate_scene(edited)
 
 

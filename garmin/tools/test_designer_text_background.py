@@ -52,6 +52,46 @@ class TextBackgroundTests(unittest.TestCase):
                 with self.subTest(key=key, source=source), self.assertRaisesRegex(ValueError, "Only text"):
                     model.validate_scene(scene)
 
+    def test_linked_fills_follow_style_edits_and_on_watch_alternatives(self):
+        from designer_actions import set_colour_presets
+        from designer_watch_settings import colour_controls
+
+        alternative = dict(name="Dusk", colour=0x0000FF, nightColour=0xFFFF00)
+        style = dict(id="fill", name="Fill", colour=0x123456, watchColours=[alternative])
+        scene = self.scene()
+        scene["colourPresets"] = [style]
+        front = scene["elements"][-1]
+        front.update(backgroundColour=style["colour"], nightBackgroundColour=style["colour"],
+                     backgroundColourPresetId="fill", nightBackgroundColourPresetId="fill")
+        self.assertEqual(model.validate_scene(scene), scene)
+        for change in (dict(backgroundColour=0), dict(nightBackgroundColourPresetId="missing")):
+            invalid = copy.deepcopy(scene)
+            invalid["elements"][-1].update(change)
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                model.validate_scene(invalid)
+        invalid = copy.deepcopy(scene)
+        invalid["elements"][-1].pop("backgroundColour")
+        with self.assertRaises(ValueError):
+            model.validate_scene(invalid)
+
+        updated = set_colour_presets(scene, [{**style, "name": "Ink", "colour": 0xFF0000, "nightColour": 0x00FF00}])
+        self.assertEqual(updated["elements"][-1], {**front, "backgroundColour": 0xFF0000, "nightBackgroundColour": 0x00FF00})
+        self.assertEqual(colour_controls(updated, model.SOURCES), [
+            ("Ink style", ["Original", "Dusk"], [
+                ("_elements[1][25]", [0xFF0000, 0x0000FF]),
+                ("_elements[1][26]", [0x00FF00, 0xFFFF00]),
+            ]),
+        ])
+        for night, expected in ((False, 0x0000FF), (True, 0xFFFF00)):
+            mapped = bridge.layout(dict(scene=updated, night=night, colourPreview={"style:fill": "Dusk"}))
+            fill = next(op for op in mapped["ops"] if op["elementId"] == "front" and op["kind"] == "rect")
+            self.assertEqual(fill["colour"], expected)
+            self.assertEqual(mapped["scene"], updated)
+        detached = set_colour_presets(updated, [])["elements"][-1]
+        self.assertNotIn("backgroundColourPresetId", detached)
+        self.assertNotIn("nightBackgroundColourPresetId", detached)
+        self.assertEqual((detached["backgroundColour"], detached["nightBackgroundColour"]), (0xFF0000, 0x00FF00))
+
     def test_fills_precede_own_glyphs_and_follow_layer_visibility_and_quantisation(self):
         scene = self.scene()
         front = scene["elements"][-1]
@@ -125,13 +165,17 @@ class TextBackgroundTests(unittest.TestCase):
     def test_switching_text_to_a_seconds_ring_discards_text_only_backgrounds(self):
         from designer_typography import set_clock_source
         scene = self.scene()
+        scene["colourPresets"] = [dict(id="fill", name="Fill", colour=0, nightColour=0x123456)]
         scene["elements"] = [{**scene["elements"][0], "source": "time", "backgroundColour": 0,
-                              "nightBackgroundColour": 0x123456}]
+                              "nightBackgroundColour": 0x123456, "backgroundColourPresetId": "fill",
+                              "nightBackgroundColourPresetId": "fill"}]
         scene["elements"][0].pop("text")
         ring = set_clock_source(scene, "back", "secondsRing")
         self.assertEqual(ring["elements"][0]["source"], "secondsRing")
         self.assertNotIn("backgroundColour", ring["elements"][0])
         self.assertNotIn("nightBackgroundColour", ring["elements"][0])
+        self.assertNotIn("backgroundColourPresetId", ring["elements"][0])
+        self.assertNotIn("nightBackgroundColourPresetId", ring["elements"][0])
         self.assertEqual(model.validate_scene(ring), ring)
         self.assertIn("backgroundColour", scene["elements"][0])
 

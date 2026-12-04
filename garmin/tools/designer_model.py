@@ -236,7 +236,7 @@ def _integer(value, label, minimum, maximum):
 
 def validate_scene(payload):
     fields = {"version", "name", "device", "background", "elements"}
-    if not isinstance(payload, dict) or not fields <= set(payload) or set(payload) - fields - {"nightBackground", "edgeInset", "fontFamily", "textDefaults", "textPresets", "defaultTextPresetId", "colourPresets"}:
+    if not isinstance(payload, dict) or not fields <= set(payload) or set(payload) - fields - {"nightBackground", "edgeInset", "fontFamily", "textDefaults", "textPresets", "defaultTextPresetId", "colourPresets", "watchBackgrounds"}:
         raise ValueError("Expected a version-2 watch-face scene.")
     if type(payload["version"]) is not int or payload["version"] != 2:
         raise ValueError("This scene version is unsupported.")
@@ -261,14 +261,15 @@ def validate_scene(payload):
     if "textPresets" in payload or "defaultTextPresetId" in payload:
         from designer_typography import text_presets
         presets = text_presets(payload.get("textPresets"), payload.get("defaultTextPresetId"))
-    from designer_colours import colour_presets, preset_colour
+    from designer_colours import TEXT_BACKGROUND_CHANNELS, colour_options, colour_presets, preset_colour
+    from designer_watch_options import GRAPH_MINIMUMS, layer_options, validate_swap_groups
     colours = colour_presets(payload.get("colourPresets", []))
     colour_registry = {preset["id"]: preset for preset in colours}
     pack = scene_font_pack(payload)
     elements, identifiers = [], set()
     required = {"id", "source", "font", "x", "y", "width", "align", "colour", "nightColour", "visible"}
     for original in payload["elements"]:
-        if not isinstance(original, dict) or not required <= set(original) or set(original) - required - {"height", "boxSizing", "text", "verticalAlign", "backgroundColour", "nightBackgroundColour", "colourPresetId", "nightColourPresetId", "zoneColours", "nightZoneColours", "zoneColourPresetIds", "nightZoneColourPresetIds", "textPresetId", "typography", "inheritFont", "dividerPosition", "dividerSymbol", "secondsSize", "ringTicksToCircumference", "ringTicksStretchToCircumference", "activityId", "moveTogether", "icon", "areaFill"}:
+        if not isinstance(original, dict) or not required <= set(original) or set(original) - required - {"height", "boxSizing", "text", "verticalAlign", "backgroundColour", "nightBackgroundColour", "backgroundColourPresetId", "nightBackgroundColourPresetId", "colourPresetId", "nightColourPresetId", "zoneColours", "nightZoneColours", "zoneColourPresetIds", "nightZoneColourPresetIds", "textPresetId", "typography", "inheritFont", "dividerPosition", "dividerSymbol", "secondsSize", "ringTicksToCircumference", "ringTicksStretchToCircumference", "activityId", "moveTogether", "icon", "areaFill", "watchOptions"}:
             raise ValueError("An element has unsupported or missing fields.")
         identity = original["id"]
         if not isinstance(identity, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", identity) or identity in identifiers:
@@ -292,11 +293,17 @@ def validate_scene(payload):
                 or not isinstance(original["verticalAlign"], str)
                 or original["verticalAlign"] not in {"top", "middle", "bottom"}):
             raise ValueError("Choose top, middle or bottom vertical alignment for a text element.")
-        for background_key in ("backgroundColour", "nightBackgroundColour"):
-            if background_key in original:
+        for night, (background_key, link_key) in enumerate(TEXT_BACKGROUND_CHANNELS):
+            if background_key in original or link_key in original:
                 if info["kind"] != "text":
                     raise ValueError("Only text elements can have a background colour.")
-                _integer(original[background_key], "Text background colour", 0, 0xFFFFFF)
+                value = _integer(original.get(background_key), "Text background colour", 0, 0xFFFFFF)
+                if link_key in original:
+                    preset_id = original[link_key]
+                    if not isinstance(preset_id, str) or preset_id not in colour_registry:
+                        raise ValueError("Choose an existing named colour preset for the text background.")
+                    if value != preset_colour(colour_registry[preset_id], night):
+                        raise ValueError("The text background colour does not match its linked colour preset.")
         font = original["font"]
         generated = isinstance(font, str) and font.startswith("generated:")
         if (not isinstance(font, str) or
@@ -356,9 +363,9 @@ def validate_scene(payload):
         x = _integer(original["x"], "Element X", 0, size - 1)
         y = _integer(original["y"], "Element Y", 0, size - 1)
         width = _integer(original["width"], "Element width", 1, size - x)
-        if info["kind"] == "bars" and width < 25:
+        if info["kind"] == "bars" and width < GRAPH_MINIMUMS[source]["width"]:
             raise ValueError("Weekly bars need at least 25 native pixels of width.")
-        if info["kind"] == "zones" and width < 17:
+        if info["kind"] == "zones" and width < GRAPH_MINIMUMS[source]["width"]:
             raise ValueError("Zone bands need at least 17 native pixels of width.")
         default_height = (pack["fonts"][font]["height"] if info["kind"] == "text" else
                           18 if info["kind"] == "bars" else width if info["kind"] == "ring" else 14)
@@ -380,7 +387,7 @@ def validate_scene(payload):
             raise ValueError("Only text elements can use fixed or hugging boxes.")
         if info["kind"] == "text" and original.get("boxSizing") not in ("fixed", "hug") and height != pack["fonts"][font]["height"]:
             raise ValueError("Automatic text height must match its native bitmap font.")
-        if info["kind"] == "solar" and height < 3:
+        if info["kind"] == "solar" and height < GRAPH_MINIMUMS[source]["height"]:
             raise ValueError("A solar timeline needs at least three pixels of height.")
         if not isinstance(original["align"], str) or original["align"] not in {"left", "centre", "right"}:
             raise ValueError("Choose left, centre or right alignment.")
@@ -398,13 +405,16 @@ def validate_scene(payload):
         result = {"id": identity, "source": source, "font": font, "x": x, "y": y,
                   "width": width, "height": height, "align": original["align"], "colour": colour,
                   "nightColour": night_colour, "visible": original["visible"]}
+        if "watchOptions" in original:
+            result["watchOptions"] = layer_options(original["watchOptions"], source, width, height)
         if source == "customIcon":
             result["icon"] = icon
         if "areaFill" in original:
             result["areaFill"] = area_fill
-        for background_key in ("backgroundColour", "nightBackgroundColour"):
-            if background_key in original:
-                result[background_key] = original[background_key]
+        for channel in TEXT_BACKGROUND_CHANNELS:
+            for key in channel:
+                if key in original:
+                    result[key] = original[key]
         for link_key in ("colourPresetId", "nightColourPresetId"):
             if link_key in original:
                 result[link_key] = original[link_key]
@@ -459,8 +469,11 @@ def validate_scene(payload):
         roles.add(role)
     scene = {"version": 2, "name": name.strip(), "device": device,
              "background": background, "elements": elements}
+    validate_swap_groups(scene)
     if "nightBackground" in payload:
         scene["nightBackground"] = _integer(payload["nightBackground"], "Night background colour", 0, 0xFFFFFF)
+    if "watchBackgrounds" in payload:
+        scene["watchBackgrounds"] = colour_options(payload["watchBackgrounds"])
     if edge_inset is not None:
         scene["edgeInset"] = edge_inset
     if "colourPresets" in payload:

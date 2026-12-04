@@ -5,7 +5,7 @@ import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import type { Device } from '../shared/scene.ts';
-import { bluetoothProducts } from '../shared/wireless-sync.ts';
+import { bluetoothProducts, isInstalledFaceList, isWatchFaceID } from '../shared/wireless-sync.ts';
 import type { NearbyWatch, RememberedWatch, WirelessEvent } from '../shared/wireless-sync.ts';
 import { callBridge, GarminError } from './bridge.ts';
 
@@ -103,7 +103,7 @@ function closedSender() {
     return new GarminError('The Mac Bluetooth sender closed before reporting a result. Check Bluetooth access in System Settings, then retry.');
 }
 
-export const wirelessActions = ['scan', 'send', 'faces'] as const;
+export const wirelessActions = ['scan', 'send', 'faces', 'remove'] as const;
 
 export function createWirelessSender(compile: Compiler, transport: WirelessTransport = { build: buildSender, start: startSender }) {
     let running: { signal: AbortSignal; drained: Promise<void> } | undefined;
@@ -147,24 +147,28 @@ export function createWirelessSender(compile: Compiler, transport: WirelessTrans
                 }
             });
         },
-        async faces(payload: Record<string, unknown>, signal: AbortSignal) {
-            const { watch } = payload;
-            if (Object.keys(payload).some((key) => key !== 'watch') || !nearbyWatch(watch) ||
+        async installedFaces(action: 'faces' | 'remove', payload: Record<string, unknown>, signal: AbortSignal) {
+            const { watch, faceID } = payload;
+            const allowed = action === 'remove' ? ['watch', 'faceID'] : ['watch'];
+            if (Object.keys(payload).some((key) => !allowed.includes(key)) || !nearbyWatch(watch) ||
                 !watchIdentity(watch) || !Object.values(bluetoothProducts).some((products) => products.includes(watch.product))) {
-                throw new GarminError('Choose a remembered Bluetooth watch to scan its installed faces.');
+                throw new GarminError('Choose a remembered Bluetooth watch to manage its installed faces.');
+            }
+            if (action === 'remove' && !isWatchFaceID(faceID)) {
+                throw new GarminError('Choose a valid installed watch-face ID.');
             }
             return run(signal, async () => {
-                const sender = transport.start(['faces', watch.id, String(watch.product), String(watch.unit)], signal);
+                const args: string[] = [action, watch.id, String(watch.product), String(watch.unit)];
+                if (typeof faceID === 'string') args.push(faceID);
+                const sender = transport.start(args, signal);
                 try {
-                    let names: string[] | undefined;
+                    let faces;
                     for await (const { event, value } of sender.events()) {
-                        if (event === 'faces' && Array.isArray(value) && value.every((name) => typeof name === 'string')) {
-                            names = value;
-                        }
+                        if (event === 'faces' && isInstalledFaceList(value)) faces = value;
                     }
-                    if (await sender.exit !== 0 || !names) throw closedSender();
+                    if (await sender.exit !== 0 || !faces) throw closedSender();
                     signal.throwIfAborted();
-                    return names;
+                    return faces;
                 } finally {
                     await sender.dispose();
                 }
@@ -196,6 +200,7 @@ export function createWirelessSender(compile: Compiler, transport: WirelessTrans
                 try {
                     let total = 0;
                     let bytes = 0;
+                    let applicationID: string | undefined;
                     let confirmation: Extract<WirelessEvent, { phase: 'complete' }> | undefined;
                     for await (const { event, value } of sender.events()) {
                         if (event === 'ready' && !total && watchIdentity(value)) {
@@ -208,13 +213,15 @@ export function createWirelessSender(compile: Compiler, transport: WirelessTrans
                             report({ phase: 'connected', watch: { id: watch.id, name: watch.name, ...value } });
                             report({ phase: 'compiling' });
                             const { scene, mapping, grid, layout } = payload;
-                            const result = await compile(() => callBridge<{ application: string; device: Device }>(
+                            const result = await compile(() => callBridge<{ application: string; applicationID: string; device: Device }>(
                                 'wireless-export', { scene, mapping, grid, layout }, signal));
                             const programme = Buffer.from(result.application, 'base64');
-                            if (result.device !== device || !programme.length || programme.length > 3_000_000) {
+                            if (result.device !== device || !programme.length || programme.length > 3_000_000 ||
+                                !isWatchFaceID(result.applicationID)) {
                                 throw new GarminError('The compiler returned an invalid programme for the selected watch.');
                             }
                             signal.throwIfAborted();
+                            applicationID = result.applicationID;
                             total = programme.length;
                             report({ phase: 'transferring', bytes, total });
                             sender.sendProgramme(programme);
@@ -223,12 +230,13 @@ export function createWirelessSender(compile: Compiler, transport: WirelessTrans
                             report({ phase: 'transferring', bytes, total });
                         } else if (event === 'phase' && value === 'checking') {
                             report({ phase: 'checking' });
-                        } else if (event === 'result' && total && bytes === total && value && typeof value === 'object' &&
+                        } else if (event === 'result' && applicationID && bytes === total && value && typeof value === 'object' &&
                             'syncAcknowledged' in value && typeof value.syncAcknowledged === 'boolean') {
-                            const names = 'faceNames' in value && Array.isArray(value.faceNames) ? value.faceNames : undefined;
+                            const ids = 'faceIDs' in value && Array.isArray(value.faceIDs) && value.faceIDs.every(isWatchFaceID)
+                                ? value.faceIDs : undefined;
                             confirmation = {
                                 phase: 'complete', syncAcknowledged: value.syncAcknowledged, designName,
-                                ...(names && { face: names.includes(designName) ? 'listed' : 'missing' }),
+                                ...(ids && { face: ids.includes(applicationID) ? 'listed' : 'missing' }),
                             };
                         }
                     }

@@ -191,7 +191,7 @@ export function garmin(wirelessTransport?: WirelessTransport): Plugin {
                 }
                 const wireless = wirelessActions.find((action) => request.url === `/api/garmin/wireless/${action}`);
                 if (
-                    !wireless && !["/api/garmin/device", "/api/garmin/activity-graph", "/api/garmin/layout", "/api/garmin/export", "/api/garmin/typography", "/api/garmin/refresh-fonts", "/api/garmin/font", "/api/garmin/clock", "/api/garmin/date", "/api/garmin/add", "/api/garmin/watch-font", "/api/garmin/inherit-font", "/api/garmin/divider", "/api/garmin/label-text", "/api/garmin/seconds-size", "/api/garmin/text-defaults", "/api/garmin/apply-text-defaults", "/api/garmin/fit-box", "/api/garmin/copy-element", "/api/garmin/delete-element", "/api/garmin/text-presets", "/api/garmin/apply-text-preset", "/api/garmin/colour-presets", "/api/garmin/element-colour", "/api/garmin/element-colour-preset"].includes(
+                    !wireless && !["/api/garmin/device", "/api/garmin/activity-graph", "/api/garmin/layout", "/api/garmin/export", "/api/garmin/typography", "/api/garmin/refresh-fonts", "/api/garmin/font", "/api/garmin/clock", "/api/garmin/date", "/api/garmin/add", "/api/garmin/add-swap", "/api/garmin/watch-font", "/api/garmin/inherit-font", "/api/garmin/divider", "/api/garmin/label-text", "/api/garmin/seconds-size", "/api/garmin/text-defaults", "/api/garmin/apply-text-defaults", "/api/garmin/fit-box", "/api/garmin/copy-element", "/api/garmin/delete-element", "/api/garmin/text-presets", "/api/garmin/apply-text-preset", "/api/garmin/colour-presets", "/api/garmin/element-colour", "/api/garmin/element-colour-preset"].includes(
                         request.url ?? "",
                     )
                 )
@@ -237,7 +237,7 @@ export function garmin(wirelessTransport?: WirelessTransport): Plugin {
                                 throw new RequestError(400, "Start the scan without a target.");
                             const result = wireless === "scan"
                                 ? await watchSender.scan(controller.signal)
-                                : await watchSender.faces(payload, controller.signal);
+                                : await watchSender.installedFaces(wireless, payload, controller.signal);
                             if (!controller.signal.aborted) {
                                 response.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
                                 response.end(JSON.stringify(result));
@@ -285,6 +285,7 @@ export function garmin(wirelessTransport?: WirelessTransport): Plugin {
                 const divider = request.url === "/api/garmin/divider";
                 const activityGraph = request.url === "/api/garmin/activity-graph";
                 const adding = request.url === "/api/garmin/add";
+                const addSwap = request.url === "/api/garmin/add-swap";
                 const watchFont = request.url === "/api/garmin/watch-font";
                 const inheritFont = request.url === "/api/garmin/inherit-font";
                 const allowed = exporting
@@ -296,6 +297,7 @@ export function garmin(wirelessTransport?: WirelessTransport): Plugin {
                         : applyPreset ? ["scene", "elementId", "presetId"]
                         : defaults ? ["scene", "defaults"]
                         : action ? ["scene", "elementId"]
+                        : addSwap ? ["scene", "anchorId", "source", "icon"]
                         : refreshFonts ? ["scene"]
                         : deviceChange ? ["scene", "device"]
                         : typography ? ["scene", "elementId", "elementIds", "typography"]
@@ -305,7 +307,7 @@ export function garmin(wirelessTransport?: WirelessTransport): Plugin {
                         : clock || date ? ["scene", "elementId", "source"]
                             : activityGraph ? ["scene", "elementId", "enabled"] : adding ? ["scene", "source", "options"]
                                 : watchFont ? ["scene", "family"]
-                                    : inheritFont ? ["scene", "elementId", "inherit"] : ["scene", "night", "preview"];
+                                    : inheritFont ? ["scene", "elementId", "inherit"] : ["scene", "night", "preview", "swapPreview", "colourPreview"];
                 if (
                     Object.keys(payload).some(
                         (key) => !allowed.includes(key),
@@ -326,6 +328,7 @@ export function garmin(wirelessTransport?: WirelessTransport): Plugin {
                     (labelText && (!("elementId" in payload) || !("text" in payload))) ||
                     (divider && (!("elementId" in payload) || !("symbol" in payload))) ||
                     (adding && !("source" in payload)) ||
+                    (addSwap && (typeof payload.anchorId !== "string" || ("source" in payload) === ("icon" in payload))) ||
                     (activityGraph && (!("elementId" in payload) || !("enabled" in payload))) ||
                     (watchFont && !("family" in payload)) ||
                     (inheritFont && (!("elementId" in payload) || !("inherit" in payload)))
@@ -341,9 +344,9 @@ export function garmin(wirelessTransport?: WirelessTransport): Plugin {
                 }
                 if (exporting) validateEditableMetadata(payload);
                 if (!exporting) {
-                    const operation = action ?? (colourPresets ? "colour-presets" : elementColour ? "element-colour" : elementColourPreset ? "element-colour-preset" : presets ? "text-presets" : applyPreset ? "apply-text-preset" : defaults ? "text-defaults" : deviceChange ? "device" : refreshFonts ? "refresh-fonts" : typography ? "typography" : secondsSize ? "seconds-size" : labelText ? "label-text" : divider ? "divider" : date ? "date" : clock ? "clock" : activityGraph ? "activity-graph" : adding ? "add"
+                    const operation = action ?? (colourPresets ? "colour-presets" : elementColour ? "element-colour" : elementColourPreset ? "element-colour-preset" : presets ? "text-presets" : applyPreset ? "apply-text-preset" : defaults ? "text-defaults" : deviceChange ? "device" : refreshFonts ? "refresh-fonts" : typography ? "typography" : secondsSize ? "seconds-size" : labelText ? "label-text" : divider ? "divider" : date ? "date" : clock ? "clock" : activityGraph ? "activity-graph" : adding ? "add" : addSwap ? "add-swap"
                         : watchFont ? "watch-font" : inheritFont ? "inherit-font" : "layout");
-                    const controller = operation === "layout" ? new AbortController() : undefined;
+                    const controller = operation === "layout" || operation === "add-swap" ? new AbortController() : undefined;
                     const disconnect = () => controller?.abort();
                     if (controller) {
                         response.once("close", disconnect);

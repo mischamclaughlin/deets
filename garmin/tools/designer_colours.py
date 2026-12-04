@@ -1,5 +1,6 @@
 """Validated RGB values and reusable live colour presets."""
 import re
+import unicodedata
 
 
 def colour_value(value):
@@ -8,13 +9,35 @@ def colour_value(value):
     return value
 
 
+WATCH_OPTION_LIMIT = 8
+WATCH_COLOUR_NAME_LIMIT = 24
+
+
+def colour_options(options):
+    if not isinstance(options, list) or len(options) > WATCH_OPTION_LIMIT:
+        raise ValueError("Choose at most eight on-watch colour alternatives.")
+    validated, names = [], {"original"}
+    for option in options:
+        if not isinstance(option, dict) or option.keys() != {"name", "colour", "nightColour"}:
+            raise ValueError("Each on-watch colour needs a name and Day and Night colours.")
+        name = option["name"]
+        if (not isinstance(name, str) or not 1 <= len(name.strip()) <= WATCH_COLOUR_NAME_LIMIT
+                or name.strip().lower() in names or any(unicodedata.category(char) in {"Cc", "Cs"} for char in name)):
+            raise ValueError("Give each on-watch colour a unique name from 1 to 24 characters, other than Original.")
+        name = name.strip()
+        names.add(name.lower())
+        validated.append({"name": name, "colour": colour_value(option["colour"]),
+                          "nightColour": colour_value(option["nightColour"])})
+    return validated
+
+
 def colour_presets(value):
     if not isinstance(value, list) or len(value) > 20:
         raise ValueError("Keep at most 20 named colour presets.")
     result, identities, names = [], set(), set()
     for original in value:
         required = {"id", "name", "colour"}
-        if not isinstance(original, dict) or not required <= original.keys() or original.keys() - required - {"nightColour"}:
+        if not isinstance(original, dict) or not required <= original.keys() or original.keys() - required - {"nightColour", "watchColours"}:
             raise ValueError("Each colour preset needs an identifier, name and RGB colour.")
         identity, name = original["id"], original["name"]
         if not isinstance(identity, str) or not re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]{0,63}", identity) or identity in identities:
@@ -26,6 +49,8 @@ def colour_presets(value):
         preset = {"id": identity, "name": name.strip(), "colour": colour_value(original["colour"])}
         if "nightColour" in original:
             preset["nightColour"] = colour_value(original["nightColour"])
+        if "watchColours" in original:
+            preset["watchColours"] = colour_options(original["watchColours"])
         result.append(preset)
     return result
 
@@ -82,6 +107,49 @@ def set_channel(element, channel, colour=None, preset_id=None):
         element.pop(link_key, None)
     # A band edit makes its appearance independent of a whole-chart preset.
     element.pop("nightColourPresetId" if channel.startswith("night") else "colourPresetId", None)
+
+
+TEXT_BACKGROUND_CHANNELS = (
+    ("backgroundColour", "backgroundColourPresetId"),
+    ("nightBackgroundColour", "nightBackgroundColourPresetId"),
+)
+
+
+def watch_colour_preview(scene, choices, night):
+    """Apply the watch's independent Background and Style settings to a render copy."""
+    options = {"background": scene.get("watchBackgrounds", [])}
+    options.update({f"style:{preset['id']}": preset.get("watchColours", []) for preset in scene.get("colourPresets", [])})
+    if not isinstance(choices, dict) or not choices or choices.keys() - options.keys():
+        raise ValueError("Choose existing on-watch colour alternatives.")
+    colour_key = "nightColour" if night else "colour"
+    selected = {}
+    for target, name in choices.items():
+        choice = next((choice for choice in options[target] if choice["name"] == name), None)
+        if choice is None:
+            raise ValueError("Choose existing on-watch colour alternatives.")
+        selected[target] = choice[colour_key]
+
+    background_key = "nightBackground" if night else "background"
+    rendered = {**scene, "elements": []}
+    if "background" in selected:
+        rendered[background_key] = selected["background"]
+    link_key = "nightColourPresetId" if night else "colourPresetId"
+    palette_key = "nightZoneColours" if night else "zoneColours"
+    band_key = "nightZoneColourPresetIds" if night else "zoneColourPresetIds"
+    fill_key, fill_link = TEXT_BACKGROUND_CHANNELS[night]
+    for original in scene["elements"]:
+        element = {**original}
+        identity = element.get(link_key)
+        element[colour_key] = selected.get(f"style:{identity}", element[colour_key])
+        fill_style = f"style:{element.get(fill_link)}"
+        if fill_style in selected:
+            element[fill_key] = selected[fill_style]
+        if element["source"] in ZONE_SOURCES:
+            links = element.get(band_key, [identity] * 5)
+            element[palette_key] = [selected.get(f"style:{link}", colour)
+                                    for link, colour in zip(links, zone_colours(element, night=night))]
+        rendered["elements"].append(element)
+    return rendered
 
 
 def validate_zone_colours(original, result, registry):

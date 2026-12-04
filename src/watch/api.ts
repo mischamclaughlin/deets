@@ -1,9 +1,10 @@
-import type { NearbyWatch, RememberedWatch, WirelessEvent } from "../../shared/wireless-sync.ts";
+import { isInstalledFaceList, type NearbyWatch, type RememberedWatch, type WirelessEvent } from "../../shared/wireless-sync.ts";
 import type { PreviewScenario } from "./preview-scenario.ts";
-import type { ActivityAddOptions, ActivitySource, ClockSource, DateSource, ColourChannel, ColourPreset, ColourPresetChannel, DividerSymbol, Device, Scene, TextDefaults, TextPreset, Typography, WatchMapping } from "../../shared/scene.ts";
+import type { ActivityAddOptions, ClockSource, DateSource, ColourChannel, ColourPreset, ColourPresetChannel, CustomIcon, DividerSymbol, Device, Scene, TextDefaults, TextPreset, Typography, WatchMapping, WatchColourPreview, WatchSwapPreview } from "../../shared/scene.ts";
 import type { EditorLayout } from "./editor-layout.ts";
 import type { DesignDocument } from "./design-file.ts";
 import type { GridSettings } from "./grid.ts";
+import type { LibrarySource } from "./library-catalogue.ts";
 import { preparedMapping, rememberMapping } from "./mapping-cache.ts";
 
 export class UploadedFontUnavailable extends Error {
@@ -33,7 +34,7 @@ async function post<T>(
         throw new Error(message);
     }
     const result = await response.json();
-    if (!(payload && typeof payload === "object" && "preview" in payload) && result && typeof result === "object" && "mapping" in result && "scene" in result &&
+    if (!(payload && typeof payload === "object" && ("preview" in payload || "swapPreview" in payload || "colourPreview" in payload)) && result && typeof result === "object" && "mapping" in result && "scene" in result &&
         "ops" in result && Array.isArray(result.ops) && "areas" in result && Array.isArray(result.areas) &&
         "assets" in result && result.assets)
         rememberMapping(result as WatchMapping, (payload as { night?: boolean }).night ?? false);
@@ -44,8 +45,8 @@ export const mapWatch = (scene: Scene, night = false, signal?: AbortSignal) =>
     post<WatchMapping>("layout", { scene, night }, signal);
 
 /** Editing can reuse prepared native pixels; export always requests a fresh proof. */
-export const previewWatch = (scene: Scene, night = false, signal?: AbortSignal, preview?: PreviewScenario) => {
-    if (preview) return post<WatchMapping>("layout", { scene, night, preview }, signal);
+export const previewWatch = (scene: Scene, night = false, signal?: AbortSignal, preview?: PreviewScenario, swapPreview?: WatchSwapPreview, colourPreview?: WatchColourPreview) => {
+    if (preview || swapPreview || colourPreview) return post<WatchMapping>("layout", { scene, night, preview, swapPreview, colourPreview }, signal);
     const prepared = preparedMapping(scene, night);
     return prepared ? Promise.resolve(prepared) : mapWatch(scene, night, signal);
 };
@@ -78,13 +79,19 @@ export async function exportGarmin(
 export const discoverWatches = (signal?: AbortSignal) =>
     post<NearbyWatch[]>("wireless/scan", {}, signal);
 
-export async function listWirelessFaces(watch: RememberedWatch, signal?: AbortSignal): Promise<string[]> {
-    const faces = await post<unknown>("wireless/faces", { watch }, signal);
+async function wirelessFaces(action: 'faces' | 'remove', payload: { watch: RememberedWatch; faceID?: string }, signal?: AbortSignal) {
+    const faces = await post<unknown>(`wireless/${action}`, payload, signal);
     signal?.throwIfAborted();
-    if (!Array.isArray(faces) || !faces.every((name) => typeof name === "string"))
+    if (!isInstalledFaceList(faces))
         throw new Error("The watch returned an invalid face list. Scan again.");
     return faces;
 }
+
+export const listWirelessFaces = (watch: RememberedWatch, signal?: AbortSignal) =>
+    wirelessFaces('faces', { watch }, signal);
+
+export const removeWirelessFace = (watch: RememberedWatch, faceID: string, signal?: AbortSignal) =>
+    wirelessFaces('remove', { watch, faceID }, signal);
 
 /** Map the clicked snapshot through the same native boundary as Garmin export. */
 export async function sendWirelessDesign(
@@ -231,8 +238,14 @@ export const convertWatchDevice = (scene: Scene, device: Device, signal?: AbortS
 export const fitElementBox = (scene: Scene, elementId: string, signal?: AbortSignal) =>
     post<WatchMapping>("fit-box", { scene, elementId }, signal);
 
-export const addElement = (scene: Scene, source: ActivitySource | ClockSource | DateSource | "divider" | "battery" | "alarms" | "label", signal?: AbortSignal, options?: ActivityAddOptions) =>
+export const addElement = (scene: Scene, source: LibrarySource, signal?: AbortSignal, options?: ActivityAddOptions) =>
     post<WatchMapping>("add", { scene, source, ...(options ? { options } : {}) }, signal);
+
+export const addSwapElement = (scene: Scene, anchorId: string, source: LibrarySource | "areaFill", signal?: AbortSignal) =>
+    post<WatchMapping>("add-swap", { scene, anchorId, source }, signal);
+
+export const addSwapIcon = (scene: Scene, anchorId: string, icon: CustomIcon, signal?: AbortSignal) =>
+    post<WatchMapping>("add-swap", { scene, anchorId, icon }, signal);
 
 export const setActivityGraph = (scene: Scene, elementId: string, enabled: boolean, signal?: AbortSignal) =>
     post<WatchMapping>("activity-graph", { scene, elementId, enabled }, signal);

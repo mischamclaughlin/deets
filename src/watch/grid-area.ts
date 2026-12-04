@@ -18,7 +18,11 @@ export interface GridArea {
     straightBounds?: GridAreaBox;
     /** Browser-only provenance and identity, independent of the click anchor. */
     geometry?: { size: number; inset: number; signature: string };
-    /** Signed logical edges, independent of guide position and the click point. */
+    /** The enclosing selection for a cell created by subdividing an area. */
+    parentArea?: GridArea;
+    /** The constituent guide areas when this selection combines a rectangle. */
+    members?: readonly GridArea[];
+    /** Logical guide edges and nested cell indices, independent of the click point. */
     subdivisionKey?: string;
     /** Preferred box centre in watch-relative coordinates from 0 to 1. */
     placementAnchor?: GridPlacementAnchor;
@@ -65,7 +69,7 @@ export const gridBoundaryKey = (edges: readonly (string | undefined)[], componen
 export function selectGridArea(size: number, inset: number, grid: GridSettings,
     point: { x: number; y: number }): GridArea | undefined {
     if (!Number.isInteger(size) || size < 1 || size > 1024 || !Number.isFinite(inset) || inset < 0 || inset >= size / 2 ||
-        !Number.isFinite(point.x) || !Number.isFinite(point.y) || !grid.visible) return;
+        !Number.isFinite(point.x) || !Number.isFinite(point.y)) return;
     const centre = size / 2, radius = centre - inset;
     const radiusSquared = radius * radius;
     if ((point.x - centre) ** 2 + (point.y - centre) ** 2 > radiusSquared + epsilon) return;
@@ -73,7 +77,6 @@ export function selectGridArea(size: number, inset: number, grid: GridSettings,
     try {
         guides = gridAreaBoundaries(size, inset, grid);
     } catch { return; }
-    if (!guides.length) return;
 
     function curve(offset: number, cross: number) {
         return centre + offset * Math.sqrt(Math.max(0, 1 - ((cross - centre) / radius) ** 2));
@@ -229,7 +232,8 @@ export function selectGridArea(size: number, inset: number, grid: GridSettings,
     const subdivisionKey = gridBoundaryKey(rectangle ? straightEdges : edges.map(edgeKey), component);
     const hasInnerRing = edges.some((edge) => edge.axis === 'rings' && edge.positive);
     const preferred = hasInnerRing ? grid.subdivisions?.[subdivisionKey]?.placementAnchor : undefined;
-    const boxTarget = preferred ? { x: preferred.x * size, y: preferred.y * size } : point;
+    const boxTarget = preferred ? { x: preferred.x * size, y: preferred.y * size }
+        : guides.length ? point : { x: centre, y: centre };
     const preferredX = boxTarget.x - centre, preferredY = boxTarget.y - centre;
 
     // The maximal-rectangle histogram uses only cells whose whole square is safe,

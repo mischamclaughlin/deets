@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { bluetoothProducts } from '../../shared/wireless-sync.ts';
-import type { NearbyWatch, RememberedWatch, WirelessEvent } from '../../shared/wireless-sync.ts';
-import { discoverWatches, listWirelessFaces, sendWirelessDesign } from './api.ts';
+import type { InstalledWatchFace, NearbyWatch, RememberedWatch, WirelessEvent } from '../../shared/wireless-sync.ts';
+import { discoverWatches, listWirelessFaces, removeWirelessFace, sendWirelessDesign } from './api.ts';
 import type { DesignDocument } from './design-file.ts';
+import type { Device } from '../../shared/scene.ts';
 import { watchNames } from './watch-names.ts';
 import { FileActionFeedback } from './FileActionFeedback.tsx';
 import './SendToWatch.css';
@@ -11,7 +12,7 @@ const watchPreference = 'deets-bluetooth-watch-v1';
 
 interface WatchActivity {
     label: string;
-    kind: 'scan' | 'send' | 'faces';
+    kind: 'scan' | 'send' | 'faces' | 'remove';
     percent?: number;
     cancelling?: boolean;
 }
@@ -24,7 +25,9 @@ function storedWatch(): RememberedWatch | undefined {
     } catch { /* Browser storage may be disabled. */ }
 }
 
-export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: DesignDocument & {
+export function SendToWatch({ device, captureDesign, disabled, onChooseTarget }: {
+    device: Device;
+    captureDesign: (signal?: AbortSignal) => Promise<DesignDocument>;
     disabled: boolean;
     onChooseTarget: () => void;
 }) {
@@ -36,14 +39,15 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
     const [dialogueOpen, setDialogueOpen] = useState(false);
     const [remembered, setRemembered] = useState(storedWatch);
     const [watches, setWatches] = useState<NearbyWatch[]>();
-    const [faces, setFaces] = useState<string[]>();
+    const [faces, setFaces] = useState<InstalledWatchFace[]>();
     const [selected, setSelected] = useState('');
     const [activity, setActivity] = useState<WatchActivity>();
     const [result, setResult] = useState<Extract<WirelessEvent, { phase: 'complete' }>>();
     const [changingWatch, setChangingWatch] = useState(false);
     const [error, setError] = useState('');
     const [cancelled, setCancelled] = useState('');
-    const supported = bluetoothProducts[scene.device];
+    const [removed, setRemoved] = useState('');
+    const supported = bluetoothProducts[device];
     const canSend = !!remembered && !!supported?.includes(remembered.product);
     const busy = activity !== undefined;
     const canCancel = activity?.kind === 'send' && !activity.cancelling && activity.percent !== 100;
@@ -59,13 +63,16 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
         const controller = new AbortController();
         operation.current = controller;
         setActivity(initial);
-        setFaces(undefined);
+        const refreshingFaces = initial.kind === 'faces' || initial.kind === 'remove';
+        if (!refreshingFaces) setFaces(undefined);
         setCancelled('');
+        setRemoved('');
         setError('');
         setResult(undefined);
         try {
             await execute(controller.signal);
         } catch (failure) {
+            if (refreshingFaces) setFaces(undefined);
             if (!controller.signal.aborted) {
                 setError(failure instanceof Error ? failure.message : 'The Bluetooth operation could not complete. Try again.');
             }
@@ -93,32 +100,35 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
         setDialogueOpen(true);
     }
 
-    function send(design: DesignDocument, watch: NearbyWatch, pair: boolean) {
-        void run({ label: 'Preparing design…', kind: 'send' }, (signal) => sendWirelessDesign(design, watch, pair, (event) => {
-            switch (event.phase) {
-            case 'connecting':
-                setActivity({ label: pair ? 'Connecting. Confirm the pairing code if prompted.' : 'Reconnecting to watch…', kind: 'send' });
-                break;
-            case 'connected':
-                remember(event.watch);
-                setChangingWatch(false);
-                setWatches(undefined);
-                setSelected('');
-                break;
-            case 'compiling':
-                setActivity({ label: 'Compiling design…', kind: 'send' });
-                break;
-            case 'transferring':
-                setActivity({ label: 'Sending to watch…', kind: 'send', percent: Math.floor(100 * event.bytes / event.total) });
-                break;
-            case 'checking':
-                setActivity({ label: 'Checking the watch’s app list…', kind: 'send', percent: 100 });
-                break;
-            case 'complete':
-                setResult(event);
-                break;
-            }
-        }, signal));
+    function send(watch: NearbyWatch, pair: boolean) {
+        void run({ label: 'Preparing design…', kind: 'send' }, async (signal) => {
+            const design = snapshot.current ?? await captureDesign(signal);
+            await sendWirelessDesign(design, watch, pair, (event) => {
+                switch (event.phase) {
+                case 'connecting':
+                    setActivity({ label: pair ? 'Connecting. Confirm the pairing code if prompted.' : 'Reconnecting to watch…', kind: 'send' });
+                    break;
+                case 'connected':
+                    remember(event.watch);
+                    setChangingWatch(false);
+                    setWatches(undefined);
+                    setSelected('');
+                    break;
+                case 'compiling':
+                    setActivity({ label: 'Compiling design…', kind: 'send' });
+                    break;
+                case 'transferring':
+                    setActivity({ label: 'Sending to watch…', kind: 'send', percent: Math.floor(100 * event.bytes / event.total) });
+                    break;
+                case 'checking':
+                    setActivity({ label: 'Checking the watch’s app list…', kind: 'send', percent: 100 });
+                    break;
+                case 'complete':
+                    setResult(event);
+                    break;
+                }
+            }, signal);
+        });
     }
 
     function cancelSend() {
@@ -132,10 +142,19 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
     }
 
     function clickSend() {
-        const design = structuredClone({ scene, grid, layout });
-        snapshot.current = design;
-        if (canSend && remembered) send(design, remembered, false);
-        else open();
+        snapshot.current = null;
+        if (canSend && remembered) {
+            send(remembered, false);
+        } else if (supported) {
+            void run({ label: 'Preparing design…', kind: 'send' }, async (signal) => {
+                const design = await captureDesign(signal);
+                signal.throwIfAborted();
+                snapshot.current = design;
+                open();
+            });
+        } else {
+            open();
+        }
     }
 
     function chooseTarget() {
@@ -152,14 +171,22 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
 
     function scanFaces(watch: RememberedWatch) {
         void run({ label: 'Scanning the watch for installed designs…', kind: 'faces' }, async (signal) => {
-            const names = await listWirelessFaces(watch, signal);
-            setFaces(names);
+            setFaces(await listWirelessFaces(watch, signal));
+        });
+    }
+
+    function removeFace(watch: RememberedWatch, face: InstalledWatchFace, label: string) {
+        const { id } = face;
+        if (!id || operation.current || !window.confirm(`Remove “${label}” from ${watch.name}?`)) return;
+        void run({ label: 'Removing watch face…', kind: 'remove' }, async (signal) => {
+            setFaces(await removeWirelessFace(watch, id, signal));
+            setRemoved(`Removed “${label}” from the watch.`);
         });
     }
 
     const candidate = watches?.find((watch) => watch.id === selected);
     const summary = result && (result.face === 'listed'
-        ? `Transferred. A face named “${result.designName}” is in the watch’s app list. Check the watch-face picker.`
+        ? `Transferred. The watch lists this revision of “${result.designName}”. Check the watch-face picker to apply it.`
         : `Transferred. Installation is unconfirmed. Check the watch-face picker for “${result.designName}”.`);
     const progress = activity?.kind === 'send' && <div className="wireless-progress">
         <div className="wireless-progress-label">
@@ -174,11 +201,11 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
         {canCancel && <button type="button" className="wireless-cancel" onClick={cancelSend}>Cancel send</button>}
     </div>;
 
-    const feedback = (activity || summary || error || cancelled) && <FileActionFeedback inline={dialogueOpen} error={!!error}
-        dismiss={activity ? undefined : () => { setResult(undefined); setError(''); setCancelled(''); }}>
+    const feedback = (activity || summary || error || cancelled || removed) && <FileActionFeedback inline={dialogueOpen} error={!!error}
+        dismiss={activity ? undefined : () => { setResult(undefined); setError(''); setCancelled(''); setRemoved(''); }}>
         {activity?.kind === 'send' && progress}
         {activity && activity.kind !== 'send' && <p role="status">{activity.label}</p>}
-        {!activity && (summary || cancelled) && <p role="status">{summary || cancelled}</p>}
+        {!activity && (summary || cancelled || removed) && <p role="status">{summary || cancelled || removed}</p>}
         {error && <p role="alert">{error}</p>}
     </FileActionFeedback>;
 
@@ -187,7 +214,7 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
             disabled={!!busy || disabled} aria-haspopup={canSend ? undefined : 'dialog'}
             aria-expanded={canSend ? undefined : dialogueOpen}>Send to watch</button>
         {remembered && <button type="button" className="workspace-file-button wireless-settings" disabled={!!busy}
-            onClick={() => { snapshot.current = structuredClone({ scene, grid, layout }); open(); }} aria-label="Manage watch"
+            onClick={() => { snapshot.current = null; open(); }} aria-label="Manage watch"
             aria-haspopup="dialog" aria-expanded={dialogueOpen} data-tooltip="Manage watch">⋯</button>}
         {!dialogueOpen && feedback}
         <dialog ref={dialogue} className="design-name-dialog wireless-dialog" aria-labelledby={title}
@@ -203,14 +230,14 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
                 <h2 id={title}>{changingWatch && setup ? "Change watch" : "Send to watch"}</h2>
                 <button type="button" aria-label="Close" onClick={() => dialogue.current?.close()}>×</button>
             </header>
-            {!supported && <p>Use Export Garmin for {watchNames[scene.device]}.</p>}
+            {!supported && <p>Use Export Garmin for {watchNames[device]}.</p>}
             {remembered && !setup && <div className="wireless-watch">
                 <strong>{remembered.name}</strong>
                 <span>Firmware {remembered.firmware}</span>
             </div>}
             {remembered && supported && !canSend && !setup && <p>The saved watch differs from this design’s target model.</p>}
             {setup && <>
-                <p>On the watch, hold <strong>{scene.device === "fr165m" ? "UP" : "MENU"}</strong> and select <strong>Connectivity → Phone → Pair Phone</strong>.</p>
+                <p>On the watch, hold <strong>{device === "fr165m" ? "UP" : "MENU"}</strong> and select <strong>Connectivity → Phone → Pair Phone</strong>.</p>
                 <p className="wireless-detail">Pairing with the Mac may replace your Garmin Connect pairing.</p>
                 {remembered && <button type="button" disabled={!!busy}
                     onClick={() => remember()}>Forget saved watch</button>}
@@ -225,13 +252,40 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
                 </fieldset>}
             </>}
             {dialogueOpen && feedback}
-            {!setup && remembered && faces && <section className="wireless-faces" aria-labelledby={`${title}-faces`}>
-                <p id={`${title}-faces`} role="status">
-                    {faces.length ? `Installed watch faces (${faces.length})` : 'No installed Connect IQ watch faces found.'}
-                </p>
-                {!!faces.length && <ul aria-labelledby={`${title}-faces`}>
-                    {faces.map((name, index) => <li key={index}>{name}</li>)}
-                </ul>}
+            {!setup && remembered && <section className="wireless-faces" aria-labelledby={`${title}-faces`}>
+                <div className="wireless-faces-header">
+                    <h3 id={`${title}-faces`}>Installed watch faces</h3>
+                    <button type="button" disabled={busy} onClick={() => scanFaces(remembered)}>
+                        {faces ? 'Refresh' : 'Scan designs'}
+                    </button>
+                </div>
+                {faces && (faces.length ? <>
+                    <p className="wireless-faces-count" role="status">
+                        {faces.length === 1 ? '1 face' : `${faces.length} faces`}
+                    </p>
+                    <ul role="list" aria-labelledby={`${title}-faces`}
+                        aria-busy={activity?.kind === 'faces' || activity?.kind === 'remove'}>
+                        {faces.map((face, index) => {
+                            const sameName = faces.filter(({ name }) => name === face.name);
+                            const sameID = faces.filter(({ id }) => id === face.id);
+                            const fullID = sameName.length > 1 ? face.id : undefined;
+                            const suffix = fullID?.slice(-8);
+                            const displayID = suffix && sameName.filter(({ id }) => id?.endsWith(suffix)).length === 1
+                                ? suffix : fullID;
+                            const label = fullID ? `${face.name} · ${fullID}` : face.name;
+                            return <li key={face.id && sameID.length === 1 ? face.id : index}>
+                                <div className="wireless-face-name">
+                                    <span>{face.name}</span>
+                                    {displayID && <small title={fullID}>ID {displayID}</small>}
+                                </div>
+                                {face.removable && sameID.length === 1 &&
+                                    <button type="button" className="element-action-danger wireless-face-remove" disabled={busy}
+                                        aria-label={`Remove ${label} from watch`}
+                                        onClick={() => removeFace(remembered, face, label)}>Remove</button>}
+                            </li>;
+                        })}
+                    </ul>
+                </> : <p className="wireless-faces-empty" role="status">No installed Connect IQ watch faces found.</p>)}
             </section>}
             <div className="design-name-actions wireless-dialog-actions">
                 {setup && remembered && <button type="button" disabled={!!busy}
@@ -240,13 +294,11 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
                     disabled={!!busy} onClick={scan}>{watches ? 'Scan again' : 'Scan for watch'}</button>}
                 {setup && !!watches?.length && <button type="button" className="design-primary"
                     disabled={!!busy || disabled || !candidate}
-                    onClick={() => { if (snapshot.current && candidate) send(snapshot.current, candidate, true); }}>
+                    onClick={() => { if (candidate) send(candidate, true); }}>
                     Pair and send
                 </button>}
                 {!setup && !canSend && <button type="button" className={!supported ? 'design-primary' : undefined}
                     disabled={disabled || busy} onClick={chooseTarget}>Choose target watch</button>}
-                {!setup && remembered && <button type="button" disabled={!!busy}
-                    onClick={() => scanFaces(remembered)}>Scan designs</button>}
                 {!setup && supported && remembered && <>
                     <button type="button" disabled={!!busy} onClick={() => {
                         setChangingWatch(true);
@@ -256,7 +308,7 @@ export function SendToWatch({ scene, grid, layout, disabled, onChooseTarget }: D
                         setCancelled('');
                     }}>Change watch</button>
                     {canSend && <button type="button" className="design-primary" disabled={!!busy || disabled}
-                        onClick={() => { if (snapshot.current) send(snapshot.current, remembered, false); }}>Send design</button>}
+                        onClick={() => send(remembered, false)}>Send design</button>}
                 </>}
             </div>
         </dialog>

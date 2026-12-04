@@ -12,6 +12,10 @@ const resolveUpdate = <T,>(previous: T, value: SetStateAction<T>): T =>
 export function useEditorHistory(initialScene: Scene) {
     const [state, setState] = useState(() => createEditorState(initialScene));
     const current = useRef(state);
+    const getSnapshot = useCallback(() => ({
+        document: current.current.history.present,
+        revision: current.current.generation,
+    }), []);
     const revision = state.generation;
     const apply = useCallback((action: Parameters<typeof reduceEditor>[1], expectedGeneration?: number) => {
         const next = reduceEditor(current.current, action, expectedGeneration);
@@ -33,6 +37,6 @@ export function useEditorHistory(initialScene: Scene) {
         apply({ type: resume ? "resume" : "import", document }), [apply]);
     const newDocument = useCallback(() => apply({ type: "new" }), [apply]);
     const navigate = useCallback((direction: "undo" | "redo") => apply({ type: direction }), [apply]);
-    return { ...state.history.present, setScene, setGrid, setLayout, setDocument, recoverDocument, markSaved, replaceInitialScene, importDocument, revision, newDocument,
+    return { ...state.history.present, getSnapshot, setScene, setGrid, setLayout, setDocument, recoverDocument, markSaved, replaceInitialScene, importDocument, revision, newDocument,
         hasUnsavedChanges: editorHasChanges(state), canUndo: state.history.past.length > 0, canRedo: state.history.future.length > 0, navigate };
 }

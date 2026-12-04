@@ -337,6 +337,37 @@ Exports respect metric/imperial distance and elevation settings and Celsius or
 Fahrenheit; pressure is explicitly labelled hPa. Calendar and training-status
 text is bounded to fit supported native glyphs. No new app permissions are added.
 
+## Settings on the watch
+
+Open **On-watch settings** in the Document sidebar. Each colour preset from
+**Styles** has its own list of named Day and Night alternatives. On the watch,
+selecting an alternative changes every colour linked to that style, including
+chart bands. Choose **Original** to restore the style’s design colours.
+**Background** has its own alternatives. A style needs at least one linked
+colour to appear in the exported face’s settings.
+
+Under **Element swap**, choose any layer. Add a replacement from the Library,
+use an existing layer, or import a PNG or SVG icon directly. Existing layers
+keep their normal visibility when assigned. Library replacements and imported
+icons are editable in Layers and start hidden. Click a replacement name to
+preview that choice on the canvas, or click **Original** to return to the
+designed view. Previewing does not edit the design or change what is exported.
+Enable **Allow hiding on the watch** to offer Hide as a choice. A layer can
+belong to one swap at a time.
+
+Selecting a linked icon opens the same options as its data layer. The reading
+and icon change together. A data or graph alternative keeps its existing box.
+An alternate zone graph uses the existing band colours, or the layer’s own
+colour if the original graph has no bands. Hiding seconds in a combined clock
+keeps the hours and minutes visible.
+
+Install the new export and open its settings from the watch’s own watch-face
+picker. Only configured controls appear and all choices start on **Original**
+or on the designed reading. Choices are saved on the watch for that export.
+Older documents retain their individual layer colour choices as editable file
+data. To use those colours on the watch, add them to a style and link the layer
+to that style.
+
 ## Garmin export
 
 New Deets `.prg` exports include a compressed editable design resource. Use

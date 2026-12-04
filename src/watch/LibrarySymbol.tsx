@@ -22,7 +22,8 @@ export function LibrarySymbol({ source }: { source: LibrarySource }) {
     const parent = Object.entries(activityParts).find(([, parts]) => parts.icon === source)?.[0] as LibrarySource | undefined;
     const metric = dataMetrics.find((item) => item.source === (parent ?? source));
     const asset = metric ? localSymbols[`../../garmin/resources/drawables/icons/${metric.icon}.svg`] : assets[parent ?? source];
-    if (asset) return <img className="compact-library-symbol compact-library-image" src={asset} alt="" aria-hidden="true" />;
+    if (asset) return <span className="compact-library-symbol compact-library-image" aria-hidden="true"
+        style={{ maskImage: `url("${asset}")` }} />;
     return <svg className="compact-library-symbol" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {sidebarKind(source) === "Graphs" ? <><path d="M4 20h16M6 16v-4m6 4V5m6 11V9" /></>
             : isClockSource(source) ? <><circle cx="12" cy="12" r="8" /><path d="M12 7v5h4" /></>

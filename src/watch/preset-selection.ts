@@ -5,7 +5,8 @@ export function elementPresetIds(scene: Scene, elementId?: string) {
     const element = scene.elements.find((item) => item.id === elementId);
     const text = scene.textPresets?.find((preset) => preset.id === element?.textPresetId)?.id;
     const colourLinks = [element?.colourPresetId, ...(element?.zoneColourPresetIds ?? []),
-        element?.nightColourPresetId, ...(element?.nightZoneColourPresetIds ?? [])];
+        element?.nightColourPresetId, ...(element?.nightZoneColourPresetIds ?? []),
+        element?.backgroundColourPresetId, element?.nightBackgroundColourPresetId];
     const colour = colourLinks.find((id): id is string =>
         typeof id === 'string' && !!scene.colourPresets?.some((preset) => preset.id === id));
     return { text, colour };

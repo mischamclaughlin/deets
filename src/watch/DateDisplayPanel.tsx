@@ -12,6 +12,7 @@ export function DateDisplayPanel({ scene, elementId, elementIds, onSceneChange }
     onSceneChange: Dispatch<SetStateAction<Scene>>;
 }) {
     const selected = scene.elements.filter((element) => elementIds?.includes(element.id) ?? element.id === elementId);
+    const multiple = selected.length > 1;
     const [requested, setRequested] = useState<DateSource>();
     const [error, setError] = useState<string>();
 
@@ -34,11 +35,11 @@ export function DateDisplayPanel({ scene, elementId, elementIds, onSceneChange }
     }, [requested, scene, elementId, elementIds, onSceneChange]);
 
     return <SettingsGroup title="Date">
-        <div className="clock-modes" role="group" aria-label="Date display">
+        <div className="clock-modes" role="group" aria-label="Date display" aria-disabled={multiple || undefined}>
             {dateModes.map((mode) => (
                 <button key={mode.source} type="button" aria-label={mode.name}
-                    aria-pressed={selected.every((element) => (requested ?? element.source) === mode.source)}
-                    disabled={requested !== undefined}
+                    aria-pressed={selected.some((element) => (requested ?? element.source) === mode.source)}
+                    disabled={multiple || requested !== undefined}
                     onClick={() => {
                         if (selected.every((element) => element.source === mode.source)) return;
                         setError(undefined);

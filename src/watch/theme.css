@@ -47,7 +47,6 @@
     --accent-text: color-mix(in srgb, var(--accent) 58%, var(--muted));
 }
 .watch-sidebar, .element-picker { color: var(--text); color-scheme: inherit; }
-.watch-editor[data-theme="dark"] .compact-library-image { filter: brightness(0) invert(1); opacity: .65; }
 .element-count { background: var(--overlay); color: var(--muted); }
 .sidebar-scroll { scrollbar-color: var(--border-strong) transparent; }
 .selection-empty h2 { color: var(--text); }

@@ -33,9 +33,12 @@ def mapping(scene):
         "designer_actions.py", "designer_colours.py", "designer_fonts.py",
         "designer_activity.py", "designer_weather.py", "designer_health_weather.py",
         "designer_metrics.py", "designer_fill.py",
+        "designer_watch_options.py", "designer_watch_settings.py",
     ):
         digest.update((ROOT / "tools" / filename).read_bytes())
     digest.update(designer_metrics.METRICS_PATH.read_bytes())
+    from designer_watch_options import GRAPH_GEOMETRY_PATH
+    digest.update(GRAPH_GEOMETRY_PATH.read_bytes())
     from designer_typography import FONT_CATALOGUE
     digest.update(FONT_CATALOGUE.read_bytes())
     from designer_activity import icon_asset_paths
@@ -59,10 +62,18 @@ def layout(payload):
     if "preview" in payload:
         from designer_preview import scenario_values
         values = scenario_values(scenario, model.CATALOG)
+    from designer_watch_options import inactive_swap_ids, preview_watch_choice
+    hidden = inactive_swap_ids(scene)
+    rendered = scene
+    if "colourPreview" in payload:
+        from designer_colours import watch_colour_preview
+        rendered = watch_colour_preview(scene, payload["colourPreview"], night)
+    if "swapPreview" in payload:
+        rendered, hidden = preview_watch_choice(rendered, payload["swapPreview"], hidden)
     operations, areas = [], []
     fonts = set()
-    for element in scene["elements"]:
-        if element["visible"] == ("day" if night else "night"):
+    for element in rendered["elements"]:
+        if element["id"] in hidden or element["visible"] == ("day" if night else "night"):
             continue
         info = model.SOURCES[element["source"]]
         areas.append({"id": element["id"], "source": element["source"], "label": info["label"],
@@ -81,17 +92,18 @@ def layout(payload):
     pack = model.scene_font_pack(scene)
     images = dict(pack["images"])
     for element in scene["elements"]:
-        if element["source"] == "secondsRing" and element["visible"] != ("day" if night else "night"):
+        if element["source"] == "secondsRing" and element["id"] not in hidden and element["visible"] != ("day" if night else "night"):
             signature = (element["width"], ring_tick_radius(scene, element), ring_tick_inner_radius(scene, element))
             key = ring_asset_key(*signature)
             _, images[key] = ring_font(*signature)
             fonts.add(key)
     token = mapping(scene)
-    if scenario is not None:
+    previews = {key: payload[key] for key in ("preview", "swapPreview", "colourPreview") if key in payload}
+    if previews:
         # Preview tokens can never satisfy the live export mapping guard.
-        token = "preview:" + hashlib.sha256((token + json.dumps(scenario, sort_keys=True)).encode()).hexdigest()
+        token = "preview:" + hashlib.sha256((token + json.dumps(previews, sort_keys=True)).encode()).hexdigest()
     return {"scene": scene, "size": model.DEVICES[scene["device"]], "mapping": token,
-            "background": device_colour(scene.get("nightBackground", 0) if night else scene["background"]), "areas": areas,
+            "background": device_colour(rendered.get("nightBackground", 0) if night else rendered["background"]), "areas": areas,
             "ops": [{**operation, "colour": device_colour(operation["colour"])} for operation in operations],
             "assets": {font: "data:image/png;base64," + base64.b64encode(images[font]).decode() for font in sorted(fonts)}}
 
@@ -151,6 +163,8 @@ def compile_scene(payload, *, wireless=False):
         for name in ("source", "resources"):
             shutil.copytree(ROOT / name, project / name)
         prepare_scene_project(project, scene, proof=proof, preview_night=night if proof else None)
+        application = ET.parse(project / "manifest.xml").find("{http://www.garmin.com/xml/connectiq}application")
+        application_id = application.attrib["id"]
         write_editable_document(project, scene, payload.get("grid"),
                                 **({"layout": payload["layout"]} if "layout" in payload else {}))
         output = project / "Deets.prg"
@@ -177,7 +191,8 @@ def compile_scene(payload, *, wireless=False):
             raise CompilerError("The Garmin compiler reported warnings and the export was stopped. Check for updates to the Connect IQ SDK and the selected watch package, then retry Export Garmin.")
         if not output.is_file() or output.stat().st_size == 0:
             raise CompilerError("The Garmin compiler produced no programme. Check the Connect IQ SDK installation and retry Export Garmin.")
-        return {"application": base64.b64encode(output.read_bytes()).decode(), "device": scene["device"], "mapping": payload["mapping"]}
+        return {"application": base64.b64encode(output.read_bytes()).decode(), "applicationID": application_id,
+                "device": scene["device"], "mapping": payload["mapping"]}
 
 
 def dispatch(request):
@@ -266,31 +281,17 @@ def dispatch(request):
             raise ValueError("Choose a scene and target watch.")
         return layout({"scene": convert_device(payload["scene"], payload["device"])})
     if operation == "add":
-        from designer_typography import (add_time, add_divider, add_date, add_data_text,
-                                         set_clock_source, set_date_source, CLOCK_SOURCES, DATE_SOURCES)
-        from designer_activity import ACTIVITY_SOURCES, ACTIVITY_GROUPS, add_activity
-        if set(payload) not in ({"scene", "source"}, {"scene", "source", "options"}) or not isinstance(payload["source"], str) or payload["source"] not in CLOCK_SOURCES | DATE_SOURCES | {"battery", "alarms", "label"} | ACTIVITY_SOURCES:
+        from designer_library import add_library_element
+        if set(payload) not in ({"scene", "source"}, {"scene", "source", "options"}):
             raise ValueError("Choose a scene and a supported element to add.")
-        source = payload["source"]
-        if "options" in payload:
-            if source not in ACTIVITY_GROUPS:
-                raise ValueError("Icon and graph options belong to an activity data value.")
-            return layout({"scene": add_activity(payload["scene"], source, payload["options"])})
-        if source in ACTIVITY_SOURCES:
-            edited = add_activity(payload["scene"], source)
-        elif source in {"battery", "alarms", "label"}:
-            edited = add_data_text(payload["scene"], source)
-        elif source == "divider":
-            edited = add_divider(payload["scene"])
-        elif source in DATE_SOURCES:
-            edited = add_date(payload["scene"])
-            if source != "numericDate":
-                edited = set_date_source(edited, edited["elements"][-1]["id"], source)
-        else:
-            edited = add_time(payload["scene"])
-            if source != "time":
-                edited = set_clock_source(edited, edited["elements"][-1]["id"], source)
-        return layout({"scene": edited})
+        options = {"options": payload["options"]} if "options" in payload else {}
+        return layout({"scene": add_library_element(payload["scene"], payload["source"], **options)})
+    if operation == "add-swap":
+        from designer_library import add_swap
+        if set(payload) not in ({"scene", "anchorId", "source"}, {"scene", "anchorId", "icon"}):
+            raise ValueError("Choose a layer and one replacement from the Library.")
+        return layout({"scene": add_swap(payload["scene"], payload["anchorId"],
+                                         **{key: payload[key] for key in ("source", "icon") if key in payload})})
     if operation == "label-text":
         from designer_typography import set_label_text
         if set(payload) != {"scene", "elementId", "text"}:

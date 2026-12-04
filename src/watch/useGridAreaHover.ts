@@ -11,6 +11,7 @@ interface Context {
     selectedArea?: GridArea;
     selectedAreas?: readonly GridArea[];
     enabled: boolean;
+    subdivisionAt?: (point: { x: number; y: number }) => GridArea | undefined;
 }
 interface Feedback { context: Context; area?: GridArea }
 const matches = (left: Context, right: Context) => left.size === right.size && left.inset === right.inset
@@ -46,9 +47,11 @@ export function useGridAreaHover(context: Context) {
             const { x, y } = request.point;
             // Most pointer movement stays inside the known safe placement box;
             // reuse that region rather than flood-filling it on every frame.
-            let area = previous && x >= previous.box.x && x < previous.box.x + previous.box.width
-                && y >= previous.box.y && y < previous.box.y + previous.box.height
-                ? previous : selectGridArea(request.context.size, request.context.inset, request.context.grid, request.point);
+            let area = request.context.subdivisionAt?.(request.point) ?? (
+                previous && !previous.parentArea && x >= previous.box.x && x < previous.box.x + previous.box.width
+                    && y >= previous.box.y && y < previous.box.y + previous.box.height
+                    ? previous : selectGridArea(request.context.size, request.context.inset, request.context.grid, request.point)
+            );
             if (area && previous?.path === area.path) area = previous;
             const next = { context: request.context, area };
             cache.current = next;

@@ -18,6 +18,22 @@ export interface RememberedWatch extends NearbyWatch {
     firmware: string;
 }
 
+export interface InstalledWatchFace {
+    name: string;
+    id?: string;
+    removable: boolean;
+}
+
+export function isWatchFaceID(id: unknown): id is string {
+    return typeof id === 'string' && /^[a-f0-9]{32}$/.test(id) && /[1-9a-f]/.test(id);
+}
+
+export function isInstalledFaceList(value: unknown): value is InstalledWatchFace[] {
+    return Array.isArray(value) && value.every((face: Partial<InstalledWatchFace> | null) =>
+        face && typeof face.name === 'string' && typeof face.removable === 'boolean' &&
+        (face.id === undefined ? !face.removable : isWatchFaceID(face.id)));
+}
+
 export type WirelessEvent =
     | { phase: 'connecting' | 'compiling' | 'checking' }
     | { phase: 'transferring'; bytes: number; total: number }

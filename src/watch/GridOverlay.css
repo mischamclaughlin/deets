@@ -1,4 +1,5 @@
 .grid-editor { z-index: 2; touch-action: none; }
+.grid-editor:not(:has(.grid-line, .grid-subdivision-handle)) { z-index: auto; }
 .grid-editor .grid-line { outline: none; }
 .grid-editor .grid-line-visible { pointer-events: none; }
 .watch-grid.grid-editor .grid-line-band { fill: #a0a0a0; fill-opacity: .24; stroke: none; pointer-events: none; }
@@ -24,3 +25,6 @@
 [data-subdivision-axis="rows"] .grid-subdivision-hit { cursor: ns-resize; }
 [data-subdivision-axis="columns"] .grid-subdivision-hit { cursor: ew-resize; }
 .grid-subdivision-error { z-index: 3; pointer-events: none; }
+
+.watch-grid.grid-editor .grid-area-parent { pointer-events: none; }
+.watch-grid.grid-editor .grid-area-parent-cell { fill: none; stroke: var(--accent); stroke-opacity: .45; stroke-width: 1; }

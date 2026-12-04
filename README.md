@@ -64,9 +64,11 @@ sender fixtures. They exercise message framing, watch identification, uploads
 and installed-face discovery using simulated watch replies, without Bluetooth
 hardware.
 
-Run `npm run test:workflow` with Chrome and the Garmin toolchain installed to
-exercise the editor toolbar, cross-tab saves, draft recovery and compiled
-file re-import. The check uses a temporary browser profile and downloads folder.
+Run `npm run test:browser` for the same core browser checks as pull request CI.
+It uses Chrome, Python and ImageMagick to exercise editing, undo, draft recovery
+and cross-tab saves. Run `npm run test:workflow` with the Garmin toolchain and a
+developer signing key for the signed Export and Send to watch round trips as
+well. Both commands use a temporary browser profile and downloads folder.
 Set `CHROME_PATH` to use a Chrome executable outside the default macOS location.
 
 ## Documentation

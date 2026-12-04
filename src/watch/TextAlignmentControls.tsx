@@ -1,5 +1,6 @@
-import { useId } from "react";
+import { useId, type SetStateAction } from "react";
 import type { Scene } from "../../shared/scene.ts";
+import { commonValue } from "./selection-values.ts";
 import "./TextAlignmentControls.css";
 
 const groups = [
@@ -11,23 +12,30 @@ const groups = [
     ] },
 ] as const;
 
-export function TextAlignmentControls({ scene, elementId, onSceneChange }: {
+export function TextAlignmentControls({ scene, elementIds, onSceneChange }: {
     scene: Scene;
-    elementId: string;
-    onSceneChange: (scene: Scene) => void;
+    elementIds: readonly string[];
+    onSceneChange: (scene: SetStateAction<Scene>) => void;
 }) {
-    const selected = scene.elements.find((element) => element.id === elementId)!;
+    const ids = new Set(elementIds);
+    const selected = scene.elements.filter((element) => ids.has(element.id));
     const id = useId();
-    const vertical = selected.verticalAlign ?? (selected.source === "divider" ? selected.dividerPosition ?? "middle" : undefined);
     return <div className="text-alignment-controls">
-        {groups.map(({ key, label, options }) => <div key={key} className="text-alignment-control">
-            <span id={`${id}-${key}`}>{label}</span>
-            <div className="text-alignment-options" role="group" aria-labelledby={`${id}-${key}`}>
-                {options.map(({ value, label: option }) => <button key={value} type="button"
-                    aria-pressed={(key === "verticalAlign" ? vertical : selected.align) === value}
-                    onClick={() => onSceneChange({ ...scene, elements: scene.elements.map((element) =>
-                        element.id === elementId ? { ...element, [key]: value } : element) })}>{option}</button>)}
-            </div>
-        </div>)}
+        {groups.map(({ key, label, options }) => {
+            const alignment = commonValue(selected.map((element) => key === "align" ? element.align
+                : element.verticalAlign ?? (element.source === "divider" ? element.dividerPosition ?? "middle" : undefined)));
+            return <div key={key} className="text-alignment-control">
+                <span id={`${id}-${key}`}>{label}</span>
+                <div className="text-alignment-options" role="group" aria-labelledby={`${id}-${key}`}>
+                    {options.map(({ value, label: option }) => <button key={value} type="button"
+                        aria-pressed={alignment === value}
+                        onClick={() => onSceneChange((current) => current !== scene ? current : {
+                            ...current,
+                            elements: current.elements.map((element) => ids.has(element.id) && element[key] !== value
+                                ? { ...element, [key]: value } : element),
+                        })}>{option}</button>)}
+                </div>
+            </div>;
+        })}
     </div>;
 }
