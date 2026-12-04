@@ -1016,17 +1016,19 @@ try {
             }
         })()`) as { x: number; y: number };
         assert.ok(artworkPoint, 'An artwork hit target must cover the undivided grid');
-        const wheelOverArtwork = (deltaX: number, deltaY: number, modifiers = 0) => cdp.request('Input.dispatchMouseEvent', {
-            type: 'mouseWheel', ...artworkPoint, deltaX, deltaY, modifiers,
+        const wheelOverArtwork = (deltaX: number, deltaY: number, modifiers = 0, timestamp?: number) => cdp.request('Input.dispatchMouseEvent', {
+            type: 'mouseWheel', ...artworkPoint, deltaX, deltaY, modifiers, timestamp,
         }, session);
         await wheelOverArtwork(0, 80, 8);
         await waitFor(`${query(columns)}?.value === '2'`, 1_000);
         assert.equal(await evaluate(`${query(rows)}?.value`), '1');
-        await wheelOverArtwork(-1, 5);
-        await wheelOverArtwork(-19, 4);
-        await wheelOverArtwork(-20, 25);
+        // Chrome expects epoch seconds. Keep each wheel burst together across DevTools round trips.
+        const artworkGestureTime = Date.now() / 1_000;
+        await wheelOverArtwork(-1, 5, 0, artworkGestureTime);
+        await wheelOverArtwork(-19, 4, 0, artworkGestureTime);
+        await wheelOverArtwork(-20, 25, 0, artworkGestureTime);
         assert.equal(await evaluate(`${query(columns)}?.value`), '2');
-        await wheelOverArtwork(-20, 4);
+        await wheelOverArtwork(-20, 4, 0, artworkGestureTime);
         await waitFor(`${query(columns)}?.value === '1'`, 1_000);
         await wheelOverArtwork(80, 0);
         await waitFor(`${query(columns)}?.value === '2'`, 1_000);
@@ -1189,18 +1191,19 @@ try {
             const point = new DOMPoint(rect.x.baseVal.value + 12, rect.y.baseVal.value + 12).matrixTransform(rect.getScreenCTM());
             return { x: point.x, y: point.y };
         })()`) as { x: number; y: number };
-        const wheel = (deltaY: number, modifiers = 0) => cdp.request('Input.dispatchMouseEvent', {
-            type: 'mouseWheel', ...wheelPoint, deltaX: 0, deltaY, modifiers,
+        const wheel = (deltaY: number, modifiers = 0, timestamp?: number) => cdp.request('Input.dispatchMouseEvent', {
+            type: 'mouseWheel', ...wheelPoint, deltaX: 0, deltaY, modifiers, timestamp,
         }, session);
         const waitForCounts = (rowCount: number, columnCount: number) => waitFor(
             `${query(rows)}?.value === '${rowCount}' && ${query(columns)}?.value === '${columnCount}' &&
                 ${previewCells}.length === ${rowCount * columnCount}`,
         );
         await cdp.request('Input.dispatchMouseEvent', { type: 'mouseMoved', ...wheelPoint }, session);
-        await wheel(20);
-        await wheel(20);
+        const rowGestureTime = Date.now() / 1_000;
+        await wheel(20, 0, rowGestureTime);
+        await wheel(20, 0, rowGestureTime);
         assert.equal(await evaluate(`${query(rows)}?.value`), '2');
-        await wheel(20);
+        await wheel(20, 0, rowGestureTime);
         await waitForCounts(3, 3);
         await delay(120);
         await wheel(-80);
